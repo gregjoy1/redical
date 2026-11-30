@@ -11,7 +11,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 redis-module = "2.0.8"
-bincode = "1.3.3"
+# Pinned to 2.x: bincode 3.0.0 is an empty crate that fails to compile.
+bincode = { version = "2.0.1", default-features = false, features = ["std", "serde"] }
 serde = { workspace = true }
 redical_core = { path = "../redical_core" }
 redical_ical = { path = "../redical_ical" }
