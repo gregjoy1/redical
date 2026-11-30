@@ -8,6 +8,7 @@ use nom::bytes::complete::take_while1;
 use nom::combinator::{map_res, opt, recognize};
 use nom::error::context;
 use nom::sequence::pair;
+use nom::Parser;
 
 use crate::grammar::{is_safe_char, is_wsp_char, solidus};
 
@@ -42,7 +43,8 @@ impl ICalendarEntity for Tzid {
                     }
                 },
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {

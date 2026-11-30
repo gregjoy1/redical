@@ -5,6 +5,7 @@ use nom::combinator::{all_consuming, map, recognize};
 use nom::error::context;
 use nom::multi::separated_list0;
 use nom::sequence::preceded;
+use nom::Parser;
 
 mod dtend;
 mod dtstart;
@@ -95,7 +96,8 @@ impl EventProperty {
                     recognize(PassiveProperty::parse_ical),
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 }
 
@@ -117,7 +119,8 @@ impl ICalendarEntity for EventProperty {
             map(GeoProperty::parse_ical, Self::Geo),
             map(RelatedToProperty::parse_ical, Self::RelatedTo),
             map(PassiveProperty::parse_ical, Self::Passive),
-        ))(input)
+        ))
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -151,8 +154,8 @@ impl std::str::FromStr for EventProperty {
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parser_result =
-            all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Event));
+        let parser_result = all_consuming(Self::parse_ical)
+            .parse(ParserInput::new_extra(input, ParserContext::Event));
 
         match parser_result {
             Ok((_remaining, value)) => Ok(value),
@@ -181,9 +184,8 @@ impl FromStr for EventProperties {
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parsed_properties = all_consuming(separated_list0(wsp, EventProperty::parse_ical))(
-            ParserInput::new_extra(input, ParserContext::Event),
-        );
+        let parsed_properties = all_consuming(separated_list0(wsp, EventProperty::parse_ical))
+            .parse(ParserInput::new_extra(input, ParserContext::Event));
 
         match parsed_properties {
             Ok((_remaining, event_properties)) => Ok(EventProperties(event_properties)),

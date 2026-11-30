@@ -1,10 +1,11 @@
+use nom::Parser;
 use nom::{
     branch::alt,
     bytes::complete::tag,
     character::complete::digit1,
     combinator::{cut, map, map_res, opt, recognize},
     error::context,
-    sequence::{pair, preceded, terminated, tuple},
+    sequence::{pair, preceded, terminated},
 };
 
 use crate::grammar::PositiveNegative;
@@ -39,7 +40,7 @@ const SECONDS_IN_WEEK: i64 = SECONDS_IN_DAY * 7;
 ///
 /// dur-value  = (["+"] / "-") "P" (dur-date / dur-time / dur-week)
 pub fn duration(input: ParserInput) -> ParserResult<ParserInput> {
-    context("DURATION", recognize(dur_value))(input)
+    context("DURATION", recognize(dur_value)).parse(input)
 }
 
 /// Parse dur_value chars.
@@ -56,7 +57,7 @@ pub fn dur_value(
         Option<(Option<i64>, Option<i64>, Option<i64>)>,
     ),
 )> {
-    tuple((
+    (
         opt(PositiveNegative::parse_ical),
         preceded(
             tag("P"),
@@ -69,7 +70,8 @@ pub fn dur_value(
                 "expected either iCalendar RFC-5545 DUR-DATE, DUR-TIME, or DUR-WEEK",
             )),
         ),
-    ))(input)
+    )
+        .parse(input)
 }
 
 /// Parse dur_week chars.
@@ -78,7 +80,8 @@ pub fn dur_value(
 pub fn dur_week(input: ParserInput) -> ParserResult<i64> {
     map_res(terminated(digit1, tag("W")), |value: ParserInput| {
         value.parse::<i64>()
-    })(input)
+    })
+    .parse(input)
 }
 
 /// Parse dur_date chars.
@@ -88,7 +91,7 @@ pub fn dur_week(input: ParserInput) -> ParserResult<i64> {
 pub fn dur_date(
     input: ParserInput,
 ) -> ParserResult<(i64, Option<(Option<i64>, Option<i64>, Option<i64>)>)> {
-    pair(dur_day, opt(dur_time))(input)
+    pair(dur_day, opt(dur_time)).parse(input)
 }
 
 /// Parse dur_day chars.
@@ -97,7 +100,8 @@ pub fn dur_date(
 pub fn dur_day(input: ParserInput) -> ParserResult<i64> {
     map_res(terminated(digit1, tag("D")), |value: ParserInput| {
         value.parse::<i64>()
-    })(input)
+    })
+    .parse(input)
 }
 
 /// Parse dur_time chars.
@@ -107,10 +111,11 @@ pub fn dur_time(input: ParserInput) -> ParserResult<(Option<i64>, Option<i64>, O
     preceded(
         tag("T"),
         cut(map_err_message!(
-            tuple((opt(dur_hour), opt(dur_minute), opt(dur_second),)),
+            (opt(dur_hour), opt(dur_minute), opt(dur_second),),
             "expected either iCalendar RFC-5545 DUR-DATE, DUR-TIME, or DUR-WEEK",
         )),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse dur_hour chars.
@@ -119,7 +124,8 @@ pub fn dur_time(input: ParserInput) -> ParserResult<(Option<i64>, Option<i64>, O
 pub fn dur_hour(input: ParserInput) -> ParserResult<i64> {
     map_res(terminated(digit1, tag("H")), |value: ParserInput| {
         value.parse::<i64>()
-    })(input)
+    })
+    .parse(input)
 }
 
 /// Parse dur_minute chars.
@@ -128,7 +134,8 @@ pub fn dur_hour(input: ParserInput) -> ParserResult<i64> {
 pub fn dur_minute(input: ParserInput) -> ParserResult<i64> {
     map_res(terminated(digit1, tag("M")), |value: ParserInput| {
         value.parse::<i64>()
-    })(input)
+    })
+    .parse(input)
 }
 
 /// Parse dur_value chars.
@@ -137,7 +144,8 @@ pub fn dur_minute(input: ParserInput) -> ParserResult<i64> {
 pub fn dur_second(input: ParserInput) -> ParserResult<i64> {
     map_res(terminated(digit1, tag("S")), |value: ParserInput| {
         value.parse::<i64>()
-    })(input)
+    })
+    .parse(input)
 }
 
 #[derive(Default, Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
@@ -182,7 +190,8 @@ impl ICalendarEntity for Duration {
                     }
                 },
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {

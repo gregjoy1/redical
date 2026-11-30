@@ -1,8 +1,7 @@
 use nom::bytes::complete::{tag, take_while_m_n};
-use nom::character::is_digit;
 use nom::combinator::{map_res, opt, recognize};
 use nom::error::context;
-use nom::sequence::tuple;
+use nom::Parser;
 
 use serde::{Deserialize, Serialize};
 
@@ -31,10 +30,11 @@ pub fn time(input: ParserInput) -> ParserResult<ParserInput> {
     context(
         "TIME",
         recognize(map_err_message!(
-            tuple((time_hour, time_minute, time_second, opt(time_utc),)),
+            (time_hour, time_minute, time_second, opt(time_utc),),
             "expected iCalendar RFC-5545 TIME (TIME-HOUR TIME-MINUTE TIME-SECOND [TIME-UTC])",
         )),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse time-hour chars.
@@ -55,7 +55,7 @@ pub fn time(input: ParserInput) -> ParserResult<ParserInput> {
 ///
 /// time-hour      = 4DIGIT
 pub fn time_hour(input: ParserInput) -> ParserResult<u32> {
-    let (remaining, hour) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
+    let (remaining, hour) = take_while_m_n(2, 2, |value| (value as u8).is_ascii_digit())(input)?;
 
     let Ok(parsed_hour) = hour.to_string().parse::<u32>() else {
         return Err(nom::Err::Error(ParserError::new(
@@ -92,7 +92,7 @@ pub fn time_hour(input: ParserInput) -> ParserResult<u32> {
 ///
 /// time-minute      = 4DIGIT
 pub fn time_minute(input: ParserInput) -> ParserResult<u32> {
-    let (remaining, minute) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
+    let (remaining, minute) = take_while_m_n(2, 2, |value| (value as u8).is_ascii_digit())(input)?;
 
     let Ok(parsed_minute) = minute.to_string().parse::<u32>() else {
         return Err(nom::Err::Error(ParserError::new(
@@ -129,7 +129,7 @@ pub fn time_minute(input: ParserInput) -> ParserResult<u32> {
 ///
 /// time-second      = 4DIGIT
 pub fn time_second(input: ParserInput) -> ParserResult<u32> {
-    let (remaining, second) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
+    let (remaining, second) = take_while_m_n(2, 2, |value| (value as u8).is_ascii_digit())(input)?;
 
     let Ok(parsed_second) = second.to_string().parse::<u32>() else {
         return Err(nom::Err::Error(ParserError::new(
@@ -186,14 +186,7 @@ impl ICalendarEntity for Time {
             "TIME",
             map_res(
                 map_err_message!(
-                    tuple(
-                        (
-                            time_hour,
-                            time_minute,
-                            time_second,
-                            opt(time_utc),
-                        )
-                    ),
+                    (time_hour, time_minute, time_second, opt(time_utc)),
                     "expected iCalendar RFC-5545 TIME (TIME-HOUR TIME-MINUTE TIME-SECOND [TIME-UTC])",
                 ),
                 |(hour, minute, second, utc)| {
@@ -211,7 +204,7 @@ impl ICalendarEntity for Time {
                     }
                 }
             ),
-        )(input)
+        ).parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {

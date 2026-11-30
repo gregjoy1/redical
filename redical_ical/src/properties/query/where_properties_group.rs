@@ -3,6 +3,7 @@ use nom::combinator::{cut, map, opt};
 use nom::error::context;
 use nom::multi::separated_list0;
 use nom::sequence::{delimited, pair, preceded, terminated};
+use nom::Parser;
 
 use crate::grammar::{tag, wsp};
 
@@ -145,7 +146,8 @@ impl ICalendarEntity for GroupedWhereProperty {
                     ),
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
@@ -230,7 +232,8 @@ impl ICalendarEntity for WherePropertiesGroup {
                 ),
                 |properties| WherePropertiesGroup { properties },
             ),
-        )(input);
+        )
+        .parse(input);
 
         // Decrement the current nested depth count.
         CURRENT_NESTED_DEPTH.set(CURRENT_NESTED_DEPTH.get() - 1);

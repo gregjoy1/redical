@@ -1,6 +1,7 @@
 use nom::branch::alt;
 use nom::combinator::map;
 use nom::error::context;
+use nom::Parser;
 
 use crate::grammar::tag;
 
@@ -29,7 +30,8 @@ impl ICalendarEntity for WhereFromRangeOperator {
                 )),
                 "expected either \"GTE\" or \"GT\"",
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -62,7 +64,8 @@ impl ICalendarEntity for WhereUntilRangeOperator {
                 )),
                 "expected either \"LTE\" or \"LT\"",
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {

@@ -1,5 +1,6 @@
 use nom::branch::alt;
 use nom::combinator::{all_consuming, map};
+use nom::Parser;
 
 use crate::content_line::{ContentLine, ContentLineParams};
 
@@ -142,7 +143,8 @@ impl ICalendarEntity for PassiveProperty {
                 define_property_parser!(Location, "LOCATION"),
             )),
             map(ContentLine::parse_ical_for_x_property(), Self::X),
-        ))(input)
+        ))
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
@@ -313,8 +315,8 @@ impl std::str::FromStr for PassiveProperty {
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parser_result =
-            all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Event));
+        let parser_result = all_consuming(Self::parse_ical)
+            .parse(ParserInput::new_extra(input, ParserContext::Event));
 
         match parser_result {
             Ok((_remaining, value)) => Ok(value),

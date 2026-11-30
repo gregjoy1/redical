@@ -2,6 +2,7 @@ use std::ops::Deref;
 
 use nom::combinator::map;
 use nom::multi::separated_list0;
+use nom::Parser;
 
 use crate::grammar::comma;
 
@@ -78,7 +79,8 @@ where
     {
         map(separated_list0(comma, T::parse_ical), |parsed_list| {
             List(parsed_list)
-        })(input)
+        })
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -101,7 +103,7 @@ where
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parser_result = nom::combinator::all_consuming(Self::parse_ical)(input.into());
+        let parser_result = nom::combinator::all_consuming(Self::parse_ical).parse(input.into());
 
         match parser_result {
             Ok((_remaining, value)) => Ok(value),

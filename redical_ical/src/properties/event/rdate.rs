@@ -5,6 +5,7 @@ use nom::combinator::{cut, map, map_res, opt, recognize};
 use nom::error::context;
 use nom::multi::separated_list1;
 use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use crate::values::date_time::{DateTime, ValueType};
 use crate::values::list::List;
@@ -264,7 +265,8 @@ impl ICalendarEntity for RDateProperty {
                     },
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

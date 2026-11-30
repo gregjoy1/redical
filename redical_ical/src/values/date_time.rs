@@ -7,6 +7,7 @@ use nom::bytes::complete::tag;
 use nom::combinator::{cut, map, map_res, opt, recognize};
 use nom::error::context;
 use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use serde::{Deserialize, Serialize};
 
@@ -40,7 +41,8 @@ impl ICalendarEntity for ValueType {
                 )),
                 "expected iCalendar RFC-5545 VALUE (\"DATE-TIME\" or \"DATE\")",
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -97,7 +99,8 @@ pub fn date_time(input: ParserInput) -> ParserResult<ParserInput> {
     context(
         "DATE-TIME",
         recognize(pair(date, opt(preceded(latin_capital_letter_t, cut(time))))),
-    )(input)
+    )
+    .parse(input)
 }
 
 // Value Name:  DATE-TIME
@@ -149,7 +152,8 @@ impl ICalendarEntity for DateTime {
                     }
                 },
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

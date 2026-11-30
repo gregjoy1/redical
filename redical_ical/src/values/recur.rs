@@ -1,10 +1,10 @@
 use nom::branch::alt;
 use nom::bytes::complete::take_while1;
-use nom::character::is_digit;
 use nom::combinator::{cut, map, map_res, opt};
 use nom::error::context;
 use nom::multi::separated_list1;
 use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use crate::grammar::{comma, semicolon, tag};
 
@@ -30,7 +30,8 @@ macro_rules! build_ical_param {
                 map(
                     pair(tag($key_str), preceded(tag("="), cut($value_parser))),
                     |(_key, value)| Self(value),
-                )(input)
+                )
+                .parse(input)
             }
 
             fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -108,7 +109,8 @@ impl ICalendarEntity for RecurRulePart {
                 map(BysetposParam::parse_ical, Self::Bysetpos),
                 map(WkstParam::parse_ical, Self::Wkst),
             )),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -139,7 +141,7 @@ pub fn freq(input: ParserInput) -> ParserResult<Frequency> {
 
 /// interval       = 1*DIGIT
 pub fn interval(input: ParserInput) -> ParserResult<Integer> {
-    let (remaining, interval) = take_while1(|value| is_digit(value as u8))(input)?;
+    let (remaining, interval) = take_while1(|value| (value as u8).is_ascii_digit())(input)?;
 
     let Ok(parsed_interval) = interval.to_string().parse::<u64>() else {
         return Err(nom::Err::Error(ParserError::new(
@@ -153,7 +155,7 @@ pub fn interval(input: ParserInput) -> ParserResult<Integer> {
 
 /// count       = 1*DIGIT
 pub fn count(input: ParserInput) -> ParserResult<Integer> {
-    let (remaining, count) = take_while1(|value| is_digit(value as u8))(input)?;
+    let (remaining, count) = take_while1(|value| (value as u8).is_ascii_digit())(input)?;
 
     let Ok(parsed_count) = count.to_string().parse::<u64>() else {
         return Err(nom::Err::Error(ParserError::new(
@@ -172,7 +174,7 @@ pub fn enddate(input: ParserInput) -> ParserResult<DateTime> {
 
 /// byseclist   = ( seconds *("," seconds) )
 pub fn byseclist(input: ParserInput) -> ParserResult<List<Integer>> {
-    map(separated_list1(comma, seconds), List::from)(input)
+    map(separated_list1(comma, seconds), List::from).parse(input)
 }
 
 /// seconds     = 1*2DIGIT       ;0 to 60
@@ -182,7 +184,7 @@ pub fn seconds(input: ParserInput) -> ParserResult<Integer> {
 
 /// byminlist   = ( minutes *("," minutes) )
 pub fn byminlist(input: ParserInput) -> ParserResult<List<Integer>> {
-    map(separated_list1(comma, minutes), List::from)(input)
+    map(separated_list1(comma, minutes), List::from).parse(input)
 }
 
 /// minutes     = 1*2DIGIT       ;0 to 59
@@ -192,7 +194,7 @@ pub fn minutes(input: ParserInput) -> ParserResult<Integer> {
 
 /// byhrlist    = ( hour *("," hour) )
 pub fn byhrlist(input: ParserInput) -> ParserResult<List<Integer>> {
-    map(separated_list1(comma, hour), List::from)(input)
+    map(separated_list1(comma, hour), List::from).parse(input)
 }
 
 /// hour        = 1*2DIGIT       ;0 to 23
@@ -202,7 +204,7 @@ pub fn hour(input: ParserInput) -> ParserResult<Integer> {
 
 /// bywdaylist  = ( weekdaynum *("," weekdaynum) )
 pub fn bywdaylist(input: ParserInput) -> ParserResult<List<WeekDayNum>> {
-    map(separated_list1(comma, weekdaynum), List::from)(input)
+    map(separated_list1(comma, weekdaynum), List::from).parse(input)
 }
 
 /// weekdaynum  = [[plus / minus] ordwk] weekday
@@ -216,7 +218,7 @@ pub fn weekdaynum(input: ParserInput) -> ParserResult<WeekDayNum> {
 
 /// bymodaylist = ( monthdaynum *("," monthdaynum) )
 pub fn bymodaylist(input: ParserInput) -> ParserResult<List<Integer>> {
-    map(separated_list1(comma, monthdaynum), List::from)(input)
+    map(separated_list1(comma, monthdaynum), List::from).parse(input)
 }
 
 /// monthdaynum = [plus / minus] ordmoday
@@ -227,7 +229,7 @@ pub fn monthdaynum(input: ParserInput) -> ParserResult<Integer> {
 
 /// byyrdaylist = ( yeardaynum *("," yeardaynum) )
 pub fn byyrdaylist(input: ParserInput) -> ParserResult<List<Integer>> {
-    map(separated_list1(comma, yeardaynum), List::from)(input)
+    map(separated_list1(comma, yeardaynum), List::from).parse(input)
 }
 
 /// yeardaynum  = [plus / minus] ordyrday
@@ -238,7 +240,7 @@ pub fn yeardaynum(input: ParserInput) -> ParserResult<Integer> {
 
 /// bywknolist  = ( weeknum *("," weeknum) )
 pub fn bywknolist(input: ParserInput) -> ParserResult<List<Integer>> {
-    map(separated_list1(comma, weeknum), List::from)(input)
+    map(separated_list1(comma, weeknum), List::from).parse(input)
 }
 
 /// weeknum     = [plus / minus] ordwk
@@ -249,7 +251,7 @@ pub fn weeknum(input: ParserInput) -> ParserResult<Integer> {
 
 /// bymolist    = ( monthnum *("," monthnum) )
 pub fn bymolist(input: ParserInput) -> ParserResult<List<Integer>> {
-    map(separated_list1(comma, monthnum), List::from)(input)
+    map(separated_list1(comma, monthnum), List::from).parse(input)
 }
 
 /// monthnum    = 1*2DIGIT       ;1 to 12
@@ -260,7 +262,7 @@ pub fn monthnum(input: ParserInput) -> ParserResult<Integer> {
 /// bysplist    = ( setposday *("," setposday) )
 /// setposday   = yeardaynum
 pub fn bysplist(input: ParserInput) -> ParserResult<List<Integer>> {
-    map(separated_list1(comma, yeardaynum), List::from)(input)
+    map(separated_list1(comma, yeardaynum), List::from).parse(input)
 }
 
 /// Frequency enum
@@ -321,7 +323,7 @@ impl ICalendarEntity for Frequency {
                 )),
                 "expected iCalendar RFC-5545 FREQ (SECONDLY, MINUTELY, HOURLY, DAILY, WEEKLY, MONTHLY, or YEARLY)",
             ),
-        )(input)
+        ).parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -383,11 +385,12 @@ impl ICalendarEntity for WeekDayNum {
         // weekdaynum  = [[plus / minus] ordwk] weekday
         // ordwk       = 1*2DIGIT       ;1 to 53
         context("WEEKDAYNUM", |input| {
-            let (remaining, ordwk) = opt(Integer::parse_signed_m_n(1, 2, 1, 53))(input)?;
+            let (remaining, ordwk) = opt(Integer::parse_signed_m_n(1, 2, 1, 53)).parse(input)?;
             let (remaining, weekday) = WeekDay::parse_ical(remaining)?;
 
             Ok((remaining, WeekDayNum(ordwk, weekday)))
-        })(input)
+        })
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -467,7 +470,8 @@ impl ICalendarEntity for WeekDay {
                 )),
                 "expected iCalendar RFC-5545 WEEKDAYNUM (SU, MO, TU, WE, TH, FR, or SA)",
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -536,7 +540,8 @@ impl ICalendarEntity for Recur {
                     Ok(recur)
                 },
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {

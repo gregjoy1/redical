@@ -5,6 +5,7 @@ use nom::combinator::{cut, map, opt, recognize};
 use nom::error::context;
 use nom::multi::separated_list1;
 use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use crate::values::reltype::Reltype;
 use crate::values::text::Text;
@@ -149,7 +150,8 @@ impl ICalendarEntity for RelatedToProperty {
                     },
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

@@ -1,6 +1,7 @@
 use nom::combinator::{cut, map_res, opt};
 use nom::error::context;
-use nom::sequence::{pair, preceded, tuple};
+use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use crate::values::list::List;
 use crate::values::reltype::Reltype;
@@ -105,11 +106,11 @@ impl ICalendarEntity for XRelatedToProperty {
             preceded(
                 tag("X-RELATED-TO"),
                 cut(map_res(
-                    tuple((
+                    (
                         opt(tag("-NOT")),
                         opt(XRelatedToPropertyParams::parse_ical),
                         preceded(colon, List::parse_ical),
-                    )),
+                    ),
                     |(not, params, uids)| {
                         let property = XRelatedToProperty {
                             params: params.unwrap_or(XRelatedToPropertyParams::default()),
@@ -128,7 +129,8 @@ impl ICalendarEntity for XRelatedToProperty {
                     },
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

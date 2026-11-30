@@ -4,6 +4,7 @@ use nom::branch::alt;
 use nom::bytes::complete::{tag, take_while_m_n};
 use nom::combinator::{map, recognize};
 use nom::multi::many0;
+use nom::Parser;
 
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +16,7 @@ use crate::{
 
 // text       = *(TSAFE-CHAR / ":" / DQUOTE / ESCAPED-CHAR)
 pub fn text(input: ParserInput) -> ParserResult<ParserInput> {
-    recognize(many0(alt((tsafe_char, colon, dquote, escaped_char))))(input)
+    recognize(many0(alt((tsafe_char, colon, dquote, escaped_char)))).parse(input)
 }
 
 //
@@ -29,7 +30,8 @@ pub fn escaped_char(input: ParserInput) -> ParserResult<ParserInput> {
         tag("\\,"),
         tag("\\N"),
         tag("\\n"),
-    )))(input)
+    )))
+    .parse(input)
 }
 
 // TSAFE-CHAR = WSP / %x21 / %x23-2B / %x2D-39 / %x3C-5B /
@@ -87,7 +89,8 @@ impl ICalendarEntity for Text {
             // begin.
             terminated_lookahead(text, input.extra.terminating_property_lookahead()),
             |value| Self(value.to_string()),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -129,9 +132,9 @@ mod tests {
 
         use nom::combinator::all_consuming;
 
-        assert!(all_consuming(Text::parse_ical)(",".into()).is_err());
-        assert!(all_consuming(Text::parse_ical)(";".into()).is_err());
-        assert!(all_consuming(Text::parse_ical)("\\".into()).is_err());
+        assert!(all_consuming(Text::parse_ical).parse(",".into()).is_err());
+        assert!(all_consuming(Text::parse_ical).parse(";".into()).is_err());
+        assert!(all_consuming(Text::parse_ical).parse("\\".into()).is_err());
     }
 
     #[test]

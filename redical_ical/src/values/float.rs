@@ -1,6 +1,7 @@
 use nom::character::complete::{digit1, one_of};
 use nom::combinator::{cut, map, map_res, opt, recognize};
-use nom::sequence::{preceded, tuple};
+use nom::sequence::preceded;
+use nom::Parser;
 
 use serde::{Deserialize, Serialize};
 
@@ -13,13 +14,14 @@ use crate::grammar::period;
 // float      = (["+"] / "-") 1*DIGIT ["." 1*DIGIT]
 pub fn float(input: ParserInput) -> ParserResult<f64> {
     map_res(
-        recognize(tuple((
+        recognize((
             opt(one_of("+-")),
             digit1,
             opt(preceded(period, cut(digit1))),
-        ))),
+        )),
         |value: ParserInput| value.parse::<f64>(),
-    )(input)
+    )
+    .parse(input)
 }
 
 // Value Name:  FLOAT
@@ -41,7 +43,7 @@ impl ICalendarEntity for Float {
     where
         Self: Sized,
     {
-        map(float, Self)(input)
+        map(float, Self).parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {

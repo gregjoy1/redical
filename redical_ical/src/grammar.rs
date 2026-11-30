@@ -1,11 +1,11 @@
 use nom::branch::alt;
 use nom::bytes::complete::{take_while, take_while1, take_while_m_n};
 use nom::character::complete::{alphanumeric1, char};
-use nom::character::{is_alphabetic, is_digit};
 use nom::combinator::{cut, map, opt, recognize, verify};
 use nom::error::context;
 use nom::multi::{many0, separated_list1};
-use nom::sequence::{delimited, preceded, terminated, tuple};
+use nom::sequence::{delimited, preceded, terminated};
+use nom::Parser;
 
 use crate::{
     impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserError, ParserInput,
@@ -909,17 +909,18 @@ pub fn contentline(
 ) -> ParserResult<(ParserInput, Vec<(ParserInput, ParserInput)>, ParserInput)> {
     context(
         "CONTENTLINE",
-        tuple((
+        (
             name,
             many0(preceded(semicolon, param)),
             terminated(preceded(colon, value), opt(crlf)),
-        )),
-    )(input)
+        ),
+    )
+    .parse(input)
 }
 
 /// name          = iana-token / x-name
 pub fn name(input: ParserInput) -> ParserResult<ParserInput> {
-    context("NAME", alt((iana_token, x_name)))(input)
+    context("NAME", alt((iana_token, x_name))).parse(input)
 }
 
 /// Returns if IANA token char.
@@ -941,7 +942,9 @@ pub fn name(input: ParserInput) -> ParserResult<ParserInput> {
 /// iana-token    = 1*(ALPHA / DIGIT / "-")
 /// ; iCalendar identifier registered with IANA
 pub fn is_iana_token_char(input: char) -> bool {
-    is_alphabetic(input as u8) || is_digit(input as u8) || is_hyphen_minus_char(input)
+    (input as u8).is_ascii_alphabetic()
+        || (input as u8).is_ascii_digit()
+        || is_hyphen_minus_char(input)
 }
 
 /// Parses IANA token chars.
@@ -964,7 +967,8 @@ pub fn iana_token(input: ParserInput) -> ParserResult<ParserInput> {
             take_while1(is_iana_token_char),
             "expected iCalendar RFC-5545 IANA TOKEN chars",
         ),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parses X-NAME token chars.
@@ -988,14 +992,11 @@ pub fn x_name(input: ParserInput) -> ParserResult<ParserInput> {
     context(
         "X-NAME",
         map_err_message!(
-            recognize(tuple((
-                tag("X-"),
-                opt(terminated(vendorid, char('-'))),
-                iana_token,
-            ))),
+            recognize((tag("X-"), opt(terminated(vendorid, char('-'))), iana_token,)),
             "expected iCalendar RFC-5545 X-NAME token chars",
         ),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Parse vendorid chars.
@@ -1027,7 +1028,8 @@ pub fn vendorid(input: ParserInput) -> ParserResult<ParserInput> {
                 >= 3),
             "expected iCalendar RFC-5545 VENDORID chars",
         ),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// param         = param-name "=" param-value *("," param-value)
@@ -1037,11 +1039,12 @@ pub fn vendorid(input: ParserInput) -> ParserResult<ParserInput> {
 pub fn param(input: ParserInput) -> ParserResult<(ParserInput, ParserInput)> {
     context(
         "PARAM",
-        tuple((
+        (
             terminated(param_name, char('=')),
             cut(recognize(separated_list1(comma, param_value))),
-        )),
-    )(input)
+        ),
+    )
+    .parse(input)
 }
 
 /// param-name    = iana-token / x-name
@@ -1052,7 +1055,8 @@ pub fn param_name(input: ParserInput) -> ParserResult<ParserInput> {
             alt((iana_token, x_name)),
             "expected iCalendar RFC-5545 PARAM-NAME (IANA-TOKEN or X-NAME) chars",
         ),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// param-value   = paramtext / quoted-string
@@ -1063,7 +1067,8 @@ pub fn param_value(input: ParserInput) -> ParserResult<ParserInput> {
             alt((quoted_string, paramtext)),
             "expected iCalendar RFC-5545 PARAM-VALUE (PARAMTEXT / QUOTED-STRING) chars",
         ),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// paramtext     = *SAFE-CHAR
@@ -1074,7 +1079,8 @@ pub fn paramtext(input: ParserInput) -> ParserResult<ParserInput> {
             take_while(is_safe_char),
             "expected iCalendar RFC-5545 PARAMTEXT (SAFE-CHAR) chars",
         ),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// value         = *VALUE-CHAR
@@ -1085,7 +1091,8 @@ pub fn value(input: ParserInput) -> ParserResult<ParserInput> {
             take_while(is_value_char),
             "expected iCalendar RFC-5545 VALUE (VALUE-CHAR) chars",
         ),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// quoted-string = DQUOTE *QSAFE-CHAR DQUOTE
@@ -1100,7 +1107,8 @@ pub fn quoted_string(input: ParserInput) -> ParserResult<ParserInput> {
             ),
             dquote,
         )),
-    )(input)
+    )
+    .parse(input)
 }
 
 /// Returns if quote safe char.
@@ -1486,9 +1494,11 @@ impl PositiveNegative {
         max_value: i32,
     ) -> impl FnMut(ParserInput) -> ParserResult<i32> {
         move |input: ParserInput| {
-            let (remaining, parsed_positive_negative) = opt(Self::parse_ical)(input)?;
+            let (remaining, parsed_positive_negative) = opt(Self::parse_ical).parse(input)?;
             let (remaining, parsed_value) =
-                take_while_m_n(min_chars, max_chars, |value| is_digit(value as u8))(remaining)?;
+                take_while_m_n(min_chars, max_chars, |value| (value as u8).is_ascii_digit())(
+                    remaining,
+                )?;
 
             let Ok(mut value) = parsed_value.to_string().parse::<i32>() else {
                 return Err(nom::Err::Error(ParserError::new(

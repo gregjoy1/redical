@@ -1,6 +1,7 @@
 use nom::combinator::{cut, map_res, opt};
 use nom::error::context;
 use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use crate::values::date_time::{DateTime, ValueType};
 use crate::values::tzid::Tzid;
@@ -203,7 +204,8 @@ impl ICalendarEntity for XFromProperty {
                     },
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

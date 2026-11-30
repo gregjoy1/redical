@@ -1,6 +1,7 @@
 use nom::combinator::{cut, map};
 use nom::error::context;
 use nom::sequence::preceded;
+use nom::Parser;
 
 use crate::grammar::{colon, tag};
 
@@ -32,7 +33,8 @@ impl ICalendarEntity for XDistinctProperty {
                 tag("X-DISTINCT"),
                 cut(map(preceded(colon, tag("UID")), |_| XDistinctProperty::UID)),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

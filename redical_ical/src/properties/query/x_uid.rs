@@ -1,6 +1,7 @@
 use nom::combinator::{cut, map, opt};
 use nom::error::context;
 use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use crate::grammar::{colon, tag};
 
@@ -41,7 +42,8 @@ impl ICalendarEntity for XUIDProperty {
                     },
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

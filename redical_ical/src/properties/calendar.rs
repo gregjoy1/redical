@@ -4,6 +4,7 @@ use nom::branch::alt;
 use nom::combinator::all_consuming;
 use nom::combinator::map;
 use nom::multi::separated_list1;
+use nom::Parser;
 
 use crate::grammar::wsp;
 
@@ -23,7 +24,7 @@ pub enum CalendarProperty {
 
 impl ICalendarEntity for CalendarProperty {
     fn parse_ical(input: ParserInput) -> ParserResult<Self> {
-        alt((map(UIDProperty::parse_ical, Self::UID),))(input)
+        alt((map(UIDProperty::parse_ical, Self::UID),)).parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -49,7 +50,7 @@ impl FromStr for CalendarProperties {
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
         let parsed_properties =
-            all_consuming(separated_list1(wsp, CalendarProperty::parse_ical))(input.into());
+            all_consuming(separated_list1(wsp, CalendarProperty::parse_ical)).parse(input.into());
 
         match parsed_properties {
             Ok((_remaining, properties)) => Ok(CalendarProperties(properties)),

@@ -1,7 +1,8 @@
 use nom::combinator::{cut, map};
 use nom::error::context;
 use nom::multi::many0;
-use nom::sequence::{preceded, tuple};
+use nom::sequence::preceded;
+use nom::Parser;
 
 use crate::grammar::{colon, name, param, semicolon, tag, value, x_name};
 
@@ -35,7 +36,7 @@ impl From<(&str, &str)> for ContentLineParam {
 
 impl ICalendarEntity for ContentLineParam {
     fn parse_ical(input: ParserInput) -> ParserResult<Self> {
-        map(param, ContentLineParam::from)(input)
+        map(param, ContentLineParam::from).parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -71,7 +72,8 @@ impl ICalendarEntity for ContentLineParams {
         map(
             many0(preceded(semicolon, cut(ContentLineParam::parse_ical))),
             ContentLineParams::from,
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -135,17 +137,18 @@ impl ICalendarEntity for ContentLine {
         context(
             "CONTENTLINE",
             map(
-                tuple((
+                (
                     name,
                     ContentLineParams::parse_ical,
                     preceded(
                         colon,
                         terminated_lookahead(value, input.extra.terminating_property_lookahead()),
                     ),
-                )),
+                ),
                 ContentLine::from,
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -165,7 +168,7 @@ impl ContentLine {
                 context(
                     "CONTENTLINE",
                     map(
-                        tuple((
+                        (
                             x_name,
                             ContentLineParams::parse_ical,
                             preceded(
@@ -175,11 +178,12 @@ impl ContentLine {
                                     input.extra.terminating_property_lookahead(),
                                 ),
                             ),
-                        )),
+                        ),
                         ContentLine::from,
                     ),
                 ),
-            )(input)?;
+            )
+            .parse(input)?;
 
             Ok((remaining, value))
         }
@@ -194,7 +198,7 @@ impl ContentLine {
                 context(
                     "CONTENTLINE",
                     map(
-                        tuple((
+                        (
                             tag(property_name),
                             ContentLineParams::parse_ical,
                             preceded(
@@ -204,11 +208,12 @@ impl ContentLine {
                                     input.extra.terminating_property_lookahead(),
                                 ),
                             ),
-                        )),
+                        ),
                         ContentLine::from,
                     ),
                 ),
-            )(input)?;
+            )
+            .parse(input)?;
 
             Ok((remaining, value))
         }
@@ -469,7 +474,8 @@ mod tests {
         .join(" ");
 
         assert_parser_output!(
-            separated_list1(wsp, ContentLine::parse_ical)(ParserInput::from(joined_ical.as_str())),
+            separated_list1(wsp, ContentLine::parse_ical)
+                .parse(ParserInput::from(joined_ical.as_str())),
             (
                 "",
                 vec![
