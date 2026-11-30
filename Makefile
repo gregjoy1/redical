@@ -57,11 +57,14 @@ check:
 	cargo test
 	cargo machete
 
+# Integration tests use REDICAL_TEST_PORT and REDICAL_TEST_PORT + 1.
+REDICAL_TEST_PORT ?= 6480
+
 # The fuzz crate only links under cargo-afl, so check it instead of building it.
 # Integration tests need redis-server on PATH.
 check-integration:
 	cargo build
-	cargo test --all integration
+	REDICAL_TEST_PORT=$(REDICAL_TEST_PORT) cargo test --all integration
 	cargo check -p redical_ical_afl_fuzz_target
 
 check-all: check check-integration

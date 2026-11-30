@@ -24,7 +24,7 @@ mod integration {
 
     fn test_calendar_get_set_del(connection: &mut Connection) -> Result<()> {
         listen_for_keyspace_events(
-            6480,
+            utils::test_port(),
             |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
                 let calendar_uid = "TEST_CALENDAR_UID";
 
@@ -58,7 +58,7 @@ mod integration {
 
     fn test_event_get_set_del_list(connection: &mut Connection) -> Result<()> {
         listen_for_keyspace_events(
-            6480,
+            utils::test_port(),
             |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
                 set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
@@ -186,7 +186,7 @@ mod integration {
 
     fn test_event_set_last_modified(connection: &mut Connection) -> Result<()> {
         listen_for_keyspace_events(
-            6480,
+            utils::test_port(),
             |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
                 set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
@@ -416,7 +416,7 @@ mod integration {
         );
 
         listen_for_keyspace_events(
-            6480,
+            utils::test_port(),
             |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
                 let number_pruned: i64 =
                     prune_events!(connection, "TEST_CALENDAR_UID", from, until);
@@ -453,7 +453,7 @@ mod integration {
 
     fn test_event_override_get_set_del_list(connection: &mut Connection) -> Result<()> {
         listen_for_keyspace_events(
-            6480,
+            utils::test_port(),
             |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
                 set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
@@ -666,7 +666,7 @@ mod integration {
 
     fn test_event_override_set_last_modified(connection: &mut Connection) -> Result<()> {
         listen_for_keyspace_events(
-            6480,
+            utils::test_port(),
             |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
                 set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
@@ -1039,7 +1039,7 @@ mod integration {
 
         // Test pruning all remaining overrides on all events on a calendar (and all associated keyspace events).
         listen_for_keyspace_events(
-            6480,
+            utils::test_port(),
             |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
                 let pruned_override_count: i64 = prune_event_overrides!(
                     connection,
@@ -2588,7 +2588,7 @@ mod integration {
 
         // Start another redis instance on a different port which will restore the test_dump.rdb
         // file and allow us to test save and load.
-        let port: u16 = 6481; // Running redis port + 1
+        let port: u16 = utils::test_port() + 1;
         let _guards = utils::start_redis_server_with_module("redical", port)
             .with_context(|| "failed to start rdb dump test redis server")?;
 
@@ -2695,7 +2695,7 @@ mod integration {
 
     fn test_calendar_index_disable_rebuild(connection: &mut Connection) -> Result<()> {
         listen_for_keyspace_events(
-            6480,
+            utils::test_port(),
             |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
                 set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
@@ -2976,7 +2976,7 @@ mod integration {
 
         // Start another redis instance on a different port which will restore the test_dump.rdb
         // file and allow us to test save and load.
-        let port: u16 = 6481; // Running redis port + 1
+        let port: u16 = utils::test_port() + 1;
         let _guards = utils::start_redis_server_with_module("redical", port)
             .with_context(|| "failed to start rdb dump test redis server")?;
 
@@ -3039,7 +3039,7 @@ mod integration {
 
     fn test_key_expire_eviction_keyspace_events(connection: &mut Connection) -> Result<()> {
         listen_for_keyspace_events(
-            6480,
+            utils::test_port(),
             |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
                 set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
