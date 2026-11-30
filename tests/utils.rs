@@ -27,6 +27,19 @@ impl Drop for ChildGuard {
     }
 }
 
+const DEFAULT_TEST_PORT: u16 = 6480;
+
+/// Port for the main test redis server. Set `REDICAL_TEST_PORT` to run separate test runs at
+/// the same time. The restore test server uses this port + 1.
+pub fn test_port() -> u16 {
+    match std::env::var("REDICAL_TEST_PORT") {
+        Ok(port) => port
+            .parse()
+            .unwrap_or_else(|_| panic!("REDICAL_TEST_PORT is not a valid port: {port}")),
+        Err(_) => DEFAULT_TEST_PORT,
+    }
+}
+
 pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<ChildGuard> {
     let extension = if cfg!(target_os = "macos") {
         "dylib"
