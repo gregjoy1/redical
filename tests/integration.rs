@@ -2900,6 +2900,17 @@ mod integration {
             .arg("1")
             .exec(connection)?;
 
+        // Repeated nonsense properties keep each parse longer than 1ms, even on speedy machines.
+        let ical_padding = (0..500)
+            .map(|index| format!("X-PADDING-{index}:PADDING"))
+            .collect::<Vec<String>>()
+            .join(" ");
+
+        let query_padding = (0..500)
+            .map(|index| format!("X-CATEGORIES:PADDING_{index}"))
+            .collect::<Vec<String>>()
+            .join(" ");
+
         {
             // Nonsense iCal added to this to add to the burden of the iCal parser.
             // This ensures the parsing takes longer than 1ms even on speedy machines.
@@ -2924,6 +2935,7 @@ mod integration {
                             "X-BOO:BOO",
                             "X-FAR:FAR",
                             "X-FAZ:FAZ",
+                            &ical_padding,
                         ].join(" ").to_string()
                     )
                     .query(connection)
@@ -2949,6 +2961,7 @@ mod integration {
                             "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
                             "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID",
                             "X-SPACES-BOOKED:12",
+                            &ical_padding,
                         ].join(" ").to_string()
                     )
                     .query(connection)
@@ -2975,6 +2988,7 @@ mod integration {
                             "X-CATEGORIES:CATEGORY_TWO",
                             "X-RELATED-TO;RELTYPE=CHILD:CHILD_UID",
                             ")",
+                            &query_padding,
                         ].join(" ").to_string()
                     )
                     .query(connection)
