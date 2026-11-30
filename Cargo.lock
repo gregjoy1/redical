@@ -1159,19 +1159,13 @@ dependencies = [
 name = "redical_redis"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bincode",
- "chrono",
- "chrono-tz",
  "lazy_static",
- "libc",
  "pretty_assertions_sorted",
  "rayon",
  "redical_core",
  "redical_ical",
- "redis",
  "redis-module",
- "redis-module-macros",
  "serde",
 ]
 
@@ -1213,16 +1207,6 @@ dependencies = [
  "regex",
  "serde",
  "strum_macros",
-]
-
-[[package]]
-name = "redis-module-macros"
-version = "2.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3adb7ecc970f8d748d1ca8bea012c4ff2e07ecbd057e68135c4ad014c9f7579"
-dependencies = [
- "quote 1.0.45",
- "syn 1.0.109",
 ]
 
 [[package]]
