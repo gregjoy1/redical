@@ -12,8 +12,8 @@ chrono = { workspace = true }
 chrono-tz = { workspace = true }
 rstar = { version = "0.11.0", features = ["serde"] }
 geo = { version = "0.26.0", features = ["use-serde"] }
-geohash = "0.13.0"
-num = "0.4.1"
+geohash = "0.13.2"
+num = "0.4.3"
 redical_ical = { path = "../redical_ical" }
 
 [dev-dependencies]

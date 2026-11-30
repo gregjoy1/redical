@@ -1,7 +1,10 @@
 use redical_core::Calendar;
 
 use redis_module::{
-    logging, native_types::RedisType, raw, RedisModuleIO, RedisModuleString, RedisModuleTypeMethods,
+    logging,
+    native_types::RedisType,
+    raw::{self, RedisModuleIO, RedisModuleString},
+    RedisModuleTypeMethods,
 };
 
 use std::{
@@ -64,6 +67,7 @@ pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
         free: Some(free),
         aux_load: None,
         aux_save: None,
+        aux_save2: None,
         aux_save_triggers: 0,
         free_effort: None,
         unlink: None,
