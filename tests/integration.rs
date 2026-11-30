@@ -3037,6 +3037,182 @@ mod integration {
         Ok(())
     }
 
+    // Guards the promise that newer versions load RDB dumps saved by older ones. The fixture was
+    // saved by release 0.3.0; see tests/fixtures/rdb/generate-redical-0.3.0.sh.
+    fn test_rdb_load_redical_0_3_0_fixture(_connection: &mut Connection) -> Result<()> {
+        let dbfilename = utils::copy_fixture_to_test_dump_dir("rdb/redical-0.3.0.rdb")?;
+
+        let port: u16 = utils::test_port() + 1;
+        let _guards =
+            utils::start_redis_server_with_module_and_dump_file("redical", port, &dbfilename)
+                .with_context(|| "failed to start rdb fixture test redis server")?;
+
+        let mut connection = utils::get_redis_connection(port)
+            .with_context(|| "failed to connect to rdb fixture test redis server")?;
+
+        let connection = &mut connection;
+
+        assert_calendar_present!(connection, "FIXTURE_CALENDAR");
+        assert_calendar_present!(connection, "EMPTY_CALENDAR");
+
+        list_and_assert_matching_events!(connection, "EMPTY_CALENDAR", []);
+
+        list_and_assert_matching_events!(
+            connection,
+            "FIXTURE_CALENDAR",
+            [
+                [
+                    "CLASS:CONFIDENTIAL",
+                    "DTSTART;TZID=Europe/London:20241001T100000",
+                    "DURATION:PT1H",
+                    "GEO:51.50740017561507;-0.12698231869919185",
+                    "LAST-MODIFIED:20241001T100000Z",
+                    "RRULE:COUNT=3;FREQ=MONTHLY;INTERVAL=4",
+                    "SUMMARY:Event in London every four months",
+                    "UID:LONDON_EVENT",
+                ],
+                [
+                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                    "CLASS:PUBLIC",
+                    "DTEND:20201231T170000Z",
+                    "DTSTART:20201231T160000Z",
+                    "EXDATE:20210104T160000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:ONLINE",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "RRULE:BYDAY=MO,WE;FREQ=WEEKLY;INTERVAL=1;UNTIL=20210131T170000Z",
+                    "SUMMARY:Online event on Mondays and Wednesdays at 4:00PM",
+                    "UID:ONLINE_EVENT",
+                ],
+                [
+                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                    "DTEND:20201231T173000Z",
+                    "DTSTART:20201231T170000Z",
+                    "GEO:51.751365550307604;-1.2601196837753945",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:HALL",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "RRULE:BYDAY=MO,WE;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                    "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
+                    "UID:OXFORD_EVENT",
+                ],
+            ],
+        );
+
+        list_and_assert_matching_event_overrides!(
+            connection,
+            "FIXTURE_CALENDAR",
+            "OXFORD_EVENT",
+            [
+                [
+                    "CATEGORIES:OVERRIDDEN_CATEGORY",
+                    "DTSTART:20201231T170000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID",
+                    "SUMMARY:Overridden event in Oxford summary text",
+                ],
+                [
+                    "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
+                    "DTSTART:20210104T170000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "X-SPACES-BOOKED:12",
+                ],
+            ],
+        );
+
+        list_and_assert_matching_event_overrides!(
+            connection,
+            "FIXTURE_CALENDAR",
+            "LONDON_EVENT",
+            [[
+                "DTSTART:20250201T100000Z",
+                "LAST-MODIFIED:20241001T100000Z",
+                "SUMMARY:Overridden event in London",
+            ]],
+        );
+
+        list_and_assert_matching_event_instances!(
+            connection,
+            "FIXTURE_CALENDAR",
+            "ONLINE_EVENT",
+            0,
+            2,
+            [
+                [
+                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                    "CLASS:PUBLIC",
+                    "DTEND:20210106T170000Z",
+                    "DTSTART:20210106T160000Z",
+                    "DURATION:PT1H",
+                    "LOCATION-TYPE:ONLINE",
+                    "RECURRENCE-ID;VALUE=DATE-TIME:20210106T160000Z",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "SUMMARY:Online event on Mondays and Wednesdays at 4:00PM",
+                    "UID:ONLINE_EVENT",
+                ],
+                [
+                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                    "CLASS:PUBLIC",
+                    "DTEND:20210111T170000Z",
+                    "DTSTART:20210111T160000Z",
+                    "DURATION:PT1H",
+                    "LOCATION-TYPE:ONLINE",
+                    "RECURRENCE-ID;VALUE=DATE-TIME:20210111T160000Z",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "SUMMARY:Online event on Mondays and Wednesdays at 4:00PM",
+                    "UID:ONLINE_EVENT",
+                ],
+            ],
+        );
+
+        // The geo and categories indexes are rebuilt on load, so indexed queries still match.
+        query_calendar_and_assert_matching_event_instances!(
+            connection,
+            "FIXTURE_CALENDAR",
+            [
+                "X-GEO;DIST=10KM:51.751365550307604;-1.2601196837753945",
+                "X-CATEGORIES:OVERRIDDEN_CATEGORY",
+            ],
+            [[
+                ["DTSTART:20210104T170000Z"],
+                [
+                    "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
+                    "DTEND:20210104T173000Z",
+                    "DTSTART:20210104T170000Z",
+                    "DURATION:PT30M",
+                    "GEO:51.751365550307604;-1.2601196837753945",
+                    "LOCATION-TYPE:HALL",
+                    "RECURRENCE-ID;VALUE=DATE-TIME:20210104T170000Z",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
+                    "UID:OXFORD_EVENT",
+                    "X-SPACES-BOOKED:12",
+                ],
+            ]],
+        );
+
+        query_calendar_and_assert_matching_events!(
+            connection,
+            "FIXTURE_CALENDAR",
+            ["X-CLASS:CONFIDENTIAL", "X-TZID:Europe/London"],
+            [[
+                ["DTSTART;TZID=Europe/London:20241001T100000"],
+                [
+                    "CLASS:CONFIDENTIAL",
+                    "DTSTART;TZID=Europe/London:20241001T100000",
+                    "DURATION:PT1H",
+                    "GEO:51.50740017561507;-0.12698231869919185",
+                    "LAST-MODIFIED:20241001T100000Z",
+                    "RRULE:COUNT=3;FREQ=MONTHLY;INTERVAL=4",
+                    "SUMMARY:Event in London every four months",
+                    "UID:LONDON_EVENT",
+                ],
+            ]],
+        );
+
+        Ok(())
+    }
+
     fn test_key_expire_eviction_keyspace_events(connection: &mut Connection) -> Result<()> {
         listen_for_keyspace_events(
             utils::test_port(),
@@ -3267,6 +3443,7 @@ mod integration {
         test_calendar_event_query,
         test_calendar_index_disable_rebuild,
         test_rdb_save_load,
+        test_rdb_load_redical_0_3_0_fixture,
         test_key_expire_eviction_keyspace_events,
         test_redical_ical_parser_timeout_ms_config,
     );

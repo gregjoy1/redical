@@ -1,4 +1,5 @@
 **/*.rdb
+!/tests/fixtures/rdb/*.rdb
 /target
 
 **/*.swp

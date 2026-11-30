@@ -77,7 +77,47 @@ fn test_dump_dir_path() -> PathBuf {
     std::env::temp_dir().join(format!("redical-test-{}", std::process::id()))
 }
 
+/// Copy a committed fixture from `tests/fixtures` into the test dump dir, so a test redis server
+/// can load it without changing the committed file. Returns the copied file name.
+pub fn copy_fixture_to_test_dump_dir(fixture_path: &str) -> Result<String> {
+    let source_path: PathBuf = [
+        std::env::current_dir()?,
+        PathBuf::from("tests/fixtures"),
+        PathBuf::from(fixture_path),
+    ]
+    .iter()
+    .collect();
+
+    let file_name = source_path
+        .file_name()
+        .with_context(|| format!("Fixture path has no file name: {}", source_path.display()))?
+        .to_string_lossy()
+        .to_string();
+
+    fs::copy(&source_path, test_dump_dir_path().join(&file_name))
+        .with_context(|| format!("Copying fixture: {}", source_path.display()))?;
+
+    Ok(file_name)
+}
+
 pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<ChildGuard> {
+    start_redis_server(module_name, port, None)
+}
+
+/// Start a test redis server that loads its RDB dump from `dbfilename` in the test dump dir.
+pub fn start_redis_server_with_module_and_dump_file(
+    module_name: &str,
+    port: u16,
+    dbfilename: &str,
+) -> Result<ChildGuard> {
+    start_redis_server(module_name, port, Some(dbfilename))
+}
+
+fn start_redis_server(
+    module_name: &str,
+    port: u16,
+    dbfilename: Option<&str>,
+) -> Result<ChildGuard> {
     let extension = if cfg!(target_os = "macos") {
         "dylib"
     } else {
@@ -125,15 +165,21 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
 
     let dump_dir = format!("{}", dump_dir.display());
 
-    let args = &[
+    let port = port.to_string();
+
+    let mut args = vec![
         test_config_path.as_str(),
         "--port",
-        &port.to_string(),
+        port.as_str(),
         "--loadmodule",
         module_path.as_str(),
         "--dir",
         dump_dir.as_str(),
     ];
+
+    if let Some(dbfilename) = dbfilename {
+        args.extend(["--dbfilename", dbfilename]);
+    }
 
     let redis_server = Command::new("redis-server")
         .args(args)
