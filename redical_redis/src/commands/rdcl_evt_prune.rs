@@ -54,7 +54,7 @@ pub fn redical_event_prune(ctx: &Context, args: Vec<RedisString>) -> RedisResult
 
     let pruned_events = prune_and_reindex(calendar, from_timestamp, until_timestamp)?;
 
-    for (event_uid, _) in pruned_events.iter() {
+    for event_uid in pruned_events.keys() {
         notify_keyspace_event(
             ctx,
             &calendar_uid,
@@ -80,7 +80,7 @@ fn timestamps_from_date_strings(from: String, until: String) -> Result<(i64, i64
 
     if from_timestamp > until_timestamp {
         return Err(RedisError::String(
-            format!("FROM date: {} cannot be greater than the UNTIL date: {}", &from, &until))
+            format!("FROM date: {} cannot be greater than the UNTIL date: {}", from, until))
         );
     }
 
@@ -150,10 +150,10 @@ fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString, from: &Strin
     if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid) == Status::Err {
         let message = format!(
             "Notify keyspace event \"rdcl.evt_prune\" for calendar: \"{}\", range: {} - {}, event: \"{}\"",
-            &calendar_uid,
-            &from,
-            &until,
-            &event_uid,
+            calendar_uid,
+            from,
+            until,
+            event_uid,
         );
 
         return Err(RedisError::String(message));

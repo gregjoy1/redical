@@ -290,7 +290,7 @@ mod tests {
     use chrono::{NaiveDate, NaiveTime, NaiveDateTime};
     use chrono_tz::Tz;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::assert_parser_output;
 
     #[test]
     fn parse_ical() {

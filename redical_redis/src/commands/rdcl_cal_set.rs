@@ -29,7 +29,7 @@ pub fn redical_calendar_set(ctx: &Context, args: Vec<RedisString>) -> RedisResul
     let calendar_key = ctx.open_key_writable(&calendar_uid);
 
     if let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? {
-        ctx.log_debug(format!("rdcl.cal_set: key: {calendar_uid} -- exists: {:#?}", &calendar).as_str());
+        ctx.log_debug(format!("rdcl.cal_set: key: {calendar_uid} -- exists: {:#?}", calendar).as_str());
 
         return Ok(serialize_calendar(calendar));
     };
@@ -55,7 +55,7 @@ fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString) -> Result<()
     if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message, calendar_uid) == Status::Err {
         return Err(
             RedisError::String(
-                format!("Notify keyspace event \"rdcl.cal_set\" for calendar: \"{}\"", &calendar_uid)
+                format!("Notify keyspace event \"rdcl.cal_set\" for calendar: \"{}\"", calendar_uid)
             )
         );
     }

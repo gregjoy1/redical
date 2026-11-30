@@ -61,7 +61,7 @@ fn initialize(ctx: &Context, _args: &[RedisString]) -> Status {
 fn notify_rdcl_cal_del_keyspace_event(ctx: &Context, calendar_uid: &RedisString) {
     if ctx.notify_keyspace_event(NotifyEvent::MODULE, "rdcl.cal_del", calendar_uid) == Status::Err {
         ctx.log_warning(
-            format!("Notify keyspace event \"rdcl.cal_set\" for calendar: \"{}\" failed", &calendar_uid).as_str()
+            format!("Notify keyspace event \"rdcl.cal_set\" for calendar: \"{}\" failed", calendar_uid).as_str()
         );
     }
 }

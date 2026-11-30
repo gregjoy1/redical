@@ -43,7 +43,7 @@ fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString) -> Result<()
     if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message, calendar_uid) == Status::Err {
         return Err(
             RedisError::String(
-                format!("Notify keyspace event \"rdcl.cal_idx_disable\" for calendar: \"{}\"", &calendar_uid)
+                format!("Notify keyspace event \"rdcl.cal_idx_disable\" for calendar: \"{}\"", calendar_uid)
             )
         );
     }

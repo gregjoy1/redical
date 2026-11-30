@@ -234,7 +234,7 @@ impl<'a> CalendarIndexUpdater<'a> {
     ) -> Result<bool, String> {
         let indexed_categories = &mut self.calendar.indexed_categories;
 
-        for (removed_category, _) in updated_event_categories_diff.removed.iter() {
+        for removed_category in updated_event_categories_diff.removed.keys() {
             indexed_categories.remove(self.event_uid.clone(), removed_category.clone())?;
         }
 
@@ -266,7 +266,7 @@ impl<'a> CalendarIndexUpdater<'a> {
     ) -> Result<bool, String> {
         let indexed_location_type = &mut self.calendar.indexed_location_type;
 
-        for (removed_location_type, _) in updated_event_location_type_diff.removed.iter() {
+        for removed_location_type in updated_event_location_type_diff.removed.keys() {
             indexed_location_type.remove(self.event_uid.clone(), removed_location_type.clone())?;
         }
 
@@ -298,7 +298,7 @@ impl<'a> CalendarIndexUpdater<'a> {
     ) -> Result<bool, String> {
         let indexed_related_to = &mut self.calendar.indexed_related_to;
 
-        for (removed_related_to, _) in updated_event_related_to_diff.removed.iter() {
+        for removed_related_to in updated_event_related_to_diff.removed.keys() {
             indexed_related_to.remove(self.event_uid.clone(), removed_related_to.clone())?;
         }
 
@@ -331,7 +331,7 @@ impl<'a> CalendarIndexUpdater<'a> {
     ) -> Result<bool, String> {
         let indexed_geo = &mut self.calendar.indexed_geo;
 
-        for (removed_long_lat_coord, _) in updated_event_geo_diff.removed.iter() {
+        for removed_long_lat_coord in updated_event_geo_diff.removed.keys() {
             indexed_geo.remove(self.event_uid.clone(), removed_long_lat_coord)?;
         }
 
@@ -364,7 +364,7 @@ impl<'a> CalendarIndexUpdater<'a> {
     ) -> Result<bool, String> {
         let indexed_class = &mut self.calendar.indexed_class;
 
-        for (removed_class, _) in updated_event_class_diff.removed.iter() {
+        for removed_class in updated_event_class_diff.removed.keys() {
             indexed_class.remove(self.event_uid.clone(), removed_class.clone())?;
         }
 

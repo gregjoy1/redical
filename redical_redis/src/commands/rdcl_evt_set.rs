@@ -200,7 +200,7 @@ fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString, event_uid: &
     if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid) == Status::Err {
         return Err(
             RedisError::String(
-                format!("Notify keyspace event \"rdcl.evt_set\" for calendar: \"{}\" event: \"{}\"", &calendar_uid, &event_uid)
+                format!("Notify keyspace event \"rdcl.evt_set\" for calendar: \"{}\" event: \"{}\"", calendar_uid, event_uid)
             )
         );
     }

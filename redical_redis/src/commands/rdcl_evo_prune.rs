@@ -13,7 +13,7 @@ fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString, event_uid: &
     if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid) == Status::Err {
         return Err(
             RedisError::String(
-                format!("Notify keyspace event \"rdcl.evo_prune\" for calendar: \"{}\" event: \"{}\" date string: \"{}\"", &calendar_uid, &event_uid, &override_date_string)
+                format!("Notify keyspace event \"rdcl.evo_prune\" for calendar: \"{}\" event: \"{}\" date string: \"{}\"", calendar_uid, event_uid, override_date_string)
             )
         );
     }
@@ -115,7 +115,7 @@ fn timestamps_from_date_strings(from_date_string: String, until_date_string: Str
     let until_timestamp = timestamp_from_date_string(&until_date_string)?;
 
     if from_timestamp > until_timestamp {
-        return Err(RedisError::String(format!("FROM date: {} cannot be greater than the UNTIL date: {}", &from_date_string, &until_date_string)));
+        return Err(RedisError::String(format!("FROM date: {} cannot be greater than the UNTIL date: {}", from_date_string, until_date_string)));
     }
 
     Ok((from_timestamp, until_timestamp))

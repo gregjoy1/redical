@@ -231,7 +231,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All in person"),
             String::from("All online"),
             String::from("Mostly in person"),
@@ -298,7 +298,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All adults"),
             String::from("All kids"),
             String::from("Mostly adults"),
@@ -365,7 +365,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All account-1"),
             String::from("All account-2"),
             String::from("Mostly account-1"),
@@ -438,7 +438,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All in London"),
             String::from("All in Oxford"),
             String::from("Mostly in London"),
@@ -505,7 +505,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All public"),
             String::from("All private"),
             String::from("Mostly public"),
