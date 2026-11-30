@@ -314,10 +314,7 @@ mod integration {
                     ],
                 );
 
-                let expected_last_modified = format!(
-                    "LAST-MODIFIED:{}",
-                    chrono::offset::Utc::now().format("%Y%m%dT%H%M%SZ")
-                );
+                let expected_last_modified = utils::expected_default_last_modified();
 
                 // Assert setting event with no LAST-MODIFIED property specified (defaults to now -- which
                 // is later than the existing).
@@ -807,10 +804,7 @@ mod integration {
                     ],],
                 );
 
-                let expected_last_modified = format!(
-                    "LAST-MODIFIED:{}",
-                    chrono::offset::Utc::now().format("%Y%m%dT%H%M%SZ")
-                );
+                let expected_last_modified = utils::expected_default_last_modified();
 
                 // Assert setting event override with no LAST-MODIFIED property specified (defaults to
                 // now -- which is later than the existing).

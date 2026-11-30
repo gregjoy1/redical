@@ -40,6 +40,21 @@ pub fn test_port() -> u16 {
     }
 }
 
+/// `LAST-MODIFIED` value the server gives a command sent straight after this call.
+///
+/// The server stamps the current time to the second. Waiting for the start of the next second
+/// stops the clock ticking over between this call and the server handling the command.
+pub fn expected_default_last_modified() -> String {
+    let millis_into_second = chrono::Utc::now().timestamp_subsec_millis();
+
+    thread::sleep(Duration::from_millis(u64::from(1_000 - millis_into_second)));
+
+    format!(
+        "LAST-MODIFIED:{}",
+        chrono::Utc::now().format("%Y%m%dT%H%M%SZ")
+    )
+}
+
 /// Temporary directory that holds the RDB dumps of the test redis servers for one test run.
 /// The directory is removed when this guard drops.
 pub struct TestDumpDir {
