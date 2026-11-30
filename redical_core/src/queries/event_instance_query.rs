@@ -395,7 +395,7 @@ impl EventInstanceQuery {
         for (point, _distance) in calendar
             .indexed_geo
             .coords
-            .nearest_neighbor_iter_with_distance_2(&geo_point.to_point())
+            .nearest_neighbor_iter_with_distance_2(geo_point.to_point())
         {
             let mut merged_iterator: MergedIterator<EventInstance, EventInstanceIterator> =
                 MergedIterator::new();

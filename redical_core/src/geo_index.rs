@@ -1,4 +1,4 @@
-use geo::{HaversineDistance, Point};
+use geo::{Distance, Haversine, Point};
 use rstar::{PointDistance, RTree, RTreeObject};
 use std::cmp::Ordering;
 
@@ -238,7 +238,7 @@ impl PointDistance for GeoPoint {
         &self,
         point: &<Self::Envelope as rstar::Envelope>::Point,
     ) -> <<Self::Envelope as rstar::Envelope>::Point as rstar::Point>::Scalar {
-        self.to_point().haversine_distance(point)
+        Haversine.distance(self.to_point(), *point)
     }
 
     fn contains_point(&self, point: &<Self::Envelope as rstar::Envelope>::Point) -> bool {
@@ -260,9 +260,9 @@ impl PointDistance for GeoPoint {
     }
 }
 
-impl HaversineDistance<f64> for GeoPoint {
-    fn haversine_distance(&self, rhs: &GeoPoint) -> f64 {
-        self.to_point().haversine_distance(&rhs.to_point())
+impl GeoPoint {
+    pub fn haversine_distance(&self, rhs: &GeoPoint) -> f64 {
+        Haversine.distance(self.to_point(), rhs.to_point())
     }
 }
 
@@ -289,8 +289,8 @@ pub struct GeoSpatialCalendarIndex {
 
 impl PartialEq for GeoSpatialCalendarIndex {
     fn eq(&self, other: &GeoSpatialCalendarIndex) -> bool {
-        let self_iter = self.coords.into_iter();
-        let other_iter = other.coords.into_iter();
+        let self_iter = self.coords.iter();
+        let other_iter = other.coords.iter();
 
         for (self_element, other_element) in self_iter.zip(other_iter) {
             if self_element != other_element {
@@ -374,7 +374,7 @@ impl GeoSpatialCalendarIndex {
         long_lat: &GeoPoint,
         indexed_conclusion: &IndexedConclusion,
     ) -> Result<&mut Self, String> {
-        match self.coords.locate_at_point_mut(&long_lat.to_point()) {
+        match self.coords.locate_at_point_mut(long_lat.to_point()) {
             Some(existing_result) => {
                 match indexed_conclusion {
                     IndexedConclusion::Include(exceptions) => existing_result
@@ -401,13 +401,13 @@ impl GeoSpatialCalendarIndex {
     }
 
     pub fn remove(&mut self, event_uid: String, long_lat: &GeoPoint) -> Result<&mut Self, String> {
-        if let Some(existing_result) = self.coords.locate_at_point_mut(&long_lat.to_point()) {
+        if let Some(existing_result) = self.coords.locate_at_point_mut(long_lat.to_point()) {
             if existing_result
                 .data
                 .remove_event(event_uid)
                 .is_ok_and(|inverted_calendar_index_term| inverted_calendar_index_term.is_empty())
             {
-                self.coords.remove_at_point(&long_lat.to_point());
+                self.coords.remove_at_point(long_lat.to_point());
             }
         }
 
@@ -978,7 +978,7 @@ mod test {
         tree.insert(CHURCHDOWN.clone());
         tree.insert(LONDON.clone());
 
-        let mut results = tree.nearest_neighbor_iter_with_distance_2(&OXFORD.to_point().clone());
+        let mut results = tree.nearest_neighbor_iter_with_distance_2(OXFORD.to_point());
 
         let (point, distance) = results.next().unwrap();
 

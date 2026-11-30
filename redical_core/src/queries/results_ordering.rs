@@ -1,8 +1,6 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
-use geo::HaversineDistance;
-
 use crate::{Event, EventInstance, GeoDistance, GeoPoint};
 
 use redical_ical::{

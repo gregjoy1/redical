@@ -10,11 +10,17 @@ serde = { workspace = true }
 rrule = { version = "0.14", features = ["serde", "exrule"] }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
-rstar = { version = "0.11.0", features = ["serde"] }
-geo = { version = "0.26.0", features = ["use-serde"] }
+rstar = { version = "0.14", features = ["serde"] }
+geo = { version = "0.33", features = ["use-serde"] }
+# Lets geo::Point implement the rstar 0.14 traits that the geo spatial index uses.
+geo-types = { version = "0.7.21", features = ["rstar_0_14"] }
 geohash = "0.13.2"
 num = "0.4.3"
 redical_ical = { path = "../redical_ical" }
 
 [dev-dependencies]
 pretty_assertions_sorted = { workspace = true }
+
+# geo-types is only used to enable a feature, so no code imports it.
+[package.metadata.cargo-machete]
+ignored = ["geo-types"]
