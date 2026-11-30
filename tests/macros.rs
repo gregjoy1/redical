@@ -1136,9 +1136,9 @@ macro_rules! run_all_integration_tests_sequentially {
     ($($test_function:ident),+ $(,)*) => {
         #[test]
         fn test_all_integration_tests_sequentially() -> Result<()> {
-            use utils::{get_redis_connection, start_redis_server_with_module, delete_existing_test_rdb_dump, test_port};
+            use utils::{get_redis_connection, start_redis_server_with_module, test_port, TestDumpDir};
 
-            delete_existing_test_rdb_dump()?;
+            let _dump_dir = TestDumpDir::create()?;
 
             let port: u16 = test_port();
             let _guards = vec![start_redis_server_with_module("redical", port)

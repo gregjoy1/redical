@@ -40,6 +40,43 @@ pub fn test_port() -> u16 {
     }
 }
 
+/// Temporary directory that holds the RDB dumps of the test redis servers for one test run.
+/// The directory is removed when this guard drops.
+pub struct TestDumpDir {
+    path: PathBuf,
+}
+
+impl TestDumpDir {
+    pub fn create() -> Result<Self> {
+        let path = test_dump_dir_path();
+
+        // A previous run with the same process id may have been killed before it could clean up.
+        if fs::metadata(&path).is_ok() {
+            fs::remove_dir_all(&path)
+                .with_context(|| format!("Removing old test dump dir: {}", path.display()))?;
+        }
+
+        fs::create_dir_all(&path)
+            .with_context(|| format!("Creating test dump dir: {}", path.display()))?;
+
+        Ok(TestDumpDir { path })
+    }
+}
+
+impl Drop for TestDumpDir {
+    fn drop(&mut self) {
+        if let Err(e) = fs::remove_dir_all(&self.path) {
+            println!("Could not remove {}: {e}", self.path.display());
+        }
+    }
+}
+
+// Every server in one test run shares this directory, so the restore test server loads the dump
+// that the main test server saved.
+fn test_dump_dir_path() -> PathBuf {
+    std::env::temp_dir().join(format!("redical-test-{}", std::process::id()))
+}
+
 pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<ChildGuard> {
     let extension = if cfg!(target_os = "macos") {
         "dylib"
@@ -77,6 +114,16 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
 
     let test_config_path = format!("{}", test_config_path.display());
     let module_path = format!("{}", module_path.display());
+    let dump_dir = test_dump_dir_path();
+
+    assert!(fs::metadata(&dump_dir)
+        .with_context(|| format!(
+            "Loading test dump dir: {} (create it with `TestDumpDir::create`)",
+            dump_dir.display()
+        ))?
+        .is_dir());
+
+    let dump_dir = format!("{}", dump_dir.display());
 
     let args = &[
         test_config_path.as_str(),
@@ -84,6 +131,8 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
         &port.to_string(),
         "--loadmodule",
         module_path.as_str(),
+        "--dir",
+        dump_dir.as_str(),
     ];
 
     let redis_server = Command::new("redis-server")
@@ -95,24 +144,6 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
         })?;
 
     Ok(redis_server)
-}
-
-pub fn delete_existing_test_rdb_dump() -> Result<()> {
-    let test_rdb_dump_path: PathBuf = [std::env::current_dir()?, PathBuf::from("test_dump.rdb")]
-        .iter()
-        .collect();
-
-    if fs::metadata(&test_rdb_dump_path).is_ok() {
-        if let Err(error) = fs::remove_file(&test_rdb_dump_path) {
-            panic!(
-                "There was a problem removing test_dump.rdb from path: {}, with error: {}",
-                test_rdb_dump_path.display(),
-                error
-            );
-        }
-    }
-
-    Ok(())
 }
 
 // redis 1.x quotes the error code when displaying a server error, e.g. `"Error": detail`.
