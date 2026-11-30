@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 
 use redis::{Connection, RedisError};
 use std::collections::VecDeque;
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Ensure child process is killed both on normal exit and when panicking due to a failed test.
 pub struct ChildGuard {
@@ -165,12 +165,12 @@ fn start_redis_server(
 
     let dump_dir = format!("{}", dump_dir.display());
 
-    let port = port.to_string();
+    let port_arg = port.to_string();
 
     let mut args = vec![
         test_config_path.as_str(),
         "--port",
-        port.as_str(),
+        port_arg.as_str(),
         "--loadmodule",
         module_path.as_str(),
         "--dir",
@@ -181,7 +181,7 @@ fn start_redis_server(
         args.extend(["--dbfilename", dbfilename]);
     }
 
-    let redis_server = Command::new("redis-server")
+    let mut redis_server = Command::new("redis-server")
         .args(args)
         .spawn()
         .map(|child| ChildGuard {
@@ -189,7 +189,42 @@ fn start_redis_server(
             child,
         })?;
 
+    wait_until_ready(&mut redis_server, port)?;
+
     Ok(redis_server)
+}
+
+const SERVER_READY_TIMEOUT: Duration = Duration::from_secs(10);
+
+// Without this bound, a server that exits at startup (for example, because it cannot read its RDB
+// dump) leaves the tests retrying the connection forever.
+fn wait_until_ready(redis_server: &mut ChildGuard, port: u16) -> Result<()> {
+    let client = redis::Client::open(format!("redis://127.0.0.1:{port}/"))?;
+    let deadline = Instant::now() + SERVER_READY_TIMEOUT;
+
+    loop {
+        if let Some(status) = redis_server.child.try_wait()? {
+            bail!(
+                "redis-server on port {port} exited with {status} before it accepted connections. \
+                 Its log above shows why, for example an RDB dump it cannot read."
+            );
+        }
+
+        if let Ok(mut connection) = client.get_connection() {
+            if redis::cmd("PING").query::<String>(&mut connection).is_ok() {
+                return Ok(());
+            }
+        }
+
+        if Instant::now() >= deadline {
+            bail!(
+                "redis-server on port {port} did not answer PING within {} seconds",
+                SERVER_READY_TIMEOUT.as_secs()
+            );
+        }
+
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 // redis 1.x quotes the error code when displaying a server error, e.g. `"Error": detail`.
@@ -204,19 +239,18 @@ pub fn redis_error_message(error: &RedisError) -> String {
 // Get connection to Redis
 pub fn get_redis_connection(port: u16) -> Result<Connection> {
     let client = redis::Client::open(format!("redis://127.0.0.1:{port}/"))?;
+    let deadline = Instant::now() + SERVER_READY_TIMEOUT;
 
     loop {
-        let res = client.get_connection();
-        match res {
-            Ok(con) => return Ok(con),
-            Err(e) => {
-                if e.is_connection_refusal() {
-                    // Redis not ready yet, sleep and retry
-                    std::thread::sleep(Duration::from_millis(50));
-                } else {
-                    return Err(e.into());
-                }
+        match client.get_connection() {
+            Ok(connection) => return Ok(connection),
+
+            Err(error) if error.is_connection_refusal() && Instant::now() < deadline => {
+                // Redis not ready yet, sleep and retry
+                std::thread::sleep(Duration::from_millis(50));
             }
+
+            Err(error) => return Err(error.into()),
         }
     }
 }
