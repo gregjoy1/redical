@@ -334,7 +334,7 @@ mod integration {
 
                 let expected_keyspace_event_message = format!(
                     "rdcl.evt_set:ONLINE_EVENT_MON_WED {}",
-                    &expected_last_modified
+                    expected_last_modified
                 );
 
                 // Assert event being changed key-space event notification is published.
