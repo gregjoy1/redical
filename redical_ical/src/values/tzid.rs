@@ -1,19 +1,22 @@
 use chrono::prelude::TimeZone;
 use chrono::{LocalResult, NaiveDateTime};
-use chrono_tz::{Tz, GapInfo};
+use chrono_tz::{GapInfo, Tz};
 
-use serde::{Serialize, Deserialize, Serializer, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use nom::bytes::complete::take_while1;
+use nom::combinator::{map_res, opt, recognize};
 use nom::error::context;
 use nom::sequence::pair;
-use nom::combinator::{opt, map_res, recognize};
-use nom::bytes::complete::take_while1;
 
 use crate::grammar::{is_safe_char, is_wsp_char, solidus};
 
 use crate::values::date_time::DateTime;
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct Tzid(pub Tz);
@@ -23,26 +26,22 @@ impl ICalendarEntity for Tzid {
         context(
             "TZID",
             map_res(
-                recognize(
-                    pair(
-                        opt(solidus),
-                        // Small hack that allows paramtext chars except whitespace.
-                        map_err_message!(
-                            take_while1(|input: char| {
-                                is_safe_char(input) && !is_wsp_char(input)
-                            }),
-                            "expected iCalendar RFC-5545 TZID",
-                        ),
-                    )
-                ),
+                recognize(pair(
+                    opt(solidus),
+                    // Small hack that allows paramtext chars except whitespace.
+                    map_err_message!(
+                        take_while1(|input: char| { is_safe_char(input) && !is_wsp_char(input) }),
+                        "expected iCalendar RFC-5545 TZID",
+                    ),
+                )),
                 |tzid: ParserInput| {
                     if let Ok(tz) = tzid.to_string().parse::<Tz>() {
                         Ok(Self(tz))
                     } else {
                         Err(String::from("invalid timezone"))
                     }
-                }
-            )
+                },
+            ),
         )(input)
     }
 
@@ -70,14 +69,9 @@ impl Tzid {
         let naive_date_time: NaiveDateTime = date_time.into();
 
         match self.0.offset_from_local_datetime(&naive_date_time) {
-            LocalResult::Single(_) |
-            LocalResult::Ambiguous(_, _) => {
-                Ok(date_time.clone())
-            },
+            LocalResult::Single(_) | LocalResult::Ambiguous(_, _) => Ok(date_time.clone()),
 
-            LocalResult::None => {
-                self.resolve_dst_transition_gap(&naive_date_time)
-            },
+            LocalResult::None => self.resolve_dst_transition_gap(&naive_date_time),
         }
     }
 
@@ -87,13 +81,12 @@ impl Tzid {
     /// The adjustment preserves the offset into the gap: if the input is N minutes past the
     /// gap start, the result is N minutes past the gap end.
     fn resolve_dst_transition_gap(&self, naive: &NaiveDateTime) -> Result<DateTime, String> {
-        let gap_info =
-            GapInfo::new(naive, &self.0).ok_or_else(|| {
-                format!(
-                    "datetime falls in unresolvable DST transition gap in timezone {}",
-                    self.0
-                )
-            })?;
+        let gap_info = GapInfo::new(naive, &self.0).ok_or_else(|| {
+            format!(
+                "datetime falls in unresolvable DST transition gap in timezone {}",
+                self.0
+            )
+        })?;
 
         match (gap_info.begin, gap_info.end) {
             (Some((gap_start, _)), Some(gap_end)) => {
@@ -101,16 +94,12 @@ impl Tzid {
                 let adjusted_naive = gap_end.naive_local() + offset_into_gap;
 
                 Ok(DateTime::LocalDateTime(adjusted_naive))
-            },
+            }
 
-            _ => {
-                Err(
-                    format!(
-                        "datetime falls in unresolvable DST transition gap in timezone {}",
-                        self.0,
-                    )
-                )
-            },
+            _ => Err(format!(
+                "datetime falls in unresolvable DST transition gap in timezone {}",
+                self.0,
+            )),
         }
     }
 }
@@ -148,32 +137,23 @@ impl_icalendar_entity_traits!(Tzid);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical() {
         assert_parser_output!(
             Tzid::parse_ical("America/New_York TESTING".into()),
-            (
-                " TESTING",
-                Tzid(Tz::America__New_York),
-            )
+            (" TESTING", Tzid(Tz::America__New_York),)
         );
 
         assert_parser_output!(
             Tzid::parse_ical("Etc/GMT+12 TESTING".into()),
-            (
-                " TESTING",
-                Tzid(Tz::Etc__GMTPlus12),
-            )
+            (" TESTING", Tzid(Tz::Etc__GMTPlus12),)
         );
 
         assert_parser_output!(
             Tzid::parse_ical("UTC TESTING".into()),
-            (
-                " TESTING",
-                Tzid(Tz::UTC),
-            )
+            (" TESTING", Tzid(Tz::UTC),)
         );
 
         assert_parser_error!(
@@ -189,12 +169,9 @@ mod tests {
             ($timezone_identifier:expr, $expected_tz:expr $(,)*) => {
                 assert_parser_output!(
                     Tzid::parse_ical($timezone_identifier.into()),
-                    (
-                        "",
-                        Tzid($expected_tz),
-                    )
+                    ("", Tzid($expected_tz),)
                 );
-            }
+            };
         }
 
         assert_tzid_parser_output!("Africa/Algiers", Tz::Africa__Algiers);
@@ -205,7 +182,10 @@ mod tests {
         assert_tzid_parser_output!("Africa/Monrovia", Tz::Africa__Monrovia);
         assert_tzid_parser_output!("Africa/Nairobi", Tz::Africa__Nairobi);
         assert_tzid_parser_output!("America/Antigua", Tz::America__Antigua);
-        assert_tzid_parser_output!("America/Argentina/Buenos_Aires", Tz::America__Argentina__Buenos_Aires);
+        assert_tzid_parser_output!(
+            "America/Argentina/Buenos_Aires",
+            Tz::America__Argentina__Buenos_Aires
+        );
         assert_tzid_parser_output!("America/Bogota", Tz::America__Bogota);
         assert_tzid_parser_output!("America/Caracas", Tz::America__Caracas);
         assert_tzid_parser_output!("America/Chicago", Tz::America__Chicago);
@@ -215,7 +195,10 @@ mod tests {
         assert_tzid_parser_output!("America/Guatemala", Tz::America__Guatemala);
         assert_tzid_parser_output!("America/Guyana", Tz::America__Guyana);
         assert_tzid_parser_output!("America/Halifax", Tz::America__Halifax);
-        assert_tzid_parser_output!("America/Indiana/Indianapolis", Tz::America__Indiana__Indianapolis);
+        assert_tzid_parser_output!(
+            "America/Indiana/Indianapolis",
+            Tz::America__Indiana__Indianapolis
+        );
         assert_tzid_parser_output!("America/Juneau", Tz::America__Juneau);
         assert_tzid_parser_output!("America/La_Paz", Tz::America__La_Paz);
         assert_tzid_parser_output!("America/Lima", Tz::America__Lima);
@@ -357,7 +340,7 @@ mod tests {
     mod resolve_dst_transition_tests {
         use super::*;
 
-        use chrono::{NaiveDate, NaiveTime, NaiveDateTime};
+        use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 
         use crate::values::date_time::DateTime;
 
@@ -366,16 +349,12 @@ mod tests {
             // Europe/London fall-back: Oct 25 2026, 01:15 occurs twice — accepted as-is
             let tzid = Tzid(Tz::Europe__London);
 
-            let date_time =
-                DateTime::LocalDateTime(NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
-                    NaiveTime::from_hms_opt(1, 15, 0).unwrap(),
-                ));
+            let date_time = DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+                NaiveTime::from_hms_opt(1, 15, 0).unwrap(),
+            ));
 
-            assert_eq!(
-                tzid.resolve_dst_transition(&date_time),
-                Ok(date_time)
-            );
+            assert_eq!(tzid.resolve_dst_transition(&date_time), Ok(date_time));
         }
 
         #[test]
@@ -384,22 +363,17 @@ mod tests {
             // Input 02:30 -> adjusted to 03:30 (preserves 30min offset into gap)
             let tzid = Tzid(Tz::Pacific__Auckland);
 
-            let date_time =
-                DateTime::LocalDateTime(NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
-                    NaiveTime::from_hms_opt(2, 30, 0).unwrap(),
-                ));
+            let date_time = DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
+                NaiveTime::from_hms_opt(2, 30, 0).unwrap(),
+            ));
 
-            let expected =
-                DateTime::LocalDateTime(NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
-                    NaiveTime::from_hms_opt(3, 30, 0).unwrap(),
-                ));
+            let expected = DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
+                NaiveTime::from_hms_opt(3, 30, 0).unwrap(),
+            ));
 
-            assert_eq!(
-                tzid.resolve_dst_transition(&date_time),
-                Ok(expected)
-            );
+            assert_eq!(tzid.resolve_dst_transition(&date_time), Ok(expected));
         }
 
         #[test]
@@ -408,22 +382,17 @@ mod tests {
             // Input 02:00 -> adjusted to 03:00 (0 offset into gap)
             let tzid = Tzid(Tz::Pacific__Auckland);
 
-            let date_time =
-                DateTime::LocalDateTime(NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
-                    NaiveTime::from_hms_opt(2, 0, 0).unwrap(),
-                ));
+            let date_time = DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
+                NaiveTime::from_hms_opt(2, 0, 0).unwrap(),
+            ));
 
-            let expected =
-                DateTime::LocalDateTime(NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
-                    NaiveTime::from_hms_opt(3, 0, 0).unwrap(),
-                ));
+            let expected = DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
+                NaiveTime::from_hms_opt(3, 0, 0).unwrap(),
+            ));
 
-            assert_eq!(
-                tzid.resolve_dst_transition(&date_time),
-                Ok(expected)
-            );
+            assert_eq!(tzid.resolve_dst_transition(&date_time), Ok(expected));
         }
 
         #[test]
@@ -431,16 +400,12 @@ mod tests {
             // Non-transition time — passes through unchanged
             let tzid = Tzid(Tz::Pacific__Auckland);
 
-            let date_time =
-                DateTime::LocalDateTime(NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
-                    NaiveTime::from_hms_opt(12, 0, 0).unwrap(),
-                ));
+            let date_time = DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(2024, 9, 29).unwrap(),
+                NaiveTime::from_hms_opt(12, 0, 0).unwrap(),
+            ));
 
-            assert_eq!(
-                tzid.resolve_dst_transition(&date_time),
-                Ok(date_time)
-            );
+            assert_eq!(tzid.resolve_dst_transition(&date_time), Ok(date_time));
         }
     }
 }

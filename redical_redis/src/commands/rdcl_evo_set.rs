@@ -1,6 +1,8 @@
 use std::str::FromStr;
 
-use redis_module::{Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, Status, RedisValue};
+use redis_module::{
+    Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
+};
 
 use crate::core::{Calendar, CalendarIndexUpdater, EventOccurrenceOverride, InvertedEventIndex};
 use crate::datatype::CALENDAR_DATA_TYPE;
@@ -8,16 +10,18 @@ use crate::datatype::CALENDAR_DATA_TYPE;
 use crate::utils::{run_with_timeout, TimeoutError};
 use crate::CONFIGURATION_ICAL_PARSER_TIMEOUT_MS;
 
-use redical_ical::ICalendarComponent;
 use redical_ical::values::date_time::DateTime;
+use redical_ical::ICalendarComponent;
 
-fn serialize_event_occurrence_override(event_occurrence_override: &EventOccurrenceOverride) -> RedisValue {
+fn serialize_event_occurrence_override(
+    event_occurrence_override: &EventOccurrenceOverride,
+) -> RedisValue {
     RedisValue::Array(
         event_occurrence_override
             .to_rendered_content_lines()
             .into_iter()
             .map(RedisValue::SimpleString)
-            .collect()
+            .collect(),
     )
 }
 
@@ -34,10 +38,9 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
     let event_uid = args.next_arg()?.to_string();
     let override_date_string = args.next_arg()?.try_as_str()?;
 
-    let override_timestamp =
-        DateTime::from_str(override_date_string)
-            .map(|datetime| datetime.get_utc_timestamp(None))
-            .map_err(RedisError::String)?;
+    let override_timestamp = DateTime::from_str(override_date_string)
+        .map(|datetime| datetime.get_utc_timestamp(None))
+        .map_err(RedisError::String)?;
 
     let other: String = args
         .map(|arg| arg.try_as_str().unwrap_or(""))
@@ -66,29 +69,27 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
 
     // Spawn the process of parsing the query into it's own timeout enforced thread to guard
     // against malicious payloads intended to cause hangs.
-    let event_occurrence_override =
-        match run_with_timeout(
-            move || EventOccurrenceOverride::parse_ical(override_date_string, other.as_str()).map_err(RedisError::String),
-            std::time::Duration::from_millis(*CONFIGURATION_ICAL_PARSER_TIMEOUT_MS.lock(ctx) as u64),
-        ) {
-            Ok(parser_result) => {
-                parser_result?
-            },
+    let event_occurrence_override = match run_with_timeout(
+        move || {
+            EventOccurrenceOverride::parse_ical(override_date_string, other.as_str())
+                .map_err(RedisError::String)
+        },
+        std::time::Duration::from_millis(*CONFIGURATION_ICAL_PARSER_TIMEOUT_MS.lock(ctx) as u64),
+    ) {
+        Ok(parser_result) => parser_result?,
 
-            Err(TimeoutError) => {
-                ctx.log_warning(
+        Err(TimeoutError) => {
+            ctx.log_warning(
                     format!(
                         "rdcl.evo_set: event occurrence override iCal parser exceeded timeout -- calendar_uid: {calendar_uid} event_uid: {event_uid} occurrence date string: {override_date_string}",
                     ).as_str()
                 );
 
-                return Err(
-                    RedisError::String(
-                        String::from("rdcl.evo_set: event occurrence override iCal parser exceeded timeout")
-                    )
-                );
-            },
-        };
+            return Err(RedisError::String(String::from(
+                "rdcl.evo_set: event occurrence override iCal parser exceeded timeout",
+            )));
+        }
+    };
 
     // Validate new event occurrence override's LAST-MODIFIED property (if provided) is more
     // recent than that on the existing event occurrence override (if present).
@@ -97,7 +98,9 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
     // to have a newer LAST-MODIFIED property than the existing event occurrence override, if
     // not then we skip the insert and return false to signal this to the client.
     if let Some(existing_event_occurrence_override) = event.overrides.get(&override_timestamp) {
-        if event_occurrence_override.last_modified < existing_event_occurrence_override.last_modified {
+        if event_occurrence_override.last_modified
+            < existing_event_occurrence_override.last_modified
+        {
             ctx.log_debug(
                 format!(
                     "rdcl.evo_set: key: {calendar_uid} event uid: {event_uid} - DTSTART: {override_date_string} - skipped due to existing superseding LAST-MODIFIED - existing: {} new: {}",
@@ -110,7 +113,12 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
         }
     }
 
-    event.override_occurrence(&event_occurrence_override, calendar.indexes_active.to_owned()).map_err(RedisError::String)?;
+    event
+        .override_occurrence(
+            &event_occurrence_override,
+            calendar.indexes_active.to_owned(),
+        )
+        .map_err(RedisError::String)?;
 
     // HashMap.insert returns the old value (if present) which we can use in diffing old -> new.
     let existing_event = calendar.insert_event(event.clone());
@@ -190,15 +198,32 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
     // Use this command when replicating across other Redis instances.
     ctx.replicate_verbatim();
 
-    notify_keyspace_event(ctx, &calendar_uid, &event_uid, override_date_string, &event_occurrence_override.last_modified.to_string())?;
+    notify_keyspace_event(
+        ctx,
+        &calendar_uid,
+        &event_uid,
+        override_date_string,
+        &event_occurrence_override.last_modified.to_string(),
+    )?;
 
-    Ok(serialize_event_occurrence_override(&event_occurrence_override))
+    Ok(serialize_event_occurrence_override(
+        &event_occurrence_override,
+    ))
 }
 
-fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString, event_uid: &String, override_date_string: &str, last_modified_ical_property: &String) -> Result<(), RedisError> {
-    let event_message = format!("rdcl.evo_set:{event_uid}:{override_date_string} {last_modified_ical_property}");
+fn notify_keyspace_event(
+    ctx: &Context,
+    calendar_uid: &RedisString,
+    event_uid: &String,
+    override_date_string: &str,
+    last_modified_ical_property: &String,
+) -> Result<(), RedisError> {
+    let event_message =
+        format!("rdcl.evo_set:{event_uid}:{override_date_string} {last_modified_ical_property}");
 
-    if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid) == Status::Err {
+    if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid)
+        == Status::Err
+    {
         return Err(
             RedisError::String(
                 format!("Notify keyspace event \"rdcl.evo_set\" for calendar: \"{}\" event: \"{}\" date string: \"{}\"", calendar_uid, event_uid, override_date_string)

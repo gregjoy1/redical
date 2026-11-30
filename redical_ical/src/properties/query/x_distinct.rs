@@ -1,15 +1,16 @@
+use nom::combinator::{cut, map};
 use nom::error::context;
 use nom::sequence::preceded;
-use nom::combinator::{map, cut};
 
-use crate::grammar::{tag, colon};
+use crate::grammar::{colon, tag};
 
 use crate::properties::ICalendarProperty;
 
 use crate::content_line::{ContentLine, ContentLineParams};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
-
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 /// Query distinct property, groups by the specified value.
 ///
@@ -29,15 +30,8 @@ impl ICalendarEntity for XDistinctProperty {
             "X-DISTINCT",
             preceded(
                 tag("X-DISTINCT"),
-                cut(
-                    map(
-                        preceded(colon, tag("UID")),
-                        |_| {
-                            XDistinctProperty::UID
-                        }
-                    )
-                )
-            )
+                cut(map(preceded(colon, tag("UID")), |_| XDistinctProperty::UID)),
+            ),
         )(input)
     }
 
@@ -52,10 +46,7 @@ impl ICalendarProperty for XDistinctProperty {
     fn to_content_line_with_context(&self, _context: Option<&RenderingContext>) -> ContentLine {
         ContentLine::from((
             "X-DISTINCT",
-            (
-                ContentLineParams::default(),
-                String::from("UID"),
-            )
+            (ContentLineParams::default(), String::from("UID")),
         ))
     }
 }
@@ -78,10 +69,7 @@ mod tests {
     fn parse_ical() {
         assert_parser_output!(
             XDistinctProperty::parse_ical("X-DISTINCT:UID DESCRIPTION:Description text".into()),
-            (
-                " DESCRIPTION:Description text",
-                XDistinctProperty::UID,
-            ),
+            (" DESCRIPTION:Description text", XDistinctProperty::UID,),
         );
 
         assert!(XDistinctProperty::parse_ical("X-DISTINCT:SOMETHING".into()).is_err());

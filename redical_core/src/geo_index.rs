@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 
 use rstar::primitives::GeomWithData;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 use std::hash::{Hash, Hasher};
 
@@ -119,7 +119,7 @@ impl GeoDistance {
 
 impl PartialOrd for GeoDistance {
     fn partial_cmp(&self, other: &GeoDistance) -> Option<Ordering> {
-       Some(self.cmp(other))
+        Some(self.cmp(other))
     }
 }
 
@@ -157,16 +157,9 @@ impl TryFrom<Option<(f64, f64)>> for GeoPoint {
 
     fn try_from(coords: Option<(f64, f64)>) -> Result<Self, Self::Error> {
         if let Some((latitude, longitude)) = coords {
-            Ok(
-                GeoPoint::new(
-                    latitude,
-                    longitude,
-                )
-            )
+            Ok(GeoPoint::new(latitude, longitude))
         } else {
-            Err(
-                String::from("Cannot build blank GeoPoint")
-            )
+            Err(String::from("Cannot build blank GeoPoint"))
         }
     }
 }
@@ -360,15 +353,15 @@ impl GeoSpatialCalendarIndex {
             negated_event_set.insert_included_event(event_uid, None);
         }
 
-        let outside_distance_event_set = self
-            .locate_within_distance(long_lat, distance)
-            .inverse();
+        let outside_distance_event_set = self.locate_within_distance(long_lat, distance).inverse();
 
         for (event_uid, indexed_conclusion) in outside_distance_event_set.events {
             if indexed_conclusion.is_empty_exclude() {
                 negated_event_set.events.remove(&event_uid);
             } else {
-                negated_event_set.events.insert(event_uid, indexed_conclusion);
+                negated_event_set
+                    .events
+                    .insert(event_uid, indexed_conclusion);
             }
         }
 
@@ -430,12 +423,30 @@ mod test {
 
     use pretty_assertions_sorted::{assert_eq, assert_eq_sorted};
 
-    const RANDOM: GeoPoint = GeoPoint { lat: 51.7854972_f64, long: -1.4701705_f64 };
-    const RANDOM_PLUS_OFFSET: GeoPoint = GeoPoint { lat: 51.785341_f64, long: -1.470240_f64 };
-    const NEW_YORK_CITY: GeoPoint = GeoPoint { lat: 40.7128_f64, long: -74.006_f64 };
-    const CHURCHDOWN: GeoPoint = GeoPoint { lat: 51.8773_f64, long: -2.1686_f64 };
-    const LONDON: GeoPoint = GeoPoint { lat: 51.5074_f64, long: -0.1278_f64 };
-    const OXFORD: GeoPoint = GeoPoint { lat: 51.8773_f64, long: -1.2475878_f64 };
+    const RANDOM: GeoPoint = GeoPoint {
+        lat: 51.7854972_f64,
+        long: -1.4701705_f64,
+    };
+    const RANDOM_PLUS_OFFSET: GeoPoint = GeoPoint {
+        lat: 51.785341_f64,
+        long: -1.470240_f64,
+    };
+    const NEW_YORK_CITY: GeoPoint = GeoPoint {
+        lat: 40.7128_f64,
+        long: -74.006_f64,
+    };
+    const CHURCHDOWN: GeoPoint = GeoPoint {
+        lat: 51.8773_f64,
+        long: -2.1686_f64,
+    };
+    const LONDON: GeoPoint = GeoPoint {
+        lat: 51.5074_f64,
+        long: -0.1278_f64,
+    };
+    const OXFORD: GeoPoint = GeoPoint {
+        lat: 51.8773_f64,
+        long: -1.2475878_f64,
+    };
 
     fn example_geo_index() -> GeoSpatialCalendarIndex {
         let mut geo_spatial_calendar_index = GeoSpatialCalendarIndex::new();
@@ -984,7 +995,10 @@ mod test {
         let (point, distance) = results.next().unwrap();
 
         // Cast all f64 distances to f32 so tests pass under both MacOS and Linux.
-        assert_eq!((point, distance as f32), (&CHURCHDOWN, 63223.39709694925_f32));
+        assert_eq!(
+            (point, distance as f32),
+            (&CHURCHDOWN, 63223.39709694925_f32)
+        );
 
         let (point, distance) = results.next().unwrap();
 
@@ -993,7 +1007,10 @@ mod test {
         let (point, distance) = results.next().unwrap();
 
         // Cast all f64 distances to f32 so tests pass under both MacOS and Linux.
-        assert_eq!((point, distance as f32), (&NEW_YORK_CITY, 5484158.985172745_f32));
+        assert_eq!(
+            (point, distance as f32),
+            (&NEW_YORK_CITY, 5484158.985172745_f32)
+        );
 
         assert_eq!(results.next(), None);
 

@@ -1,9 +1,7 @@
 use std::collections::HashSet;
 use std::hash::Hash;
 
-use crate::{
-    Event, GeoPoint, KeyValuePair, UpdatedAttribute, UpdatedSetMembers,
-};
+use crate::{Event, GeoPoint, KeyValuePair, UpdatedAttribute, UpdatedSetMembers};
 
 use redical_ical::properties::DurationProperty;
 
@@ -191,8 +189,7 @@ impl SchedulePropertiesDiff {
         );
 
         let dtstart = Self::build_updated_attribute(
-            &original_event_schedule_properties
-                .extract_serialized_dtstart_ical_key_value_pair(),
+            &original_event_schedule_properties.extract_serialized_dtstart_ical_key_value_pair(),
             &updated_event_schedule_properties.extract_serialized_dtstart_ical_key_value_pair(),
         );
 
@@ -252,7 +249,8 @@ mod test {
     use std::collections::{BTreeMap, BTreeSet, HashSet};
 
     use redical_ical::properties::{
-        LocationTypeProperty, CategoriesProperty, ClassProperty, DTStartProperty, GeoProperty, RRuleProperty, RelatedToProperty, PassiveProperty, LastModifiedProperty
+        CategoriesProperty, ClassProperty, DTStartProperty, GeoProperty, LastModifiedProperty,
+        LocationTypeProperty, PassiveProperty, RRuleProperty, RelatedToProperty,
     };
 
     use crate::{IndexedProperties, KeyValuePair, PassiveProperties, ScheduleProperties};
@@ -319,7 +317,10 @@ mod test {
         // Test changes between blank original Event and populated updated Event
         let updated_event = Event {
             uid: String::from("event_UID").into(),
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
 
             schedule_properties: ScheduleProperties {
                 rrule: Some(build_property_from_ical!(
@@ -339,10 +340,16 @@ mod test {
             },
 
             indexed_properties: IndexedProperties {
-                geo: Some(build_property_from_ical!(GeoProperty, "GEO:51.5074;-0.1278")),
+                geo: Some(build_property_from_ical!(
+                    GeoProperty,
+                    "GEO:51.5074;-0.1278"
+                )),
                 class: Some(build_property_from_ical!(ClassProperty, "CLASS:PRIVATE")),
                 related_to: None,
-                location_type: Some(build_property_from_ical!(LocationTypeProperty, "LOCATION-TYPE:ONLINE")),
+                location_type: Some(build_property_from_ical!(
+                    LocationTypeProperty,
+                    "LOCATION-TYPE:ONLINE"
+                )),
                 categories: Some(HashSet::from([build_property_from_ical!(
                     CategoriesProperty,
                     "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO,CATEGORY_THREE"
@@ -350,7 +357,10 @@ mod test {
             },
 
             passive_properties: PassiveProperties {
-                properties: BTreeSet::from([build_property_from_ical!(PassiveProperty, "DESCRIPTION:Testing updated description text")]),
+                properties: BTreeSet::from([build_property_from_ical!(
+                    PassiveProperty,
+                    "DESCRIPTION:Testing updated description text"
+                )]),
             },
 
             overrides: BTreeMap::new(),
@@ -367,9 +377,7 @@ mod test {
                 indexed_location_type: Some(UpdatedSetMembers {
                     removed: HashSet::new(),
                     maintained: HashSet::new(),
-                    added: HashSet::from([
-                        String::from("ONLINE"),
-                    ])
+                    added: HashSet::from([String::from("ONLINE"),])
                 }),
                 indexed_categories: Some(UpdatedSetMembers {
                     removed: HashSet::new(),
@@ -386,7 +394,8 @@ mod test {
                     added: HashSet::new(),
                 }),
                 indexed_geo: Some(UpdatedAttribute::Added(GeoPoint::from((
-                    51.5074_f64, -0.1278_f64
+                    51.5074_f64,
+                    -0.1278_f64
                 )))),
                 indexed_class: Some(UpdatedAttribute::Added(String::from("PRIVATE"))),
                 passive_properties: Some(UpdatedSetMembers {
@@ -418,7 +427,10 @@ mod test {
         // Test changes between populated original and updated Events (with removals).
         let original_event = Event {
             uid: String::from("event_UID").into(),
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
 
             schedule_properties: ScheduleProperties {
                 rrule: Some(build_property_from_ical!(
@@ -458,7 +470,10 @@ mod test {
             },
 
             passive_properties: PassiveProperties {
-                properties: BTreeSet::from([build_property_from_ical!(PassiveProperty, "DESCRIPTION:Testing original description text")]),
+                properties: BTreeSet::from([build_property_from_ical!(
+                    PassiveProperty,
+                    "DESCRIPTION:Testing original description text"
+                )]),
             },
 
             overrides: BTreeMap::new(),
@@ -500,7 +515,8 @@ mod test {
                     added: HashSet::new()
                 }),
                 indexed_geo: Some(UpdatedAttribute::Added(GeoPoint::from((
-                    51.5074_f64, -0.1278_f64
+                    51.5074_f64,
+                    -0.1278_f64
                 )))),
                 indexed_class: Some(UpdatedAttribute::Added(String::from("PRIVATE"))),
                 passive_properties: Some(UpdatedSetMembers {

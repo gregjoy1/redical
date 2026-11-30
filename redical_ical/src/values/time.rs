@@ -1,12 +1,15 @@
-use nom::sequence::tuple;
-use nom::error::context;
-use nom::combinator::{recognize, map_res, opt};
 use nom::bytes::complete::{tag, take_while_m_n};
 use nom::character::is_digit;
+use nom::combinator::{map_res, opt, recognize};
+use nom::error::context;
+use nom::sequence::tuple;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserError, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserError, ParserInput,
+    ParserResult, RenderingContext,
+};
 
 /// Parse time chars.
 ///
@@ -27,19 +30,10 @@ use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, Parser
 pub fn time(input: ParserInput) -> ParserResult<ParserInput> {
     context(
         "TIME",
-        recognize(
-            map_err_message!(
-                tuple(
-                    (
-                        time_hour,
-                        time_minute,
-                        time_second,
-                        opt(time_utc),
-                    )
-                ),
-                "expected iCalendar RFC-5545 TIME (TIME-HOUR TIME-MINUTE TIME-SECOND [TIME-UTC])",
-            )
-        ),
+        recognize(map_err_message!(
+            tuple((time_hour, time_minute, time_second, opt(time_utc),)),
+            "expected iCalendar RFC-5545 TIME (TIME-HOUR TIME-MINUTE TIME-SECOND [TIME-UTC])",
+        )),
     )(input)
 }
 
@@ -64,19 +58,17 @@ pub fn time_hour(input: ParserInput) -> ParserResult<u32> {
     let (remaining, hour) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
 
     let Ok(parsed_hour) = hour.to_string().parse::<u32>() else {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("invalid hour"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("invalid hour"),
+            input,
+        )));
     };
 
     if parsed_hour > 23 {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("expected hour between 00-23"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("expected hour between 00-23"),
+            input,
+        )));
     }
 
     Ok((remaining, parsed_hour))
@@ -103,19 +95,17 @@ pub fn time_minute(input: ParserInput) -> ParserResult<u32> {
     let (remaining, minute) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
 
     let Ok(parsed_minute) = minute.to_string().parse::<u32>() else {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("invalid minute"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("invalid minute"),
+            input,
+        )));
     };
 
     if parsed_minute > 59 {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("expected minute between 00-59"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("expected minute between 00-59"),
+            input,
+        )));
     }
 
     Ok((remaining, parsed_minute))
@@ -142,19 +132,17 @@ pub fn time_second(input: ParserInput) -> ParserResult<u32> {
     let (remaining, second) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
 
     let Ok(parsed_second) = second.to_string().parse::<u32>() else {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("invalid second"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("invalid second"),
+            input,
+        )));
     };
 
     if parsed_second > 60 {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("expected second between 00-60"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("expected second between 00-60"),
+            input,
+        )));
     }
 
     Ok((remaining, parsed_second))
@@ -192,7 +180,7 @@ pub struct Time {
 impl ICalendarEntity for Time {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         context(
             "TIME",
@@ -261,7 +249,7 @@ impl_icalendar_entity_traits!(Time);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical_error() {
@@ -281,7 +269,7 @@ mod tests {
             Time::parse_ical("083000 TESTING".into()),
             (
                 " TESTING",
-                Time{
+                Time {
                     hour: 8_u32,
                     minute: 30_u32,
                     second: 0_u32,
@@ -294,7 +282,7 @@ mod tests {
             Time::parse_ical("133000Z TESTING".into()),
             (
                 " TESTING",
-                Time{
+                Time {
                     hour: 13_u32,
                     minute: 30_u32,
                     second: 0_u32,
@@ -311,22 +299,24 @@ mod tests {
     #[test]
     fn render_ical() {
         assert_eq!(
-            Time{
+            Time {
                 hour: 8_u32,
                 minute: 30_u32,
                 second: 0_u32,
                 is_utc: false,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("083000"),
         );
 
         assert_eq!(
-            Time{
+            Time {
                 hour: 13_u32,
                 minute: 30_u32,
                 second: 0_u32,
                 is_utc: true,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("133000Z"),
         );
     }

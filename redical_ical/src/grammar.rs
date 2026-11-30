@@ -1,13 +1,16 @@
-use nom::sequence::{tuple, preceded, delimited, terminated};
-use nom::error::context;
 use nom::branch::alt;
-use nom::multi::{many0, separated_list1};
-use nom::combinator::{recognize, opt, verify, map, cut};
 use nom::bytes::complete::{take_while, take_while1, take_while_m_n};
-use nom::character::{is_alphabetic, is_digit};
 use nom::character::complete::{alphanumeric1, char};
+use nom::character::{is_alphabetic, is_digit};
+use nom::combinator::{cut, map, opt, recognize, verify};
+use nom::error::context;
+use nom::multi::{many0, separated_list1};
+use nom::sequence::{delimited, preceded, terminated, tuple};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserError, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserError, ParserInput,
+    ParserResult, RenderingContext,
+};
 
 /// Recognizes a pattern
 ///
@@ -43,32 +46,23 @@ use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, Parser
 /// ```
 #[allow(clippy::needless_lifetimes)]
 pub fn tag<'a>(tag: &'a str) -> impl Fn(ParserInput) -> ParserResult<ParserInput> + 'a {
-    move |input: ParserInput| {
-        match nom::bytes::complete::tag::<&'a str, ParserInput, ParserError>(tag)(input) {
-            Ok(result) => Ok(result),
+    move |input: ParserInput| match nom::bytes::complete::tag::<&'a str, ParserInput, ParserError>(
+        tag,
+    )(input)
+    {
+        Ok(result) => Ok(result),
 
-            Err(nom::Err::Error(_error)) => {
-                Err(
-                    nom::Err::Error(
-                        ParserError::new(format!("expected '{tag}'"), input)
-                    )
-                )
-            },
+        Err(nom::Err::Error(_error)) => Err(nom::Err::Error(ParserError::new(
+            format!("expected '{tag}'"),
+            input,
+        ))),
 
-            Err(nom::Err::Failure(_error)) => {
-                Err(
-                    nom::Err::Failure(
-                        ParserError::new(format!("expected '{tag}'"), input)
-                    )
-                )
-            },
+        Err(nom::Err::Failure(_error)) => Err(nom::Err::Failure(ParserError::new(
+            format!("expected '{tag}'"),
+            input,
+        ))),
 
-            Err(nom::Err::Incomplete(error)) => {
-                Err(
-                    nom::Err::Incomplete(error)
-                )
-            },
-        }
+        Err(nom::Err::Incomplete(error)) => Err(nom::Err::Incomplete(error)),
     }
 }
 
@@ -907,36 +901,25 @@ pub fn crlf(input: ParserInput) -> ParserResult<ParserInput> {
 /// ; This ABNF is just a general definition for an initial parsing
 /// ; of the content line into its property name, parameter list,
 /// ; and value string
-/// 
+///
 /// contentline   = name *(";" param ) ":" value CRLF
 #[allow(clippy::type_complexity)]
-pub fn contentline(input: ParserInput) -> ParserResult<(ParserInput, Vec<(ParserInput, ParserInput)>, ParserInput)> {
+pub fn contentline(
+    input: ParserInput,
+) -> ParserResult<(ParserInput, Vec<(ParserInput, ParserInput)>, ParserInput)> {
     context(
         "CONTENTLINE",
-        tuple(
-            (
-                name,
-                many0(preceded(semicolon, param)),
-                terminated(
-                    preceded(colon, value),
-                    opt(crlf),
-                )
-            )
-        )
+        tuple((
+            name,
+            many0(preceded(semicolon, param)),
+            terminated(preceded(colon, value), opt(crlf)),
+        )),
     )(input)
 }
 
 /// name          = iana-token / x-name
 pub fn name(input: ParserInput) -> ParserResult<ParserInput> {
-    context(
-        "NAME",
-        alt(
-            (
-                iana_token,
-                x_name,
-            )
-        )
-    )(input)
+    context("NAME", alt((iana_token, x_name)))(input)
 }
 
 /// Returns if IANA token char.
@@ -1005,15 +988,11 @@ pub fn x_name(input: ParserInput) -> ParserResult<ParserInput> {
     context(
         "X-NAME",
         map_err_message!(
-            recognize(
-                tuple(
-                    (
-                        tag("X-"),
-                        opt(terminated(vendorid, char('-'))),
-                        iana_token,
-                    )
-                )
-            ),
+            recognize(tuple((
+                tag("X-"),
+                opt(terminated(vendorid, char('-'))),
+                iana_token,
+            ))),
             "expected iCalendar RFC-5545 X-NAME token chars",
         ),
     )(input)
@@ -1043,7 +1022,9 @@ pub fn vendorid(input: ParserInput) -> ParserResult<ParserInput> {
     context(
         "VENDORID",
         map_err_message!(
-            verify(alphanumeric1, |parsed_input: &ParserInput| parsed_input.len() >= 3),
+            verify(alphanumeric1, |parsed_input: &ParserInput| parsed_input
+                .len()
+                >= 3),
             "expected iCalendar RFC-5545 VENDORID chars",
         ),
     )(input)
@@ -1056,14 +1037,10 @@ pub fn vendorid(input: ParserInput) -> ParserResult<ParserInput> {
 pub fn param(input: ParserInput) -> ParserResult<(ParserInput, ParserInput)> {
     context(
         "PARAM",
-        tuple(
-            (
-                terminated(param_name, char('=')),
-                cut(
-                    recognize(separated_list1(comma, param_value)),
-                )
-            )
-        )
+        tuple((
+            terminated(param_name, char('=')),
+            cut(recognize(separated_list1(comma, param_value))),
+        )),
     )(input)
 }
 
@@ -1115,16 +1092,14 @@ pub fn value(input: ParserInput) -> ParserResult<ParserInput> {
 pub fn quoted_string(input: ParserInput) -> ParserResult<ParserInput> {
     context(
         "QUOTED-STRING",
-        recognize(
-            delimited(
-                dquote,
-                map_err_message!(
-                    take_while(is_qsafe_char),
-                    "expected iCalendar RFC-5545 QSAFE-CHAR chars",
-                ),
-                dquote,
-            )
-        )
+        recognize(delimited(
+            dquote,
+            map_err_message!(
+                take_while(is_qsafe_char),
+                "expected iCalendar RFC-5545 QSAFE-CHAR chars",
+            ),
+            dquote,
+        )),
     )(input)
 }
 
@@ -1151,10 +1126,10 @@ pub fn quoted_string(input: ParserInput) -> ParserResult<ParserInput> {
 /// ; Any character except CONTROL and DQUOTE
 #[allow(clippy::manual_range_contains)]
 pub fn is_qsafe_char(input: char) -> bool {
-    is_wsp_char(input)     ||
-    is_non_us_ascii_char(input) ||
-    input == '\x21'        ||
-    (input >= '\x23' && input <= '\x7E')
+    is_wsp_char(input)
+        || is_non_us_ascii_char(input)
+        || input == '\x21'
+        || (input >= '\x23' && input <= '\x7E')
 }
 
 /// Parse quote safe char.
@@ -1203,12 +1178,12 @@ pub fn qsafe_char(input: ParserInput) -> ParserResult<ParserInput> {
 /// ; Any character except CONTROL, DQUOTE, ";", ":", ","
 #[allow(clippy::manual_range_contains)]
 pub fn is_safe_char(input: char) -> bool {
-    is_wsp_char(input)     ||
-    is_non_us_ascii_char(input) ||
-    input == '\x21'        ||
-    (input >= '\x23' && input <= '\x2B') ||
-    (input >= '\x2D' && input <= '\x39') ||
-    (input >= '\x3C' && input <= '\x7E')
+    is_wsp_char(input)
+        || is_non_us_ascii_char(input)
+        || input == '\x21'
+        || (input >= '\x23' && input <= '\x2B')
+        || (input >= '\x2D' && input <= '\x39')
+        || (input >= '\x3C' && input <= '\x7E')
 }
 
 /// Parse safe char.
@@ -1250,9 +1225,7 @@ pub fn safe_char(input: ParserInput) -> ParserResult<ParserInput> {
 /// ; Any textual character
 #[allow(clippy::manual_range_contains)]
 pub fn is_value_char(input: char) -> bool {
-    is_wsp_char(input)     ||
-    is_non_us_ascii_char(input) ||
-    (input >= '\x21' && input <= '\x7E')
+    is_wsp_char(input) || is_non_us_ascii_char(input) || (input >= '\x21' && input <= '\x7E')
 }
 
 /// Parse value char.
@@ -1312,13 +1285,7 @@ pub fn wsp(input: ParserInput) -> ParserResult<ParserInput> {
 /// WSP  = HTAB | CR | LF | SPACE | FF
 pub fn wsp_1_1(input: ParserInput) -> ParserResult<ParserInput> {
     map_err_message!(
-        alt((
-            tag("\t"),
-            tag("\r"),
-            tag("\n"),
-            tag("\x0C"),
-            tag(" ")
-        )),
+        alt((tag("\t"), tag("\r"), tag("\n"), tag("\x0C"), tag(" "))),
         "expected iCalendar RFC-5545 WSP char",
     )(input)
 }
@@ -1342,11 +1309,11 @@ pub fn wsp_1_1(input: ParserInput) -> ParserResult<ParserInput> {
 ///
 /// WSP  = HTAB | CR | LF | SPACE | FF
 pub fn is_wsp_char(input: char) -> bool {
-    is_htab_char(input)  ||
-    is_cr_char(input)    ||
-    is_lf_char(input)    ||
-    is_space_char(input) ||
-    input == '\x0C' // FF
+    is_htab_char(input)
+        || is_cr_char(input)
+        || is_lf_char(input)
+        || is_space_char(input)
+        || input == '\x0C' // FF
 }
 
 /// Returns if non US ASCII char.
@@ -1408,9 +1375,7 @@ pub fn non_us_ascii(input: ParserInput) -> ParserResult<ParserInput> {
 /// ; All the controls except HTAB
 #[allow(clippy::manual_range_contains)]
 pub fn is_control_char(input: char) -> bool {
-    (input >= '\x00' && input <= '\x09') ||
-    (input >= '\x0A' && input <= '\x1F') ||
-    input >= '\x7F'
+    (input >= '\x00' && input <= '\x09') || (input >= '\x0A' && input <= '\x1F') || input >= '\x7F'
 }
 
 /// Parse control char.
@@ -1433,7 +1398,7 @@ pub fn control(input: ParserInput) -> ParserResult<ParserInput> {
     )(input)
 }
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum PositiveNegative {
@@ -1444,7 +1409,7 @@ pub enum PositiveNegative {
 impl ICalendarEntity for PositiveNegative {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         map_err_message!(
             alt((
@@ -1514,25 +1479,29 @@ impl PositiveNegative {
     /// ```
     /// [plus / minus] 1*digit
     #[allow(clippy::extra_unused_lifetimes)]
-    pub fn parse_i32_m_n<'a>(min_chars: usize, max_chars: usize, min_value: i32, max_value: i32) -> impl FnMut(ParserInput) -> ParserResult<i32> {
+    pub fn parse_i32_m_n<'a>(
+        min_chars: usize,
+        max_chars: usize,
+        min_value: i32,
+        max_value: i32,
+    ) -> impl FnMut(ParserInput) -> ParserResult<i32> {
         move |input: ParserInput| {
             let (remaining, parsed_positive_negative) = opt(Self::parse_ical)(input)?;
-            let (remaining, parsed_value) = take_while_m_n(min_chars, max_chars, |value| is_digit(value as u8))(remaining)?;
+            let (remaining, parsed_value) =
+                take_while_m_n(min_chars, max_chars, |value| is_digit(value as u8))(remaining)?;
 
             let Ok(mut value) = parsed_value.to_string().parse::<i32>() else {
-                return Err(
-                    nom::Err::Error(
-                        ParserError::new(String::from("invalid number"), input)
-                    )
-                );
+                return Err(nom::Err::Error(ParserError::new(
+                    String::from("invalid number"),
+                    input,
+                )));
             };
 
             if value < min_value || value > max_value {
-                return Err(
-                    nom::Err::Error(
-                        ParserError::new(format!("expected number between {min_value}-{max_value}"), input)
-                    )
-                );
+                return Err(nom::Err::Error(ParserError::new(
+                    format!("expected number between {min_value}-{max_value}"),
+                    input,
+                )));
             }
 
             if let Some(Self::Negative) = parsed_positive_negative {

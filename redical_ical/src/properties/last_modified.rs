@@ -1,24 +1,29 @@
 use itertools::Itertools;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::sequence::{pair, preceded};
+use nom::combinator::{cut, map, opt, recognize};
+use nom::error::context;
 use nom::multi::separated_list1;
-use nom::combinator::{recognize, map, cut, opt};
+use nom::sequence::{pair, preceded};
 
 use crate::values::date_time::{DateTime, ValueType};
 use crate::values::integer::Integer;
 use crate::values::tzid::Tzid;
 
-use crate::grammar::{tag, semicolon, colon, comma, x_name, iana_token, param_value};
+use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, ICalendarDateTimeProperty, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarDateTimeProperty, ICalendarProperty,
+    ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 use std::collections::HashMap;
 
@@ -33,24 +38,41 @@ impl ICalendarEntity for LastModifiedPropertyParams {
     define_property_params_ical_parser!(
         LastModifiedPropertyParams,
         (
-            pair(tag("X-MILLIS"), cut(preceded(tag("="), Integer::parse_ical))),
-            |params: &mut LastModifiedPropertyParams, (_key, value): (ParserInput, Integer)| params.millis = Some(value),
+            pair(
+                tag("X-MILLIS"),
+                cut(preceded(tag("="), Integer::parse_ical))
+            ),
+            |params: &mut LastModifiedPropertyParams, (_key, value): (ParserInput, Integer)| {
+                params.millis = Some(value)
+            },
         ),
         (
-            pair(alt((x_name, iana_token)), cut(preceded(tag("="), recognize(separated_list1(comma, param_value))))),
-            |params: &mut LastModifiedPropertyParams, (key, value): (ParserInput, ParserInput)| params.other.insert(key.to_string(), value.to_string()),
+            pair(
+                alt((x_name, iana_token)),
+                cut(preceded(
+                    tag("="),
+                    recognize(separated_list1(comma, param_value))
+                ))
+            ),
+            |params: &mut LastModifiedPropertyParams, (key, value): (ParserInput, ParserInput)| {
+                params.other.insert(key.to_string(), value.to_string())
+            },
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for LastModifiedPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         for (key, value) in self.other.clone().into_iter().sorted() {
@@ -119,10 +141,7 @@ impl LastModifiedProperty {
             params.millis = Some(Integer::from(millis));
         }
 
-        LastModifiedProperty {
-            params,
-            date_time,
-        }
+        LastModifiedProperty { params, date_time }
     }
 }
 
@@ -160,24 +179,23 @@ impl ICalendarEntity for LastModifiedProperty {
             "LAST-MODIFIED",
             preceded(
                 tag("LAST-MODIFIED"),
-                cut(
-                    map(
-                        pair(
-                            opt(LastModifiedPropertyParams::parse_ical),
-                            preceded(colon, DateTime::parse_ical),
-                        ),
-                        |(params, date_time)| {
-                            // This property can only be UTC.
-                            let date_time = date_time.with_timezone(Some(&chrono_tz::Tz::UTC), &chrono_tz::Tz::UTC);
+                cut(map(
+                    pair(
+                        opt(LastModifiedPropertyParams::parse_ical),
+                        preceded(colon, DateTime::parse_ical),
+                    ),
+                    |(params, date_time)| {
+                        // This property can only be UTC.
+                        let date_time =
+                            date_time.with_timezone(Some(&chrono_tz::Tz::UTC), &chrono_tz::Tz::UTC);
 
-                            LastModifiedProperty {
-                                params: params.unwrap_or(LastModifiedPropertyParams::default()),
-                                date_time,
-                            }
+                        LastModifiedProperty {
+                            params: params.unwrap_or(LastModifiedPropertyParams::default()),
+                            date_time,
                         }
-                    )
-                )
-            )
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -199,26 +217,23 @@ impl ICalendarProperty for LastModifiedProperty {
         let last_modified_property = self.clone();
 
         // Force `LocalDate` into full `DateTime`.
-        let date_time =
-            match last_modified_property.date_time {
-                DateTime::LocalDate(naive_date) => {
-                    DateTime::LocalDateTime(
-                        chrono::NaiveDateTime::new(
-                            naive_date,
-                            chrono::NaiveTime::from_hms_opt(0_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    )
-                },
+        let date_time = match last_modified_property.date_time {
+            DateTime::LocalDate(naive_date) => DateTime::LocalDateTime(chrono::NaiveDateTime::new(
+                naive_date,
+                chrono::NaiveTime::from_hms_opt(0_u32, 0_u32, 0_u32).unwrap(),
+            )),
 
-                _ => last_modified_property.date_time,
-            };
+            _ => last_modified_property.date_time,
+        };
 
         ContentLine::from((
             "LAST-MODIFIED",
             (
-                last_modified_property.params.to_content_line_params_with_context(context),
+                last_modified_property
+                    .params
+                    .to_content_line_params_with_context(context),
                 date_time.render_formatted_date_time(None),
-            )
+            ),
         ))
     }
 }
@@ -231,13 +246,10 @@ impl std::hash::Hash for LastModifiedProperty {
 
 impl Ord for LastModifiedProperty {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        let ordering =
-            self.date_time
-                .get_utc_timestamp(None)
-                .cmp(
-                    &other.date_time
-                          .get_utc_timestamp(None)
-                );
+        let ordering = self
+            .date_time
+            .get_utc_timestamp(None)
+            .cmp(&other.date_time.get_utc_timestamp(None));
 
         if ordering.is_eq() {
             self.get_millis().cmp(&other.get_millis())
@@ -259,7 +271,7 @@ impl_icalendar_entity_traits!(LastModifiedProperty);
 mod tests {
     use super::*;
 
-    use chrono::{NaiveDate, NaiveTime, NaiveDateTime};
+    use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
     use chrono_tz::Tz;
 
     use crate::tests::assert_parser_output;
@@ -267,7 +279,9 @@ mod tests {
     #[test]
     fn parse_ical() {
         assert_parser_output!(
-            LastModifiedProperty::parse_ical("LAST-MODIFIED:19960401T150000Z DESCRIPTION:Description text".into()),
+            LastModifiedProperty::parse_ical(
+                "LAST-MODIFIED:19960401T150000Z DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 LastModifiedProperty {
@@ -275,12 +289,10 @@ mod tests {
                         millis: None,
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::UtcDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                            NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::UtcDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
@@ -294,18 +306,18 @@ mod tests {
                         millis: Some(Integer(1234_i64)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                            NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
 
         assert_parser_output!(
-            LastModifiedProperty::parse_ical("LAST-MODIFIED;X-TEST=X_VALUE;TEST=VALUE;VALUE=DATE:19960401".into()),
+            LastModifiedProperty::parse_ical(
+                "LAST-MODIFIED;X-TEST=X_VALUE;TEST=VALUE;VALUE=DATE:19960401".into()
+            ),
             (
                 "",
                 LastModifiedProperty {
@@ -331,17 +343,16 @@ mod tests {
     fn render_ical() {
         assert_eq!(
             LastModifiedProperty {
-                    params: LastModifiedPropertyParams {
-                        millis: None,
-                        other: HashMap::new(),
-                    },
-                date_time: DateTime::UtcDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical(),
+                params: LastModifiedPropertyParams {
+                    millis: None,
+                    other: HashMap::new(),
+                },
+                date_time: DateTime::UtcDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical(),
             String::from("LAST-MODIFIED:19960401T150000Z"),
         );
 
@@ -351,13 +362,12 @@ mod tests {
                     millis: Some(Integer(1234_i64)),
                     other: HashMap::new(),
                 },
-                date_time: DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical(),
+                date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical(),
             String::from("LAST-MODIFIED;X-MILLIS=1234:19960401T150000Z"),
         );
 
@@ -374,7 +384,8 @@ mod tests {
                 date_time: DateTime::LocalDate(
                     NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap()
                 ),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("LAST-MODIFIED;TEST=VALUE;VALUE=DATE;X-TEST=X_VALUE:19960401T000000Z"),
         );
     }
@@ -385,13 +396,15 @@ mod tests {
         assert_eq!(
             LastModifiedProperty {
                 params: LastModifiedPropertyParams::default(),
-                date_time: DateTime::UtcDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::Europe__Warsaw), distance_unit: None })),
+                date_time: DateTime::UtcDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::Europe__Warsaw),
+                distance_unit: None
+            })),
             String::from("LAST-MODIFIED:19960401T150000Z"),
         );
 
@@ -402,13 +415,15 @@ mod tests {
                     millis: None,
                     other: HashMap::new(),
                 },
-                date_time: DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::America__Phoenix), distance_unit: None })),
+                date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::America__Phoenix),
+                distance_unit: None
+            })),
             String::from("LAST-MODIFIED:19960401T150000Z"),
         );
 
@@ -419,13 +434,15 @@ mod tests {
                     millis: None,
                     other: HashMap::new(),
                 },
-                date_time: DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::UTC), distance_unit: None })),
+                date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::UTC),
+                distance_unit: None
+            })),
             String::from("LAST-MODIFIED:19960401T150000Z"),
         );
 
@@ -443,7 +460,11 @@ mod tests {
                 date_time: DateTime::LocalDate(
                     NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap()
                 ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::America__Phoenix), distance_unit: None })),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::America__Phoenix),
+                distance_unit: None
+            })),
             String::from("LAST-MODIFIED;TEST=VALUE;X-TEST=X_VALUE:19960401T000000Z"),
         );
     }
@@ -454,7 +475,10 @@ mod tests {
 
         let current_date_time = chrono::offset::Utc::now();
 
-        assert_eq!(last_modified_property.get_utc_timestamp(), current_date_time.timestamp());
+        assert_eq!(
+            last_modified_property.get_utc_timestamp(),
+            current_date_time.timestamp()
+        );
 
         let current_millis = current_date_time.timestamp_subsec_millis() as i64;
 
@@ -467,7 +491,10 @@ mod tests {
 
         let current_date_time = chrono::offset::Utc::now();
 
-        assert_eq!(last_modified_property.get_utc_timestamp(), current_date_time.timestamp());
+        assert_eq!(
+            last_modified_property.get_utc_timestamp(),
+            current_date_time.timestamp()
+        );
 
         assert_eq!(0, last_modified_property.get_millis());
     }

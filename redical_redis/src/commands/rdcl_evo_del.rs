@@ -1,9 +1,11 @@
 use std::str::FromStr;
 
-use redis_module::{Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, Status, RedisValue};
+use redis_module::{
+    Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
+};
 
-use redical_core::{Calendar, CalendarIndexUpdater, InvertedEventIndex};
 use crate::datatype::CALENDAR_DATA_TYPE;
+use redical_core::{Calendar, CalendarIndexUpdater, InvertedEventIndex};
 
 use redical_ical::values::date_time::DateTime;
 
@@ -20,10 +22,9 @@ pub fn redical_event_override_del(ctx: &Context, args: Vec<RedisString>) -> Redi
     let event_uid = args.next_arg()?.to_string();
     let override_date_string = args.next_arg()?.try_as_str()?;
 
-    let override_timestamp =
-        DateTime::from_str(override_date_string)
-            .map(|datetime| datetime.get_utc_timestamp(None))
-            .map_err(RedisError::String)?;
+    let override_timestamp = DateTime::from_str(override_date_string)
+        .map(|datetime| datetime.get_utc_timestamp(None))
+        .map_err(RedisError::String)?;
 
     ctx.log_debug(
         format!("rdcl.evo_del: calendar_uid: {calendar_uid} event_uid: {event_uid} occurrence date string: {override_date_string}").as_str()
@@ -44,10 +45,10 @@ pub fn redical_event_override_del(ctx: &Context, args: Vec<RedisString>) -> Redi
     };
 
     // Record whether the override removed actually existed for that timestamp or not.
-    let was_override_removed =
-        event.remove_occurrence_override(override_timestamp, calendar.indexes_active.to_owned())
-             .map_err(RedisError::String)?
-             .is_some();
+    let was_override_removed = event
+        .remove_occurrence_override(override_timestamp, calendar.indexes_active.to_owned())
+        .map_err(RedisError::String)?
+        .is_some();
 
     // HashMap.insert returns the old value (if present) which we can use in diffing old -> new.
     let existing_event = calendar
@@ -128,10 +129,17 @@ pub fn redical_event_override_del(ctx: &Context, args: Vec<RedisString>) -> Redi
     Ok(RedisValue::Bool(was_override_removed))
 }
 
-fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString, event_uid: &String, override_date_string: &str) -> Result<(), RedisError> {
+fn notify_keyspace_event(
+    ctx: &Context,
+    calendar_uid: &RedisString,
+    event_uid: &String,
+    override_date_string: &str,
+) -> Result<(), RedisError> {
     let event_message = format!("rdcl.evo_del:{event_uid}:{override_date_string}");
 
-    if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid) == Status::Err {
+    if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid)
+        == Status::Err
+    {
         return Err(
             RedisError::String(
                 format!("Notify keyspace event \"rdcl.evo_del\" for calendar: \"{}\" event: \"{}\" date string: \"{}\"", calendar_uid, event_uid, override_date_string)

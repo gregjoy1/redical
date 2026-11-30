@@ -1,8 +1,8 @@
-use redis_module::{Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status};
-
-use crate::core::{
-    Calendar, CalendarIndexUpdater, Event, InvertedEventIndex,
+use redis_module::{
+    Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
 };
+
+use crate::core::{Calendar, CalendarIndexUpdater, Event, InvertedEventIndex};
 
 use crate::datatype::CALENDAR_DATA_TYPE;
 
@@ -49,35 +49,30 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
 
     // Spawn the process of parsing the query into it's own timeout enforced thread to guard
     // against malicious payloads intended to cause hangs.
-    let mut event =
-        match run_with_timeout(
-            move || Event::parse_ical(parsed_event_uid.as_str(), other.as_str()).map_err(RedisError::String),
-            std::time::Duration::from_millis(*CONFIGURATION_ICAL_PARSER_TIMEOUT_MS.lock(ctx) as u64),
-        ) {
-            Ok(parser_result) => {
-                parser_result?
-            },
+    let mut event = match run_with_timeout(
+        move || {
+            Event::parse_ical(parsed_event_uid.as_str(), other.as_str()).map_err(RedisError::String)
+        },
+        std::time::Duration::from_millis(*CONFIGURATION_ICAL_PARSER_TIMEOUT_MS.lock(ctx) as u64),
+    ) {
+        Ok(parser_result) => parser_result?,
 
-            Err(TimeoutError) => {
-                ctx.log_warning(
+        Err(TimeoutError) => {
+            ctx.log_warning(
                     format!(
                         "rdcl.evt_set: event iCal parser exceeded timeout -- calendar uid: {calendar_uid} event uid: {event_uid}",
                     ).as_str()
                 );
 
-                return Err(RedisError::String(String::from(
-                    "rdcl.evt_set: event iCal parser exceeded timeout"
-                )));
-            },
-        };
+            return Err(RedisError::String(String::from(
+                "rdcl.evt_set: event iCal parser exceeded timeout",
+            )));
+        }
+    };
 
     event.validate().map_err(RedisError::String)?;
 
-    let existing_event =
-        calendar
-            .events
-            .get(&event_uid)
-            .cloned();
+    let existing_event = calendar.events.get(&event_uid).cloned();
 
     // Validate new event's LAST-MODIFIED property (if provided) is more recent than that on the
     // existing event.
@@ -100,7 +95,9 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
     }
 
     if calendar.indexes_active {
-        event.validate_and_rebuild_indexes().map_err(RedisError::String)?;
+        event
+            .validate_and_rebuild_indexes()
+            .map_err(RedisError::String)?;
 
         let updated_event_categories_diff = InvertedEventIndex::diff_indexed_terms(
             existing_event
@@ -142,8 +139,7 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
             event.indexed_class.as_ref(),
         );
 
-        let mut calendar_index_updater =
-            CalendarIndexUpdater::new(&event_uid, calendar);
+        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid, calendar);
 
         calendar_index_updater
             .update_indexed_categories(&updated_event_categories_diff)
@@ -172,7 +168,8 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
         format!(
             "rdcl.evt_set: key: {calendar_uid} event uid: {event_uid} - count: {}",
             calendar.events.len(),
-        ).as_str()
+        )
+        .as_str(),
     );
 
     let last_modified_ical_property = event.last_modified.to_string();
@@ -184,25 +181,29 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
 
     notify_keyspace_event(ctx, &calendar_uid, &event_uid, &last_modified_ical_property)?;
 
-    Ok(
-        RedisValue::Array(
-            serialized_event_ical
-                .into_iter()
-                .map(RedisValue::SimpleString)
-                .collect(),
-        )
-    )
+    Ok(RedisValue::Array(
+        serialized_event_ical
+            .into_iter()
+            .map(RedisValue::SimpleString)
+            .collect(),
+    ))
 }
 
-fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString, event_uid: &String, last_modified_ical_property: &String) -> Result<(), RedisError> {
+fn notify_keyspace_event(
+    ctx: &Context,
+    calendar_uid: &RedisString,
+    event_uid: &String,
+    last_modified_ical_property: &String,
+) -> Result<(), RedisError> {
     let event_message = format!("rdcl.evt_set:{event_uid} {last_modified_ical_property}");
 
-    if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid) == Status::Err {
-        return Err(
-            RedisError::String(
-                format!("Notify keyspace event \"rdcl.evt_set\" for calendar: \"{}\" event: \"{}\"", calendar_uid, event_uid)
-            )
-        );
+    if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid)
+        == Status::Err
+    {
+        return Err(RedisError::String(format!(
+            "Notify keyspace event \"rdcl.evt_set\" for calendar: \"{}\" event: \"{}\"",
+            calendar_uid, event_uid
+        )));
     }
 
     Ok(())

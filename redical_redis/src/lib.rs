@@ -1,10 +1,13 @@
 use lazy_static::lazy_static;
-use redis_module::{redis_module, Context, NotifyEvent, Status, RedisString, RedisGILGuard, configuration::ConfigurationFlags};
+use redis_module::{
+    configuration::ConfigurationFlags, redis_module, Context, NotifyEvent, RedisGILGuard,
+    RedisString, Status,
+};
 
 use redical_core as core;
 
-mod datatype;
 mod commands;
+mod datatype;
 mod utils;
 
 use crate::datatype::CALENDAR_DATA_TYPE;
@@ -46,14 +49,12 @@ unsafe impl std::alloc::GlobalAlloc for RedicalAlloc {
 }
 
 fn initialize(ctx: &Context, _args: &[RedisString]) -> Status {
-    ctx.log_notice(
-        &format!(
-            "version: {} build commit: {} built: {}",
-            GIT_TAG.unwrap_or("unknown"),
-            GIT_SHA.unwrap_or("unknown"),
-            BUILD_DATE_STRING.unwrap_or("unknown"),
-        )
-    );
+    ctx.log_notice(&format!(
+        "version: {} build commit: {} built: {}",
+        GIT_TAG.unwrap_or("unknown"),
+        GIT_SHA.unwrap_or("unknown"),
+        BUILD_DATE_STRING.unwrap_or("unknown"),
+    ));
 
     Status::Ok
 }
@@ -61,7 +62,11 @@ fn initialize(ctx: &Context, _args: &[RedisString]) -> Status {
 fn notify_rdcl_cal_del_keyspace_event(ctx: &Context, calendar_uid: &RedisString) {
     if ctx.notify_keyspace_event(NotifyEvent::MODULE, "rdcl.cal_del", calendar_uid) == Status::Err {
         ctx.log_warning(
-            format!("Notify keyspace event \"rdcl.cal_set\" for calendar: \"{}\" failed", calendar_uid).as_str()
+            format!(
+                "Notify keyspace event \"rdcl.cal_set\" for calendar: \"{}\" failed",
+                calendar_uid
+            )
+            .as_str(),
         );
     }
 }
@@ -74,10 +79,17 @@ fn notify_rdcl_cal_del_keyspace_event(ctx: &Context, calendar_uid: &RedisString)
 // This requires at least the "Kge" notification configuration to be enabled to receive these
 // notifications.
 fn on_keyspace_event(ctx: &Context, event_type: NotifyEvent, event: &str, key: &[u8]) {
-    if matches!((event_type, event), (NotifyEvent::GENERIC, "del") | (NotifyEvent::EVICTED, "evicted")) {
+    if matches!(
+        (event_type, event),
+        (NotifyEvent::GENERIC, "del") | (NotifyEvent::EVICTED, "evicted")
+    ) {
         let calendar_uid = RedisString::create_from_slice(ctx.ctx, key);
 
-        if ctx.open_key(&calendar_uid).get_value::<core::Calendar>(&CALENDAR_DATA_TYPE).is_ok() {
+        if ctx
+            .open_key(&calendar_uid)
+            .get_value::<core::Calendar>(&CALENDAR_DATA_TYPE)
+            .is_ok()
+        {
             notify_rdcl_cal_del_keyspace_event(ctx, &calendar_uid);
         }
     }

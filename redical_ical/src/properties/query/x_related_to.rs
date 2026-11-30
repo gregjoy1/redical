@@ -1,19 +1,24 @@
+use nom::combinator::{cut, map_res, opt};
 use nom::error::context;
 use nom::sequence::{pair, preceded, tuple};
-use nom::combinator::{map_res, cut, opt};
 
-use crate::values::text::Text;
 use crate::values::list::List;
 use crate::values::reltype::Reltype;
+use crate::values::text::Text;
 use crate::values::where_operator::WhereOperator;
 
-use crate::grammar::{tag, semicolon, colon};
+use crate::grammar::{colon, semicolon, tag};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarProperty, ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserError, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserError, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct XRelatedToPropertyParams {
@@ -26,23 +31,34 @@ impl ICalendarEntity for XRelatedToPropertyParams {
         XRelatedToPropertyParams,
         (
             pair(tag("RELTYPE"), cut(preceded(tag("="), Reltype::parse_ical))),
-            |params: &mut XRelatedToPropertyParams, (_key, reltype): (ParserInput, Reltype)| params.reltype = reltype,
+            |params: &mut XRelatedToPropertyParams, (_key, reltype): (ParserInput, Reltype)| {
+                params.reltype = reltype
+            },
         ),
         (
-            pair(tag("OP"), cut(preceded(tag("="), WhereOperator::parse_ical))),
-            |params: &mut XRelatedToPropertyParams, (_key, value): (ParserInput, WhereOperator)| params.op = value,
+            pair(
+                tag("OP"),
+                cut(preceded(tag("="), WhereOperator::parse_ical))
+            ),
+            |params: &mut XRelatedToPropertyParams, (_key, value): (ParserInput, WhereOperator)| {
+                params.op = value
+            },
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for XRelatedToPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         content_line_params.insert(String::from("RELTYPE"), self.reltype.render_ical());
@@ -88,39 +104,32 @@ impl ICalendarEntity for XRelatedToProperty {
             "X-RELATED-TO",
             preceded(
                 tag("X-RELATED-TO"),
-                cut(
-                    map_res(
-                        tuple(
-                            (
-                                opt(tag("-NOT")),
-                                opt(XRelatedToPropertyParams::parse_ical),
-                                preceded(colon, List::parse_ical),
-                            )
-                        ),
-                        |(not, params, uids)| {
-                            let property = XRelatedToProperty {
-                                params: params.unwrap_or(XRelatedToPropertyParams::default()),
-                                uids,
-                                negated: not.is_some(),
-                            };
+                cut(map_res(
+                    tuple((
+                        opt(tag("-NOT")),
+                        opt(XRelatedToPropertyParams::parse_ical),
+                        preceded(colon, List::parse_ical),
+                    )),
+                    |(not, params, uids)| {
+                        let property = XRelatedToProperty {
+                            params: params.unwrap_or(XRelatedToPropertyParams::default()),
+                            uids,
+                            negated: not.is_some(),
+                        };
 
-                            if property.negated && property.params.op != WhereOperator::And {
-                                return Err(
-                                    ParserError::new(
-                                        String::from("incompatible NOT operator"),
-                                        input
-                                    )
-                                );
-                            }
-
-                            Ok(property)
+                        if property.negated && property.params.op != WhereOperator::And {
+                            return Err(ParserError::new(
+                                String::from("incompatible NOT operator"),
+                                input,
+                            ));
                         }
-                    )
-                )
-            )
+
+                        Ok(property)
+                    },
+                )),
+            ),
         )(input)
     }
-
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
         self.to_content_line_with_context(context).render_ical()
@@ -131,14 +140,15 @@ impl ICalendarProperty for XRelatedToProperty {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
     fn to_content_line_with_context(&self, _context: Option<&RenderingContext>) -> ContentLine {
-        let property = if self.negated { "X-RELATED-TO-NOT" } else { "X-RELATED-TO" };
+        let property = if self.negated {
+            "X-RELATED-TO-NOT"
+        } else {
+            "X-RELATED-TO"
+        };
 
         ContentLine::from((
             property,
-            (
-                ContentLineParams::from(&self.params),
-                self.uids.to_string(),
-            )
+            (ContentLineParams::from(&self.params), self.uids.to_string()),
         ))
     }
 }
@@ -187,7 +197,10 @@ mod tests {
                         reltype: Reltype::Parent,
                         op: WhereOperator::And,
                     },
-                    uids: List::from(vec![Text(String::from("parent.uid.one")), Text(String::from("parent.uid.two"))]),
+                    uids: List::from(vec![
+                        Text(String::from("parent.uid.one")),
+                        Text(String::from("parent.uid.two"))
+                    ]),
                     negated: false,
                 },
             ),
@@ -195,7 +208,8 @@ mod tests {
 
         assert_parser_output!(
             XRelatedToProperty::parse_ical(
-                "X-RELATED-TO-NOT:parent.uid.one,parent.uid.two DESCRIPTION:Description text".into()
+                "X-RELATED-TO-NOT:parent.uid.one,parent.uid.two DESCRIPTION:Description text"
+                    .into()
             ),
             (
                 " DESCRIPTION:Description text",
@@ -204,7 +218,10 @@ mod tests {
                         reltype: Reltype::Parent,
                         op: WhereOperator::And,
                     },
-                    uids: List::from(vec![Text(String::from("parent.uid.one")), Text(String::from("parent.uid.two"))]),
+                    uids: List::from(vec![
+                        Text(String::from("parent.uid.one")),
+                        Text(String::from("parent.uid.two"))
+                    ]),
                     negated: true,
                 },
             ),
@@ -238,9 +255,13 @@ mod tests {
                     reltype: Reltype::Parent,
                     op: WhereOperator::And,
                 },
-                uids: List::from(vec![Text(String::from("parent.uid.one")), Text(String::from("parent.uid.two"))]),
+                uids: List::from(vec![
+                    Text(String::from("parent.uid.one")),
+                    Text(String::from("parent.uid.two"))
+                ]),
                 negated: false,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-RELATED-TO;RELTYPE=PARENT;OP=AND:parent.uid.one,parent.uid.two"),
         );
 
@@ -250,9 +271,13 @@ mod tests {
                     reltype: Reltype::Parent,
                     op: WhereOperator::And,
                 },
-                uids: List::from(vec![Text(String::from("parent.uid.one")), Text(String::from("parent.uid.two"))]),
+                uids: List::from(vec![
+                    Text(String::from("parent.uid.one")),
+                    Text(String::from("parent.uid.two"))
+                ]),
                 negated: true,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-RELATED-TO-NOT;RELTYPE=PARENT;OP=AND:parent.uid.one,parent.uid.two"),
         );
 
@@ -262,10 +287,16 @@ mod tests {
                     reltype: Reltype::XName(String::from("X-RELTYPE")),
                     op: WhereOperator::Or,
                 },
-                uids: List::from(vec![Text(String::from("x-reltype.uid.one")), Text(String::from("x-reltype.uid.two"))]),
+                uids: List::from(vec![
+                    Text(String::from("x-reltype.uid.one")),
+                    Text(String::from("x-reltype.uid.two"))
+                ]),
                 negated: false,
-            }.render_ical(),
-            String::from("X-RELATED-TO;RELTYPE=X-RELTYPE;OP=OR:x-reltype.uid.one,x-reltype.uid.two"),
+            }
+            .render_ical(),
+            String::from(
+                "X-RELATED-TO;RELTYPE=X-RELTYPE;OP=OR:x-reltype.uid.one,x-reltype.uid.two"
+            ),
         );
 
         assert_eq!(
@@ -274,10 +305,16 @@ mod tests {
                     reltype: Reltype::XName(String::from("X-RELTYPE")),
                     op: WhereOperator::Or,
                 },
-                uids: List::from(vec![Text(String::from("x-reltype.uid.one")), Text(String::from("x-reltype.uid.two"))]),
+                uids: List::from(vec![
+                    Text(String::from("x-reltype.uid.one")),
+                    Text(String::from("x-reltype.uid.two"))
+                ]),
                 negated: true,
-            }.render_ical(),
-            String::from("X-RELATED-TO-NOT;RELTYPE=X-RELTYPE;OP=OR:x-reltype.uid.one,x-reltype.uid.two"),
+            }
+            .render_ical(),
+            String::from(
+                "X-RELATED-TO-NOT;RELTYPE=X-RELTYPE;OP=OR:x-reltype.uid.one,x-reltype.uid.two"
+            ),
         );
     }
 }

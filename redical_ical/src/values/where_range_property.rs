@@ -1,10 +1,13 @@
-use nom::error::context;
 use nom::branch::alt;
 use nom::combinator::map;
+use nom::error::context;
 
 use crate::grammar::tag;
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 // prop = "DTSTART" / "DTEND"
 //
@@ -31,8 +34,8 @@ impl ICalendarEntity for WhereRangeProperty {
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
         match self {
-           Self::DTStart => String::from("DTSTART"),
-           Self::DTEnd => String::from("DTEND"),
+            Self::DTStart => String::from("DTSTART"),
+            Self::DTEnd => String::from("DTEND"),
         }
     }
 }
@@ -43,7 +46,7 @@ impl_icalendar_entity_traits!(WhereRangeProperty);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical_error() {
@@ -61,18 +64,12 @@ mod tests {
     fn parse_ical() {
         assert_parser_output!(
             WhereRangeProperty::parse_ical("DTSTART DESCRIPTION:Description text".into()),
-            (
-                " DESCRIPTION:Description text",
-                WhereRangeProperty::DTStart,
-            ),
+            (" DESCRIPTION:Description text", WhereRangeProperty::DTStart,),
         );
 
         assert_parser_output!(
             WhereRangeProperty::parse_ical("DTEND DESCRIPTION:Description text".into()),
-            (
-                " DESCRIPTION:Description text",
-                WhereRangeProperty::DTEnd,
-            ),
+            (" DESCRIPTION:Description text", WhereRangeProperty::DTEnd,),
         );
 
         assert!(WhereRangeProperty::parse_ical("RECURRENCE-ID".into()).is_err());

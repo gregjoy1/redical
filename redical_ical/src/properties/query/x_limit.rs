@@ -1,14 +1,17 @@
+use nom::combinator::{cut, map_res};
 use nom::error::context;
 use nom::sequence::preceded;
-use nom::combinator::{map_res, cut};
 
-use crate::grammar::{tag, colon};
+use crate::grammar::{colon, tag};
 
 use crate::properties::ICalendarProperty;
 
 use crate::content_line::{ContentLine, ContentLineParams};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserError, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserError, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 use crate::values::integer::Integer;
 
@@ -40,21 +43,17 @@ impl ICalendarEntity for XLimitProperty {
             "X-LIMIT",
             preceded(
                 tag("X-LIMIT"),
-                cut(
-                    map_res(
-                        preceded(colon, Integer::parse_ical),
-                        |limit| {
-                            if *limit < 0 {
-                                return Err(
-                                    ParserError::new(String::from("limit cannot be less than 0"), input)
-                                );
-                            }
+                cut(map_res(preceded(colon, Integer::parse_ical), |limit| {
+                    if *limit < 0 {
+                        return Err(ParserError::new(
+                            String::from("limit cannot be less than 0"),
+                            input,
+                        ));
+                    }
 
-                            Ok(XLimitProperty { limit })
-                        }
-                    )
-                )
-            )
+                    Ok(XLimitProperty { limit })
+                })),
+            ),
         )(input)
     }
 
@@ -69,10 +68,7 @@ impl ICalendarProperty for XLimitProperty {
     fn to_content_line_with_context(&self, _context: Option<&RenderingContext>) -> ContentLine {
         ContentLine::from((
             "X-LIMIT",
-            (
-                ContentLineParams::default(),
-                self.limit.to_string(),
-            )
+            (ContentLineParams::default(), self.limit.to_string()),
         ))
     }
 }
@@ -121,7 +117,8 @@ mod tests {
         assert_eq!(
             XLimitProperty {
                 limit: Integer(50_i64),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-LIMIT:50"),
         );
     }

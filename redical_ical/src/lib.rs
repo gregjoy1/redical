@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
-pub mod grammar;
 pub mod content_line;
-pub mod values;
+pub mod grammar;
 pub mod properties;
+pub mod values;
 
 use content_line::ContentLine;
 
@@ -16,7 +16,11 @@ pub struct ParserError<'a> {
 
 impl std::fmt::Display for ParserError<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", convert_error(self.span.into_fragment(), self.to_owned()))
+        write!(
+            f,
+            "{}",
+            convert_error(self.span.into_fragment(), self.to_owned())
+        )
     }
 }
 
@@ -56,10 +60,7 @@ impl<'a> ParserError<'a> {
 
 impl<'a> nom::error::ParseError<ParserInput<'a>> for ParserError<'a> {
     fn from_error_kind(input: ParserInput<'a>, kind: nom::error::ErrorKind) -> Self {
-        Self::new(
-            format!("parse error {kind:?}"),
-            input,
-        )
+        Self::new(format!("parse error {kind:?}"), input)
     }
 
     fn append(_input: ParserInput<'a>, _kind: nom::error::ErrorKind, other: Self) -> Self {
@@ -67,10 +68,7 @@ impl<'a> nom::error::ParseError<ParserInput<'a>> for ParserError<'a> {
     }
 
     fn from_char(input: ParserInput<'a>, unexpected: char) -> Self {
-        Self::new(
-            format!("unexpected character '{unexpected}'"),
-            input,
-        )
+        Self::new(format!("unexpected character '{unexpected}'"), input)
     }
 }
 
@@ -85,17 +83,19 @@ impl<'a, E> nom::error::FromExternalError<ParserInput<'a>, E> for ParserError<'a
 where
     E: ToString,
 {
-  /// Create a new error from an input position and an external error
-  fn from_external_error(input: ParserInput<'a>, _kind: nom::error::ErrorKind, error: E) -> Self {
-    Self::new(error.to_string(), input)
-  }
+    /// Create a new error from an input position and an external error
+    fn from_external_error(input: ParserInput<'a>, _kind: nom::error::ErrorKind, error: E) -> Self {
+        Self::new(error.to_string(), input)
+    }
 }
-
 
 /// Transforms a `VerboseError` into a trace with input position information
 /// Copy, pasted, overridden from nom::error::convert_error to return single
 /// line errors which are more redis friendly.
-pub fn convert_error<I: core::ops::Deref<Target = str>>(_input: I, error: ParserError) -> std::string::String {
+pub fn convert_error<I: core::ops::Deref<Target = str>>(
+    _input: I,
+    error: ParserError,
+) -> std::string::String {
     // TODO: Implement this...
     let error_message = error.message.unwrap_or(String::from("no error"));
     let mut invalid_span = error.span.trim().to_string();
@@ -105,7 +105,10 @@ pub fn convert_error<I: core::ops::Deref<Target = str>>(_input: I, error: Parser
     if error.context.is_empty() {
         format!("Error - {error_message} at \"{invalid_span}\"")
     } else {
-        format!("Error - {error_message} at \"{invalid_span}\" -- Context: {}", error.context.join(" -> "))
+        format!(
+            "Error - {error_message} at \"{invalid_span}\" -- Context: {}",
+            error.context.join(" -> ")
+        )
     }
 }
 
@@ -132,37 +135,28 @@ pub enum ParserContext {
 impl Copy for ParserContext {}
 
 impl ParserContext {
-    fn terminating_property_lookahead(&self) -> impl FnMut(ParserInput) -> ParserResult<ParserInput> + '_ {
+    fn terminating_property_lookahead(
+        &self,
+    ) -> impl FnMut(ParserInput) -> ParserResult<ParserInput> + '_ {
         move |mut input: ParserInput| {
             input.extra = ParserContext::None;
 
-            use nom::error::context;
+            use grammar::{contentline, wsp};
             use nom::combinator::recognize;
+            use nom::error::context;
             use nom::sequence::preceded;
-            use grammar::{wsp, contentline};
             use properties::event::EventProperty;
             use properties::query::QueryProperty;
 
             match self {
-                ParserContext::Event => {
-                    EventProperty::parser_context_property_lookahead(input)
-                },
+                ParserContext::Event => EventProperty::parser_context_property_lookahead(input),
 
-                ParserContext::Query => {
-                    QueryProperty::parser_context_property_lookahead(input)
-                },
+                ParserContext::Query => QueryProperty::parser_context_property_lookahead(input),
 
-                _ => {
-                    context(
-                        "UNDEFINED PARSER CONTEXT",
-                        recognize(
-                            preceded(
-                                wsp,
-                                contentline,
-                            )
-                        ),
-                    )(input)
-                },
+                _ => context(
+                    "UNDEFINED PARSER CONTEXT",
+                    recognize(preceded(wsp, contentline)),
+                )(input),
             }
         }
     }
@@ -173,19 +167,31 @@ pub type ParserResult<'a, O> = nom::IResult<ParserInput<'a>, O, ParserError<'a>>
 
 // TODO: document this
 pub trait UnicodeSegmentation {
-    fn wrapped_grapheme_indices(&self, is_extended: bool) -> unicode_segmentation::GraphemeIndices<'_>;
+    fn wrapped_grapheme_indices(
+        &self,
+        is_extended: bool,
+    ) -> unicode_segmentation::GraphemeIndices<'_>;
 }
 
 impl UnicodeSegmentation for ParserInput<'_> {
     #[inline]
-    fn wrapped_grapheme_indices(&self, is_extended: bool) -> unicode_segmentation::GraphemeIndices<'_> {
-        unicode_segmentation::UnicodeSegmentation::grapheme_indices(self.into_fragment(), is_extended)
+    fn wrapped_grapheme_indices(
+        &self,
+        is_extended: bool,
+    ) -> unicode_segmentation::GraphemeIndices<'_> {
+        unicode_segmentation::UnicodeSegmentation::grapheme_indices(
+            self.into_fragment(),
+            is_extended,
+        )
     }
 }
 
 impl UnicodeSegmentation for &str {
     #[inline]
-    fn wrapped_grapheme_indices(&self, is_extended: bool) -> unicode_segmentation::GraphemeIndices<'_> {
+    fn wrapped_grapheme_indices(
+        &self,
+        is_extended: bool,
+    ) -> unicode_segmentation::GraphemeIndices<'_> {
         unicode_segmentation::UnicodeSegmentation::grapheme_indices(*self, is_extended)
     }
 }
@@ -237,17 +243,18 @@ impl UnicodeSegmentation for &str {
 ///     panic!("Expected map_err to return non-transformed nom::Err::Error(ParserError).");
 /// }
 /// ```
-pub fn map_err<I, O, E, F, G>(mut parser: F, mut error_handler: G) -> impl FnMut(I) -> nom::IResult<I, O, E>
+pub fn map_err<I, O, E, F, G>(
+    mut parser: F,
+    mut error_handler: G,
+) -> impl FnMut(I) -> nom::IResult<I, O, E>
 where
     F: nom::Parser<I, O, E>,
     G: FnMut(E) -> E,
 {
-    move |input: I| {
-        match parser.parse(input) {
-            Ok((remainder, value)) => Ok((remainder, value)),
-            Err(nom::Err::Error(error)) => Err(nom::Err::Error(error_handler(error))),
-            Err(error) => Err(error),
-        }
+    move |input: I| match parser.parse(input) {
+        Ok((remainder, value)) => Ok((remainder, value)),
+        Err(nom::Err::Error(error)) => Err(nom::Err::Error(error_handler(error))),
+        Err(error) => Err(error),
     }
 }
 
@@ -331,11 +338,14 @@ where
 }
 
 pub trait ICalendarComponent {
-    fn to_rendered_content_lines_with_context(&self, context: Option<&RenderingContext>) -> Vec<String> {
+    fn to_rendered_content_lines_with_context(
+        &self,
+        context: Option<&RenderingContext>,
+    ) -> Vec<String> {
         Vec::from_iter(
             self.to_content_line_set_with_context(context)
                 .into_iter()
-                .map(|content_line| content_line.render_ical())
+                .map(|content_line| content_line.render_ical()),
         )
     }
 
@@ -347,7 +357,10 @@ pub trait ICalendarComponent {
         self.to_content_line_set_with_context(None)
     }
 
-    fn to_content_line_set_with_context(&self, context: Option<&RenderingContext>) -> BTreeSet<ContentLine>;
+    fn to_content_line_set_with_context(
+        &self,
+        context: Option<&RenderingContext>,
+    ) -> BTreeSet<ContentLine>;
 }
 
 pub trait ICalendarEntity {
@@ -386,16 +399,13 @@ where
 #[macro_export]
 macro_rules! map_err_message {
     ($parser:expr, $error_message:expr $(,)*) => {
-        $crate::map_err(
-            $parser,
-            |mut error: $crate::ParserError| {
-                error.clear_context();
-                error.message = Some(String::from($error_message));
+        $crate::map_err($parser, |mut error: $crate::ParserError| {
+            error.clear_context();
+            error.message = Some(String::from($error_message));
 
-                error
-            }
-        )
-    }
+            error
+        })
+    };
 }
 
 #[macro_export]
@@ -426,7 +436,7 @@ macro_rules! impl_icalendar_entity_traits {
                 write!(f, "{}", self.render_ical())
             }
         }
-    }
+    };
 }
 
 #[cfg(test)]
@@ -447,7 +457,7 @@ mod tests {
                 Ok(_) => handle.join().expect("Thread panicked"),
                 Err(_) => panic!("Thread took too long"),
             }
-        }
+        };
     }
 
     #[allow(unused_imports)]
@@ -464,7 +474,7 @@ mod tests {
 
             pretty_assertions_sorted::assert_eq!(remaining.to_string(), String::from($remaining));
             pretty_assertions_sorted::assert_eq_sorted!(parsed_value, $expected);
-        }
+        };
     }
 
     pub use assert_parser_output;

@@ -2,7 +2,7 @@
 extern crate afl;
 extern crate redical_ical;
 
-use redical_ical::properties::{EventProperty, CalendarProperty, QueryProperty};
+use redical_ical::properties::{CalendarProperty, EventProperty, QueryProperty};
 
 use std::str::FromStr;
 

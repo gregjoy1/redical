@@ -2,16 +2,19 @@ use nom::{
     branch::alt,
     bytes::complete::tag,
     character::complete::digit1,
-    combinator::{opt, map, map_res, cut, recognize},
+    combinator::{cut, map, map_res, opt, recognize},
     error::context,
-    sequence::{preceded, terminated, tuple, pair},
+    sequence::{pair, preceded, terminated, tuple},
 };
 
 use crate::grammar::PositiveNegative;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 const SECONDS_IN_MINUTE: i64 = 60;
 const SECONDS_IN_HOUR: i64 = SECONDS_IN_MINUTE * 60;
@@ -43,21 +46,28 @@ pub fn duration(input: ParserInput) -> ParserResult<ParserInput> {
 ///
 /// dur-value  = (["+"] / "-") "P" (dur-date / dur-time / dur-week)
 #[allow(clippy::type_complexity)]
-pub fn dur_value(input: ParserInput) -> ParserResult<(Option<PositiveNegative>, (Option<i64>, Option<i64>, Option<(Option<i64>, Option<i64>, Option<i64>)>))> {
+pub fn dur_value(
+    input: ParserInput,
+) -> ParserResult<(
+    Option<PositiveNegative>,
+    (
+        Option<i64>,
+        Option<i64>,
+        Option<(Option<i64>, Option<i64>, Option<i64>)>,
+    ),
+)> {
     tuple((
         opt(PositiveNegative::parse_ical),
         preceded(
             tag("P"),
-            cut(
-                map_err_message!(
-                    alt((
-                        map(dur_week, |week| (Some(week), None, None)),
-                        map(dur_date, |(day, time)| (None, Some(day), time)),
-                        map(dur_time, |time| (None, None, Some(time))),
-                    )),
-                    "expected either iCalendar RFC-5545 DUR-DATE, DUR-TIME, or DUR-WEEK",
-                )
-            )
+            cut(map_err_message!(
+                alt((
+                    map(dur_week, |week| (Some(week), None, None)),
+                    map(dur_date, |(day, time)| (None, Some(day), time)),
+                    map(dur_time, |time| (None, None, Some(time))),
+                )),
+                "expected either iCalendar RFC-5545 DUR-DATE, DUR-TIME, or DUR-WEEK",
+            )),
         ),
     ))(input)
 }
@@ -66,20 +76,18 @@ pub fn dur_value(input: ParserInput) -> ParserResult<(Option<PositiveNegative>, 
 ///
 /// dur-week   = 1*DIGIT "W"
 pub fn dur_week(input: ParserInput) -> ParserResult<i64> {
-    map_res(
-        terminated(
-            digit1,
-            tag("W"),
-        ),
-        |value: ParserInput| value.parse::<i64>(),
-    )(input)
+    map_res(terminated(digit1, tag("W")), |value: ParserInput| {
+        value.parse::<i64>()
+    })(input)
 }
 
 /// Parse dur_date chars.
 ///
 /// dur-date   = dur-day [dur-time]
 #[allow(clippy::type_complexity)]
-pub fn dur_date(input: ParserInput) -> ParserResult<(i64, Option<(Option<i64>, Option<i64>, Option<i64>)>)> {
+pub fn dur_date(
+    input: ParserInput,
+) -> ParserResult<(i64, Option<(Option<i64>, Option<i64>, Option<i64>)>)> {
     pair(dur_day, opt(dur_time))(input)
 }
 
@@ -87,13 +95,9 @@ pub fn dur_date(input: ParserInput) -> ParserResult<(i64, Option<(Option<i64>, O
 ///
 /// dur-day    = 1*DIGIT "D"
 pub fn dur_day(input: ParserInput) -> ParserResult<i64> {
-    map_res(
-        terminated(
-            digit1,
-            tag("D"),
-        ),
-        |value: ParserInput| value.parse::<i64>(),
-    )(input)
+    map_res(terminated(digit1, tag("D")), |value: ParserInput| {
+        value.parse::<i64>()
+    })(input)
 }
 
 /// Parse dur_time chars.
@@ -102,16 +106,10 @@ pub fn dur_day(input: ParserInput) -> ParserResult<i64> {
 pub fn dur_time(input: ParserInput) -> ParserResult<(Option<i64>, Option<i64>, Option<i64>)> {
     preceded(
         tag("T"),
-        cut(
-            map_err_message!(
-                tuple((
-                    opt(dur_hour),
-                    opt(dur_minute),
-                    opt(dur_second),
-                )),
-                "expected either iCalendar RFC-5545 DUR-DATE, DUR-TIME, or DUR-WEEK",
-            )
-        ),
+        cut(map_err_message!(
+            tuple((opt(dur_hour), opt(dur_minute), opt(dur_second),)),
+            "expected either iCalendar RFC-5545 DUR-DATE, DUR-TIME, or DUR-WEEK",
+        )),
     )(input)
 }
 
@@ -119,41 +117,28 @@ pub fn dur_time(input: ParserInput) -> ParserResult<(Option<i64>, Option<i64>, O
 ///
 /// dur-hour   = 1*DIGIT "H" [dur-minute]
 pub fn dur_hour(input: ParserInput) -> ParserResult<i64> {
-    map_res(
-        terminated(
-            digit1,
-            tag("H"),
-        ),
-        |value: ParserInput| value.parse::<i64>(),
-    )(input)
+    map_res(terminated(digit1, tag("H")), |value: ParserInput| {
+        value.parse::<i64>()
+    })(input)
 }
 
 /// Parse dur_minute chars.
 ///
 /// dur-minute = 1*DIGIT "M" [dur-second]
 pub fn dur_minute(input: ParserInput) -> ParserResult<i64> {
-    map_res(
-        terminated(
-            digit1,
-            tag("M"),
-        ),
-        |value: ParserInput| value.parse::<i64>(),
-    )(input)
+    map_res(terminated(digit1, tag("M")), |value: ParserInput| {
+        value.parse::<i64>()
+    })(input)
 }
 
 /// Parse dur_value chars.
 ///
 /// dur-second = 1*DIGIT "S"
 pub fn dur_second(input: ParserInput) -> ParserResult<i64> {
-    map_res(
-        terminated(
-            digit1,
-            tag("S"),
-        ),
-        |value: ParserInput| value.parse::<i64>(),
-    )(input)
+    map_res(terminated(digit1, tag("S")), |value: ParserInput| {
+        value.parse::<i64>()
+    })(input)
 }
-
 
 #[derive(Default, Debug, Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub struct Duration {
@@ -168,14 +153,21 @@ pub struct Duration {
 #[allow(clippy::type_complexity)]
 impl ICalendarEntity for Duration {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
-where
-        Self: Sized
+    where
+        Self: Sized,
     {
         context(
             "DURATION",
             map(
                 dur_value,
-                |(positive_negative, (weeks, days, time)): (Option<PositiveNegative>, (Option<i64>, Option<i64>, Option<(Option<i64>, Option<i64>, Option<i64>)>))| {
+                |(positive_negative, (weeks, days, time)): (
+                    Option<PositiveNegative>,
+                    (
+                        Option<i64>,
+                        Option<i64>,
+                        Option<(Option<i64>, Option<i64>, Option<i64>)>,
+                    ),
+                )| {
                     let hours = time.and_then(|time| time.0);
                     let minutes = time.and_then(|time| time.1);
                     let seconds = time.and_then(|time| time.2);
@@ -188,8 +180,8 @@ where
                         minutes,
                         seconds,
                     }
-                }
-            )
+                },
+            ),
         )(input)
     }
 
@@ -332,7 +324,7 @@ mod test {
 
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn test_from_seconds_int() {
@@ -371,7 +363,6 @@ mod test {
                 positive_negative: None,
             }
         );
-
 
         assert_eq!(
             Duration::from(-100),
@@ -532,7 +523,8 @@ mod test {
                 hours: Some(5),
                 minutes: Some(0),
                 seconds: Some(20),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("P15DT5H0M20S"),
         );
 
@@ -544,7 +536,8 @@ mod test {
                 hours: None,
                 minutes: None,
                 seconds: None,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("-P7W"),
         );
 
@@ -556,7 +549,8 @@ mod test {
                 hours: None,
                 minutes: None,
                 seconds: Some(25),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("PT25S"),
         );
     }

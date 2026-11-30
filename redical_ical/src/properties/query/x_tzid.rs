@@ -1,17 +1,19 @@
 use chrono_tz::Tz;
 
+use nom::combinator::{cut, map};
 use nom::error::context;
 use nom::sequence::preceded;
-use nom::combinator::{map, cut};
 
-use crate::grammar::{tag, colon};
+use crate::grammar::{colon, tag};
 
 use crate::properties::ICalendarProperty;
 use crate::values::tzid::Tzid;
 
 use crate::content_line::{ContentLine, ContentLineParams};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 /// Query distinct property, groups by the specified value.
 ///
@@ -31,15 +33,10 @@ impl ICalendarEntity for XTzidProperty {
             "X-TZID",
             preceded(
                 tag("X-TZID"),
-                cut(
-                    map(
-                        preceded(colon, Tzid::parse_ical),
-                        |tzid| {
-                            XTzidProperty { tzid }
-                        }
-                    )
-                )
-            )
+                cut(map(preceded(colon, Tzid::parse_ical), |tzid| {
+                    XTzidProperty { tzid }
+                })),
+            ),
         )(input)
     }
 
@@ -54,10 +51,7 @@ impl ICalendarProperty for XTzidProperty {
     fn to_content_line_with_context(&self, _context: Option<&RenderingContext>) -> ContentLine {
         ContentLine::from((
             "X-TZID",
-            (
-                ContentLineParams::default(),
-                self.tzid.to_string(),
-            )
+            (ContentLineParams::default(), self.tzid.to_string()),
         ))
     }
 }
@@ -118,14 +112,16 @@ mod tests {
         assert_eq!(
             XTzidProperty {
                 tzid: Tzid(chrono_tz::Tz::UTC),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-TZID:UTC"),
         );
 
         assert_eq!(
             XTzidProperty {
                 tzid: Tzid(chrono_tz::Tz::Europe__London),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-TZID:Europe/London"),
         );
     }

@@ -1,23 +1,27 @@
 use itertools::Itertools;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::sequence::{pair, preceded};
+use nom::combinator::{cut, map, opt, recognize};
+use nom::error::context;
 use nom::multi::separated_list1;
-use nom::combinator::{recognize, map, cut, opt};
+use nom::sequence::{pair, preceded};
 
-use crate::values::text::Text;
 use crate::values::reltype::Reltype;
+use crate::values::text::Text;
 
-use crate::grammar::{tag, semicolon, colon, comma, x_name, iana_token, param_value};
+use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarProperty, ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 use std::collections::HashMap;
 
@@ -32,23 +36,37 @@ impl ICalendarEntity for RelatedToPropertyParams {
         RelatedToPropertyParams,
         (
             pair(tag("RELTYPE"), cut(preceded(tag("="), Reltype::parse_ical))),
-            |params: &mut RelatedToPropertyParams, (_key, reltype): (ParserInput, Reltype)| params.reltype = Some(reltype),
+            |params: &mut RelatedToPropertyParams, (_key, reltype): (ParserInput, Reltype)| {
+                params.reltype = Some(reltype)
+            },
         ),
         (
-            pair(alt((x_name, iana_token)), cut(preceded(tag("="), recognize(separated_list1(comma, param_value))))),
-            |params: &mut RelatedToPropertyParams, (key, value): (ParserInput, ParserInput)| params.other.insert(key.to_string(), value.to_string()),
+            pair(
+                alt((x_name, iana_token)),
+                cut(preceded(
+                    tag("="),
+                    recognize(separated_list1(comma, param_value))
+                ))
+            ),
+            |params: &mut RelatedToPropertyParams, (key, value): (ParserInput, ParserInput)| params
+                .other
+                .insert(key.to_string(), value.to_string()),
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for RelatedToPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         for (key, value) in self.other.clone().into_iter().sorted() {
@@ -120,24 +138,19 @@ impl ICalendarEntity for RelatedToProperty {
             "RELATED-TO",
             preceded(
                 tag("RELATED-TO"),
-                cut(
-                    map(
-                        pair(
-                            opt(RelatedToPropertyParams::parse_ical),
-                            preceded(colon, Text::parse_ical),
-                        ),
-                        |(params, uid)| {
-                            RelatedToProperty {
-                                params: params.unwrap_or(RelatedToPropertyParams::default()),
-                                uid,
-                            }
-                        }
-                    )
-                )
-            )
+                cut(map(
+                    pair(
+                        opt(RelatedToPropertyParams::parse_ical),
+                        preceded(colon, Text::parse_ical),
+                    ),
+                    |(params, uid)| RelatedToProperty {
+                        params: params.unwrap_or(RelatedToPropertyParams::default()),
+                        uid,
+                    },
+                )),
+            ),
         )(input)
     }
-
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
         self.to_content_line_with_context(context).render_ical()
@@ -154,10 +167,7 @@ impl RelatedToProperty {
     /// Returns a tuple pair comprised of the RELTYPE and UID defined in this property.
     /// If RELTYPE is not defined, we use the default `Reltype::Parent`.
     pub fn to_reltype_uid_pair(&self) -> (String, String) {
-        (
-            self.get_reltype().to_string(),
-            self.uid.to_string(),
-        )
+        (self.get_reltype().to_string(), self.uid.to_string())
     }
 }
 
@@ -167,10 +177,7 @@ impl ICalendarProperty for RelatedToProperty {
     fn to_content_line_with_context(&self, _context: Option<&RenderingContext>) -> ContentLine {
         ContentLine::from((
             "RELATED-TO",
-            (
-                ContentLineParams::from(&self.params),
-                self.uid.to_string(),
-            )
+            (ContentLineParams::from(&self.params), self.uid.to_string()),
         ))
     }
 }
@@ -229,8 +236,11 @@ mod tests {
         assert_eq!(
             RelatedToProperty {
                 params: RelatedToPropertyParams::default(),
-                uid: Text(String::from("jsmith.part7.19960817T083000.xyzMail@example.com")),
-            }.render_ical(),
+                uid: Text(String::from(
+                    "jsmith.part7.19960817T083000.xyzMail@example.com"
+                )),
+            }
+            .render_ical(),
             String::from("RELATED-TO:jsmith.part7.19960817T083000.xyzMail@example.com"),
         );
 

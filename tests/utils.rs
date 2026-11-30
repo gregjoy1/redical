@@ -1,13 +1,13 @@
 use anyhow::{Context, Result};
 
 use redis::{Connection, RedisError};
+use std::collections::VecDeque;
 use std::fs;
-use std::thread;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
 use std::time::Duration;
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, mpsc};
 
 /// Ensure child process is killed both on normal exit and when panicking due to a failed test.
 pub struct ChildGuard {
@@ -85,16 +85,17 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
 }
 
 pub fn delete_existing_test_rdb_dump() -> Result<()> {
-    let test_rdb_dump_path: PathBuf = [
-        std::env::current_dir()?,
-        PathBuf::from("test_dump.rdb"),
-    ]
-    .iter()
-    .collect();
+    let test_rdb_dump_path: PathBuf = [std::env::current_dir()?, PathBuf::from("test_dump.rdb")]
+        .iter()
+        .collect();
 
     if fs::metadata(&test_rdb_dump_path).is_ok() {
         if let Err(error) = fs::remove_file(&test_rdb_dump_path) {
-            panic!("There was a problem removing test_dump.rdb from path: {}, with error: {}", test_rdb_dump_path.display(), error);
+            panic!(
+                "There was a problem removing test_dump.rdb from path: {}, with error: {}",
+                test_rdb_dump_path.display(),
+                error
+            );
         }
     }
 
@@ -130,7 +131,10 @@ pub fn get_redis_connection(port: u16) -> Result<Connection> {
     }
 }
 
-pub fn listen_for_keyspace_events(port: u16, mut handler: impl FnMut(&mut Arc<Mutex<VecDeque<redis::Msg>>>) -> Result<()>) -> Result<()> {
+pub fn listen_for_keyspace_events(
+    port: u16,
+    mut handler: impl FnMut(&mut Arc<Mutex<VecDeque<redis::Msg>>>) -> Result<()>,
+) -> Result<()> {
     let (kill_tx, kill_rx): (mpsc::Sender<()>, mpsc::Receiver<()>) = mpsc::channel();
 
     let mut message_queue = Arc::new(Mutex::new(VecDeque::new()));
@@ -166,13 +170,13 @@ pub fn listen_for_keyspace_events(port: u16, mut handler: impl FnMut(&mut Arc<Mu
             match pub_sub.get_message() {
                 Ok(message) => {
                     thread_message_queue.lock().unwrap().push_back(message);
-                },
+                }
 
-                Err(error) if error.is_timeout() => {},
+                Err(error) if error.is_timeout() => {}
 
                 Err(error) => {
                     panic!("Redis pub/sub listener get_message error: #{error}");
-                },
+                }
             }
         }
     });

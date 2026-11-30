@@ -1,4 +1,6 @@
-use redis_module::{Context, NextArg, RedisError, RedisResult, RedisString, RedisValue, NotifyEvent, Status};
+use redis_module::{
+    Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
+};
 
 use crate::core::Calendar;
 use crate::datatype::CALENDAR_DATA_TYPE;
@@ -23,7 +25,10 @@ pub fn redical_calendar_idx_disable(ctx: &Context, args: Vec<RedisString>) -> Re
     };
 
     if !calendar.indexes_active {
-        ctx.log_debug(format!("rdcl.cal_idx_disable: key: {calendar_uid} skipped - already disabled").as_str());
+        ctx.log_debug(
+            format!("rdcl.cal_idx_disable: key: {calendar_uid} skipped - already disabled")
+                .as_str(),
+        );
 
         return Ok(RedisValue::Bool(false));
     }
@@ -41,11 +46,10 @@ fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString) -> Result<()
     let event_message = "rdcl.cal_idx_disable";
 
     if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message, calendar_uid) == Status::Err {
-        return Err(
-            RedisError::String(
-                format!("Notify keyspace event \"rdcl.cal_idx_disable\" for calendar: \"{}\"", calendar_uid)
-            )
-        );
+        return Err(RedisError::String(format!(
+            "Notify keyspace event \"rdcl.cal_idx_disable\" for calendar: \"{}\"",
+            calendar_uid
+        )));
     }
 
     Ok(())

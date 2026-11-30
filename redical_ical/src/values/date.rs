@@ -1,12 +1,15 @@
-use nom::sequence::tuple;
-use nom::error::context;
-use nom::combinator::{recognize, map_res};
 use nom::bytes::complete::take_while_m_n;
 use nom::character::is_digit;
+use nom::combinator::{map_res, recognize};
+use nom::error::context;
+use nom::sequence::tuple;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserError, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserError, ParserInput,
+    ParserResult, RenderingContext,
+};
 
 /// Parse date chars.
 ///
@@ -24,10 +27,7 @@ use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, Parser
 ///
 /// date               = date-value
 pub fn date(input: ParserInput) -> ParserResult<ParserInput> {
-    context(
-        "DATE",
-        recognize(date_value),
-    )(input)
+    context("DATE", recognize(date_value))(input)
 }
 
 /// Parse date_value chars.
@@ -47,13 +47,7 @@ pub fn date(input: ParserInput) -> ParserResult<ParserInput> {
 /// date-value         = date-fullyear date-month date-mday
 pub fn date_value(input: ParserInput) -> ParserResult<(i32, u32, u32)> {
     map_err_message!(
-        tuple(
-            (
-                date_fullyear,
-                date_month,
-                date_mday,
-            )
-        ),
+        tuple((date_fullyear, date_month, date_mday,)),
         "expected iCalendar RFC-5545 DATE-VALUE (DATE-FULLYEAR DATE-MONTH DATE-MDAY)",
     )(input)
 }
@@ -79,11 +73,10 @@ pub fn date_fullyear(input: ParserInput) -> ParserResult<i32> {
     let (remaining, year) = take_while_m_n(4, 4, |value| is_digit(value as u8))(input)?;
 
     let Ok(parsed_year) = year.to_string().parse::<i32>() else {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("invalid year"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("invalid year"),
+            input,
+        )));
     };
 
     Ok((remaining, parsed_year))
@@ -111,19 +104,17 @@ pub fn date_month(input: ParserInput) -> ParserResult<u32> {
     let (remaining, month) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
 
     let Ok(parsed_month) = month.to_string().parse::<u32>() else {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("invalid month"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("invalid month"),
+            input,
+        )));
     };
 
     if !(1..=12).contains(&parsed_month) {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("expected month between 01-12"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("expected month between 01-12"),
+            input,
+        )));
     }
 
     Ok((remaining, parsed_month))
@@ -152,19 +143,17 @@ pub fn date_mday(input: ParserInput) -> ParserResult<u32> {
     let (remaining, mday) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
 
     let Ok(parsed_mday) = mday.to_string().parse::<u32>() else {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("invalid mday"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("invalid mday"),
+            input,
+        )));
     };
 
     if !(1..=31).contains(&parsed_mday) {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("expected mday between 01-31"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("expected mday between 01-31"),
+            input,
+        )));
     }
 
     Ok((remaining, parsed_mday))
@@ -195,26 +184,19 @@ pub struct Date {
 impl ICalendarEntity for Date {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         context(
             "DATE",
-            map_res(
-                date_value,
-                |(year, month, day)| {
-                    let date = Self {
-                        year,
-                        month,
-                        day,
-                    };
+            map_res(date_value, |(year, month, day)| {
+                let date = Self { year, month, day };
 
-                    if let Err(error) = date.validate() {
-                        Err(error)
-                    } else {
-                        Ok(date)
-                    }
+                if let Err(error) = date.validate() {
+                    Err(error)
+                } else {
+                    Ok(date)
                 }
-            ),
+            }),
         )(input)
     }
 
@@ -249,7 +231,7 @@ impl_icalendar_entity_traits!(Date);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical() {
@@ -277,7 +259,8 @@ mod tests {
                 year: 1997_i32,
                 month: 7_u32,
                 day: 14_u32,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("19970714"),
         );
     }
@@ -319,7 +302,8 @@ mod tests {
                 year: 1997_i32,
                 month: 1_u32,
                 day: 14_u32,
-            }.validate(),
+            }
+            .validate(),
             Ok(()),
         );
 
@@ -328,7 +312,8 @@ mod tests {
                 year: 1997_i32,
                 month: 7_u32,
                 day: 14_u32,
-            }.validate(),
+            }
+            .validate(),
             Ok(()),
         );
 
@@ -337,7 +322,8 @@ mod tests {
                 year: 1997_i32,
                 month: 12_u32,
                 day: 14_u32,
-            }.validate(),
+            }
+            .validate(),
             Ok(()),
         );
 
@@ -346,7 +332,8 @@ mod tests {
                 year: 1997_i32,
                 month: 13_u32,
                 day: 14_u32,
-            }.validate(),
+            }
+            .validate(),
             Err(String::from("invalid date")),
         );
 
@@ -355,7 +342,8 @@ mod tests {
                 year: 1997_i32,
                 month: 2_u32,
                 day: 31_u32,
-            }.validate(),
+            }
+            .validate(),
             Err(String::from("invalid date")),
         );
     }

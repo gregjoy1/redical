@@ -5,16 +5,18 @@ use redis_module::{Context, NextArg, RedisError, RedisResult, RedisString, Redis
 use crate::core::{Calendar, EventOccurrenceOverride};
 use crate::datatype::CALENDAR_DATA_TYPE;
 
-use redical_ical::ICalendarComponent;
 use redical_ical::values::date_time::DateTime;
+use redical_ical::ICalendarComponent;
 
-fn serialize_event_occurrence_override(event_occurrence_override: &EventOccurrenceOverride) -> RedisValue {
+fn serialize_event_occurrence_override(
+    event_occurrence_override: &EventOccurrenceOverride,
+) -> RedisValue {
     RedisValue::Array(
         event_occurrence_override
             .to_rendered_content_lines()
             .into_iter()
             .map(RedisValue::SimpleString)
-            .collect()
+            .collect(),
     )
 }
 
@@ -31,10 +33,9 @@ pub fn redical_event_override_get(ctx: &Context, args: Vec<RedisString>) -> Redi
     let event_uid = args.next_arg()?.to_string();
     let override_date_string = args.next_arg()?.try_as_str()?;
 
-    let override_timestamp =
-        DateTime::from_str(override_date_string)
-            .map(|datetime| datetime.get_utc_timestamp(None))
-            .map_err(RedisError::String)?;
+    let override_timestamp = DateTime::from_str(override_date_string)
+        .map(|datetime| datetime.get_utc_timestamp(None))
+        .map_err(RedisError::String)?;
 
     ctx.log_debug(
         format!("rdcl.evo_get: calendar_uid: {calendar_uid} event_uid: {event_uid} occurrence date string: {override_date_string}").as_str()
@@ -54,13 +55,12 @@ pub fn redical_event_override_get(ctx: &Context, args: Vec<RedisString>) -> Redi
         )));
     };
 
-    event
-        .overrides
-        .get(&override_timestamp)
-        .map_or(
-            Ok(RedisValue::Null),
-            |event_occurrence_override| {
-                Ok(serialize_event_occurrence_override(event_occurrence_override))
-            },
-        )
+    event.overrides.get(&override_timestamp).map_or(
+        Ok(RedisValue::Null),
+        |event_occurrence_override| {
+            Ok(serialize_event_occurrence_override(
+                event_occurrence_override,
+            ))
+        },
+    )
 }

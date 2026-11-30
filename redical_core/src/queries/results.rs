@@ -94,9 +94,7 @@ where
         if self
             .distinct_uid_lookup
             .as_ref()
-            .is_some_and(|distinct_uid_lookup| {
-                distinct_uid_lookup.contains(&entity.get_uid())
-            })
+            .is_some_and(|distinct_uid_lookup| distinct_uid_lookup.contains(&entity.get_uid()))
         {
             return false;
         }
@@ -150,11 +148,7 @@ mod test {
     use crate::testing::macros::build_property_from_ical;
 
     use redical_ical::properties::{
-        DTEndProperty,
-        DTStartProperty,
-        DurationProperty,
-        GeoProperty,
-        UIDProperty,
+        DTEndProperty, DTStartProperty, DurationProperty, GeoProperty, UIDProperty,
     };
 
     use std::str::FromStr;

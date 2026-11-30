@@ -1,23 +1,23 @@
-use nom::combinator::{recognize, map, cut, map_res, opt};
-use nom::character::complete::{one_of, digit1};
+use nom::character::complete::{digit1, one_of};
+use nom::combinator::{cut, map, map_res, opt, recognize};
 use nom::sequence::{preceded, tuple};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 use crate::grammar::period;
 
 // float      = (["+"] / "-") 1*DIGIT ["." 1*DIGIT]
 pub fn float(input: ParserInput) -> ParserResult<f64> {
     map_res(
-        recognize(
-            tuple((
-                opt(one_of("+-")),
-                digit1,
-                opt(preceded(period, cut(digit1))),
-            )),
-        ),
+        recognize(tuple((
+            opt(one_of("+-")),
+            digit1,
+            opt(preceded(period, cut(digit1))),
+        ))),
         |value: ParserInput| value.parse::<f64>(),
     )(input)
 }
@@ -39,7 +39,7 @@ impl Eq for Float {}
 impl ICalendarEntity for Float {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         map(float, Self)(input)
     }
@@ -67,26 +67,17 @@ mod tests {
     fn parse_ical() {
         assert_parser_output!(
             Float::parse_ical("1000000.0000001 TESTING".into()),
-            (
-                " TESTING",
-                Float(1000000.0000001_f64),
-            ),
+            (" TESTING", Float(1000000.0000001_f64),),
         );
 
         assert_parser_output!(
             Float::parse_ical("1.333 TESTING".into()),
-            (
-                " TESTING",
-                Float(1.333_f64),
-            ),
+            (" TESTING", Float(1.333_f64),),
         );
 
         assert_parser_output!(
             Float::parse_ical("-3.141592653589793 TESTING".into()),
-            (
-                " TESTING",
-                Float(-std::f64::consts::PI),
-            ),
+            (" TESTING", Float(-std::f64::consts::PI),),
         );
 
         assert!(Float::parse_ical("OTHER".into()).is_err());
@@ -100,10 +91,7 @@ mod tests {
             String::from("1000000.0000001"),
         );
 
-        assert_eq!(
-            Float(1.333_f64).render_ical(),
-            String::from("1.333"),
-        );
+        assert_eq!(Float(1.333_f64).render_ical(), String::from("1.333"),);
 
         assert_eq!(
             Float(-std::f64::consts::PI).render_ical(),

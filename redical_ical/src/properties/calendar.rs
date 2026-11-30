@@ -1,17 +1,20 @@
 use std::str::FromStr;
 
 use nom::branch::alt;
-use nom::combinator::map;
 use nom::combinator::all_consuming;
+use nom::combinator::map;
 use nom::multi::separated_list1;
 
 use crate::grammar::wsp;
 
 use crate::properties::uid::UIDProperty;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, convert_error};
+use crate::{
+    convert_error, impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 #[derive(Debug, Eq, PartialEq, Clone, Serialize, Deserialize)]
 pub enum CalendarProperty {
@@ -20,9 +23,7 @@ pub enum CalendarProperty {
 
 impl ICalendarEntity for CalendarProperty {
     fn parse_ical(input: ParserInput) -> ParserResult<Self> {
-        alt((
-            map(UIDProperty::parse_ical, Self::UID),
-        ))(input)
+        alt((map(UIDProperty::parse_ical, Self::UID),))(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -51,9 +52,7 @@ impl FromStr for CalendarProperties {
             all_consuming(separated_list1(wsp, CalendarProperty::parse_ical))(input.into());
 
         match parsed_properties {
-            Ok((_remaining, properties)) => {
-                Ok(CalendarProperties(properties))
-            },
+            Ok((_remaining, properties)) => Ok(CalendarProperties(properties)),
 
             Err(error) => {
                 if let nom::Err::Error(error) = error {
@@ -77,11 +76,15 @@ mod tests {
     #[test]
     fn parse_ical() {
         assert_parser_output!(
-            CalendarProperty::parse_ical("UID:19960401T080045Z-4000F192713-0052@example.com DESCRIPTION:Description text".into()),
+            CalendarProperty::parse_ical(
+                "UID:19960401T080045Z-4000F192713-0052@example.com DESCRIPTION:Description text"
+                    .into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 CalendarProperty::UID(
-                    UIDProperty::from_str("UID:19960401T080045Z-4000F192713-0052@example.com").unwrap(),
+                    UIDProperty::from_str("UID:19960401T080045Z-4000F192713-0052@example.com")
+                        .unwrap(),
                 ),
             ),
         );

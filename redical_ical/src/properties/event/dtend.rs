@@ -1,23 +1,29 @@
 use itertools::Itertools;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::sequence::{pair, preceded};
+use nom::combinator::{cut, map_res, opt, recognize};
+use nom::error::context;
 use nom::multi::separated_list1;
-use nom::combinator::{recognize, map_res, cut, opt};
+use nom::sequence::{pair, preceded};
 
 use crate::values::date_time::{DateTime, ValueType};
 use crate::values::tzid::Tzid;
 
-use crate::grammar::{tag, semicolon, colon, comma, x_name, iana_token, param_value};
+use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, ICalendarDateTimeProperty, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarDateTimeProperty, ICalendarProperty,
+    ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserError, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserError, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 use std::collections::HashMap;
 
@@ -33,27 +39,42 @@ impl ICalendarEntity for DTEndPropertyParams {
         DTEndPropertyParams,
         (
             pair(tag("TZID"), cut(preceded(tag("="), Tzid::parse_ical))),
-            |params: &mut DTEndPropertyParams, (_key, value): (ParserInput, Tzid)| params.tzid = Some(value),
+            |params: &mut DTEndPropertyParams, (_key, value): (ParserInput, Tzid)| params.tzid =
+                Some(value),
         ),
         (
             pair(tag("VALUE"), cut(preceded(tag("="), ValueType::parse_ical))),
-            |params: &mut DTEndPropertyParams, (_key, value): (ParserInput, ValueType)| params.value_type = Some(value),
+            |params: &mut DTEndPropertyParams, (_key, value): (ParserInput, ValueType)| params
+                .value_type =
+                Some(value),
         ),
         (
-            pair(alt((x_name, iana_token)), cut(preceded(tag("="), recognize(separated_list1(comma, param_value))))),
-            |params: &mut DTEndPropertyParams, (key, value): (ParserInput, ParserInput)| params.other.insert(key.to_string(), value.to_string()),
+            pair(
+                alt((x_name, iana_token)),
+                cut(preceded(
+                    tag("="),
+                    recognize(separated_list1(comma, param_value))
+                ))
+            ),
+            |params: &mut DTEndPropertyParams, (key, value): (ParserInput, ParserInput)| params
+                .other
+                .insert(key.to_string(), value.to_string()),
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for DTEndPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         for (key, value) in self.other.clone().into_iter().sorted() {
@@ -149,12 +170,11 @@ pub struct DTEndProperty {
 
 impl ICalendarDateTimeProperty for DTEndProperty {
     fn new(value_type: Option<&ValueType>, tzid: Option<&Tzid>, date_time: &DateTime) -> Self {
-        let params =
-            DTEndPropertyParams {
-                value_type: value_type.cloned(),
-                tzid: tzid.cloned(),
-                other: HashMap::new(),
-            };
+        let params = DTEndPropertyParams {
+            value_type: value_type.cloned(),
+            tzid: tzid.cloned(),
+            other: HashMap::new(),
+        };
 
         DTEndProperty {
             params,
@@ -196,34 +216,30 @@ impl ICalendarEntity for DTEndProperty {
             "DTEND",
             preceded(
                 tag("DTEND"),
-                cut(
-                    map_res(
-                        pair(
-                            opt(DTEndPropertyParams::parse_ical),
-                            preceded(colon, DateTime::parse_ical),
-                        ),
-                        |(params, date_time)| {
-                            let mut dtend_property =
-                                DTEndProperty {
-                                    params: params.unwrap_or(DTEndPropertyParams::default()),
-                                    date_time,
-                                };
+                cut(map_res(
+                    pair(
+                        opt(DTEndPropertyParams::parse_ical),
+                        preceded(colon, DateTime::parse_ical),
+                    ),
+                    |(params, date_time)| {
+                        let mut dtend_property = DTEndProperty {
+                            params: params.unwrap_or(DTEndPropertyParams::default()),
+                            date_time,
+                        };
 
-                            // Resolve DST transition gaps/ambiguities before validation.
-                            dtend_property.resolve_dst_transitions()
-                                .map_err(|error| ParserError::new(error, input))?;
+                        // Resolve DST transition gaps/ambiguities before validation.
+                        dtend_property
+                            .resolve_dst_transitions()
+                            .map_err(|error| ParserError::new(error, input))?;
 
-                            if let Err(error) = ICalendarEntity::validate(&dtend_property) {
-                                return Err(
-                                    ParserError::new(error, input)
-                                );
-                            }
-
-                            Ok(dtend_property)
+                        if let Err(error) = ICalendarEntity::validate(&dtend_property) {
+                            return Err(ParserError::new(error, input));
                         }
-                    )
-                )
-            )
+
+                        Ok(dtend_property)
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -258,7 +274,9 @@ impl ICalendarProperty for DTEndProperty {
         // [2] We get this (if provided) from the optionally provided `RenderingContext` - falling
         //     back to the earlier established current timezone.
         let current_tz = self.get_tz().unwrap_or(&chrono_tz::UTC);
-        let context_tz = context.and_then(|context| context.tz.as_ref()).unwrap_or(current_tz);
+        let context_tz = context
+            .and_then(|context| context.tz.as_ref())
+            .unwrap_or(current_tz);
 
         let context_adjusted_date_time = self.date_time.with_timezone(Some(current_tz), context_tz);
 
@@ -267,7 +285,7 @@ impl ICalendarProperty for DTEndProperty {
             (
                 self.params.to_content_line_params_with_context(context),
                 context_adjusted_date_time.render_formatted_date_time(Some(context_tz)),
-            )
+            ),
         ))
     }
 }
@@ -284,7 +302,7 @@ impl_icalendar_entity_traits!(DTEndProperty);
 mod tests {
     use super::*;
 
-    use chrono::{NaiveDate, NaiveTime, NaiveDateTime};
+    use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
     use chrono_tz::Tz;
 
     use crate::tests::assert_parser_output;
@@ -297,12 +315,10 @@ mod tests {
                 " DESCRIPTION:Description text",
                 DTEndProperty {
                     params: DTEndPropertyParams::default(),
-                    date_time: DateTime::UtcDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                            NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::UtcDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
@@ -317,12 +333,10 @@ mod tests {
                         tzid: Some(Tzid(Tz::Europe__London)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                            NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
@@ -363,12 +377,10 @@ mod tests {
                         tzid: Some(Tzid(Tz::Pacific__Auckland)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
-                            NaiveTime::from_hms_opt(3_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
+                        NaiveTime::from_hms_opt(3_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
@@ -384,12 +396,10 @@ mod tests {
                         tzid: Some(Tzid(Tz::Pacific__Auckland)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
-                            NaiveTime::from_hms_opt(3_u32, 30_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
+                        NaiveTime::from_hms_opt(3_u32, 30_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
@@ -405,12 +415,10 @@ mod tests {
                         tzid: Some(Tzid(Tz::Europe__London)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2026_i32, 10_u32, 25_u32).unwrap(),
-                            NaiveTime::from_hms_opt(1_u32, 15_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2026_i32, 10_u32, 25_u32).unwrap(),
+                        NaiveTime::from_hms_opt(1_u32, 15_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
@@ -426,12 +434,10 @@ mod tests {
                         tzid: Some(Tzid(Tz::Pacific__Auckland)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
-                            NaiveTime::from_hms_opt(1_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
+                        NaiveTime::from_hms_opt(1_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
@@ -446,12 +452,10 @@ mod tests {
                         tzid: Some(Tzid(Tz::Pacific__Auckland)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
-                            NaiveTime::from_hms_opt(3_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
+                        NaiveTime::from_hms_opt(3_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
@@ -462,13 +466,12 @@ mod tests {
         assert_eq!(
             DTEndProperty {
                 params: DTEndPropertyParams::default(),
-                date_time: DateTime::UtcDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical(),
+                date_time: DateTime::UtcDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical(),
             String::from("DTEND:19960401T150000Z"),
         );
 
@@ -479,13 +482,12 @@ mod tests {
                     tzid: Some(Tzid(Tz::Europe__London)),
                     other: HashMap::new(),
                 },
-                date_time: DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical(),
+                date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical(),
             String::from("DTEND;TZID=Europe/London:19960401T150000"),
         );
 
@@ -502,7 +504,8 @@ mod tests {
                 date_time: DateTime::LocalDate(
                     NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap()
                 ),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("DTEND;TEST=VALUE;X-TEST=X_VALUE;VALUE=DATE:19960401"),
         );
     }
@@ -513,13 +516,15 @@ mod tests {
         assert_eq!(
             DTEndProperty {
                 params: DTEndPropertyParams::default(),
-                date_time: DateTime::UtcDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::Europe__Warsaw), distance_unit: None })),
+                date_time: DateTime::UtcDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::Europe__Warsaw),
+                distance_unit: None
+            })),
             String::from("DTEND;TZID=Europe/Warsaw:19960401T170000"),
         );
 
@@ -531,13 +536,15 @@ mod tests {
                     tzid: Some(Tzid(Tz::Europe__London)),
                     other: HashMap::new(),
                 },
-                date_time: DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::America__Phoenix), distance_unit: None })),
+                date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::America__Phoenix),
+                distance_unit: None
+            })),
             String::from("DTEND;TZID=America/Phoenix:19960401T070000"),
         );
 
@@ -549,13 +556,15 @@ mod tests {
                     tzid: Some(Tzid(Tz::Europe__London)),
                     other: HashMap::new(),
                 },
-                date_time: DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::UTC), distance_unit: None })),
+                date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::UTC),
+                distance_unit: None
+            })),
             String::from("DTEND:19960401T140000Z"),
         );
 
@@ -574,8 +583,14 @@ mod tests {
                 date_time: DateTime::LocalDate(
                     NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap()
                 ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::America__Phoenix), distance_unit: None })),
-            String::from("DTEND;TEST=VALUE;X-TEST=X_VALUE;VALUE=DATE;TZID=America/Phoenix:19960331"),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::America__Phoenix),
+                distance_unit: None
+            })),
+            String::from(
+                "DTEND;TEST=VALUE;X-TEST=X_VALUE;VALUE=DATE;TZID=America/Phoenix:19960331"
+            ),
         );
     }
 }

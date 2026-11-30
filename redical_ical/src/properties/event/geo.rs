@@ -1,22 +1,27 @@
 use itertools::Itertools;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::sequence::{tuple, pair, preceded};
+use nom::combinator::{cut, map, opt, recognize};
+use nom::error::context;
 use nom::multi::separated_list1;
-use nom::combinator::{recognize, map, cut, opt};
+use nom::sequence::{pair, preceded, tuple};
 
 use crate::values::float::Float;
 
-use crate::grammar::{tag, semicolon, colon, comma, x_name, iana_token, param_value};
+use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, ICalendarGeoProperty, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarGeoProperty, ICalendarProperty,
+    ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 use std::collections::HashMap;
 
@@ -29,20 +34,32 @@ impl ICalendarEntity for GeoPropertyParams {
     define_property_params_ical_parser!(
         GeoPropertyParams,
         (
-            pair(alt((x_name, iana_token)), cut(preceded(tag("="), recognize(separated_list1(comma, param_value))))),
-            |params: &mut GeoPropertyParams, (key, value): (ParserInput, ParserInput)| params.other.insert(key.to_string(), value.to_string()),
+            pair(
+                alt((x_name, iana_token)),
+                cut(preceded(
+                    tag("="),
+                    recognize(separated_list1(comma, param_value))
+                ))
+            ),
+            |params: &mut GeoPropertyParams, (key, value): (ParserInput, ParserInput)| params
+                .other
+                .insert(key.to_string(), value.to_string()),
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for GeoPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         for (key, value) in self.other.clone().into_iter().sorted() {
@@ -101,35 +118,30 @@ impl ICalendarEntity for GeoProperty {
             "GEO",
             preceded(
                 tag("GEO"),
-                cut(
-                    map(
-                        pair(
-                            opt(GeoPropertyParams::parse_ical),
-                            preceded(
-                                colon,
-                                // Parse either populated `GEO:<LAT>;<LONG>` or blank `GEO:;`.
-                                alt((
-                                    map(
-                                        tuple((Float::parse_ical, semicolon, Float::parse_ical)),
-                                        |(latitude, semicolon, longitude)| (Some(latitude), semicolon, Some(longitude)),
-                                    ),
-                                    map(
-                                        semicolon,
-                                        |semicolon| (None, semicolon, None),
-                                    ),
-                                )),
-                            ),
+                cut(map(
+                    pair(
+                        opt(GeoPropertyParams::parse_ical),
+                        preceded(
+                            colon,
+                            // Parse either populated `GEO:<LAT>;<LONG>` or blank `GEO:;`.
+                            alt((
+                                map(
+                                    tuple((Float::parse_ical, semicolon, Float::parse_ical)),
+                                    |(latitude, semicolon, longitude)| {
+                                        (Some(latitude), semicolon, Some(longitude))
+                                    },
+                                ),
+                                map(semicolon, |semicolon| (None, semicolon, None)),
+                            )),
                         ),
-                        |(params, (latitude, _semicolon, longitude))| {
-                            GeoProperty {
-                                params: params.unwrap_or(GeoPropertyParams::default()),
-                                latitude,
-                                longitude,
-                            }
-                        }
-                    )
-                )
-            )
+                    ),
+                    |(params, (latitude, _semicolon, longitude))| GeoProperty {
+                        params: params.unwrap_or(GeoPropertyParams::default()),
+                        latitude,
+                        longitude,
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -146,8 +158,12 @@ impl ICalendarProperty for GeoProperty {
             "GEO",
             (
                 ContentLineParams::from(&self.params),
-                format!("{};{}", self.latitude.render_ical(), self.longitude.render_ical()),
-            )
+                format!(
+                    "{};{}",
+                    self.latitude.render_ical(),
+                    self.longitude.render_ical()
+                ),
+            ),
         ))
     }
 }
@@ -178,14 +194,12 @@ impl_icalendar_entity_traits!(GeoProperty);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical() {
         assert_parser_output!(
-            GeoProperty::parse_ical(
-                "GEO:;".into()
-            ),
+            GeoProperty::parse_ical("GEO:;".into()),
             (
                 "",
                 GeoProperty {
@@ -197,9 +211,7 @@ mod tests {
         );
 
         assert_parser_output!(
-            GeoProperty::parse_ical(
-                "GEO:37.386013;-122.082932".into()
-            ),
+            GeoProperty::parse_ical("GEO:37.386013;-122.082932".into()),
             (
                 "",
                 GeoProperty {
@@ -220,9 +232,7 @@ mod tests {
         );
 
         assert_parser_output!(
-            GeoProperty::parse_ical(
-                "GEO:;-122.082932".into()
-            ),
+            GeoProperty::parse_ical("GEO:;-122.082932".into()),
             (
                 "-122.082932",
                 GeoProperty {
@@ -234,7 +244,10 @@ mod tests {
         );
 
         assert_parser_output!(
-            GeoProperty::parse_ical("GEO;X-TEST=X_VALUE;TEST=VALUE:37.386013;-122.082932 DESCRIPTION:Description text".into()),
+            GeoProperty::parse_ical(
+                "GEO;X-TEST=X_VALUE;TEST=VALUE:37.386013;-122.082932 DESCRIPTION:Description text"
+                    .into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 GeoProperty {
@@ -251,7 +264,9 @@ mod tests {
         );
 
         assert_parser_output!(
-            GeoProperty::parse_ical("GEO;X-TEST=X_VALUE;TEST=VALUE:; DESCRIPTION:Description text".into()),
+            GeoProperty::parse_ical(
+                "GEO;X-TEST=X_VALUE;TEST=VALUE:; DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 GeoProperty {
@@ -277,7 +292,8 @@ mod tests {
                 params: GeoPropertyParams::default(),
                 latitude: Some(Float(37.386013_f64)),
                 longitude: Some(Float(-122.082932_f64)),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("GEO:37.386013;-122.082932"),
         );
 
@@ -291,7 +307,8 @@ mod tests {
                 },
                 latitude: Some(Float(37.386013_f64)),
                 longitude: Some(Float(-122.082932_f64)),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("GEO;TEST=VALUE;X-TEST=X_VALUE:37.386013;-122.082932"),
         );
     }

@@ -8,7 +8,7 @@ macro_rules! assert_non_matching_ical_properties {
         expected_result.sort();
 
         assert_ne!(actual_result, expected_result);
-    }
+    };
 }
 
 #[macro_export]
@@ -23,7 +23,7 @@ macro_rules! assert_matching_ical_properties {
         assert_eq_sorted!(actual_result, expected_result);
 
         assert_eq!(actual_result.len(), expected_result.len());
-    }
+    };
 }
 
 #[macro_export]
@@ -34,14 +34,18 @@ macro_rules! assert_matching_ical_components_sorted {
 
         // Sort both components and their properties as we dont care about the order of
         // either of these, only their overall presence.
-        actual_result.iter_mut().for_each(|properties| properties.sort());
-        expected_result.iter_mut().for_each(|properties| properties.sort());
+        actual_result
+            .iter_mut()
+            .for_each(|properties| properties.sort());
+        expected_result
+            .iter_mut()
+            .for_each(|properties| properties.sort());
 
         actual_result.sort();
         expected_result.sort();
 
         assert_eq_sorted!(actual_result, expected_result);
-    }
+    };
 }
 
 #[macro_export]
@@ -53,11 +57,15 @@ macro_rules! assert_matching_ical_components {
         // Only sort component properties as we dont care about the order of these, only
         // their presence and order of the collection of components themselves (e.g. testing
         // chronological lists).
-        actual_result.iter_mut().for_each(|properties| properties.sort());
-        expected_result.iter_mut().for_each(|properties| properties.sort());
+        actual_result
+            .iter_mut()
+            .for_each(|properties| properties.sort());
+        expected_result
+            .iter_mut()
+            .for_each(|properties| properties.sort());
 
         assert_eq!(actual_result, expected_result);
-    }
+    };
 }
 
 #[macro_export]
@@ -68,24 +76,28 @@ macro_rules! assert_calendar_present {
             .query($connection)
             .with_context(|| {
                 format!(
-                    "failed to get calendar with UID: '{}' via rdcl.cal_get", $calendar_uid,
+                    "failed to get calendar with UID: '{}' via rdcl.cal_get",
+                    $calendar_uid,
                 )
             })?;
 
         assert_matching_ical_properties!(
             calendar_get_result,
-            vec![
-                format!("UID:{}", $calendar_uid),
-            ],
+            vec![format!("UID:{}", $calendar_uid),],
         );
-    }
+    };
 }
 
 #[macro_export]
 macro_rules! assert_calendar_nil {
     ($connection:expr, $calendar_uid:expr $(,)*) => {
-        assert_eq!(redis::cmd("rdcl.cal_get").arg($calendar_uid).query($connection), RedisResult::Ok(Value::Nil));
-    }
+        assert_eq!(
+            redis::cmd("rdcl.cal_get")
+                .arg($calendar_uid)
+                .query($connection),
+            RedisResult::Ok(Value::Nil)
+        );
+    };
 }
 
 #[macro_export]
@@ -97,47 +109,44 @@ macro_rules! set_and_assert_calendar {
             .arg($calendar_uid)
             .query($connection)
             .with_context(|| {
-                format!(r#"failed to set initial calendar UID: "{}" via rdcl.cal_set"#, $calendar_uid)
+                format!(
+                    r#"failed to set initial calendar UID: "{}" via rdcl.cal_set"#,
+                    $calendar_uid
+                )
             })?;
 
         assert_matching_ical_properties!(
             calendar_set_result,
-            vec![
-                format!("UID:{}", $calendar_uid),
-            ],
+            vec![format!("UID:{}", $calendar_uid),],
         );
 
         assert_calendar_present!($connection, $calendar_uid);
-    }
+    };
 }
 
 #[macro_export]
 macro_rules! disable_calendar_indexes {
     ($connection:expr, $calendar_uid:expr, $expected_result:expr $(,)*) => {
-        let calendar_index_disable_result =
-            redis::cmd("rdcl.cal_idx_disable")
+        let calendar_index_disable_result = redis::cmd("rdcl.cal_idx_disable")
             .arg($calendar_uid)
             .query($connection);
 
         assert_eq!(
             calendar_index_disable_result,
-            RedisResult::Ok(
-                Value::Int($expected_result)
-            )
+            RedisResult::Ok(Value::Int($expected_result))
         );
-    }
+    };
 }
 
 #[macro_export]
 macro_rules! rebuild_calendar_indexes {
     ($connection:expr, $calendar_uid:expr $(,)*) => {
-        let calendar_index_rebuild_result =
-            redis::cmd("rdcl.cal_idx_rebuild")
+        let calendar_index_rebuild_result = redis::cmd("rdcl.cal_idx_rebuild")
             .arg($calendar_uid)
             .query($connection);
 
         assert_eq!(calendar_index_rebuild_result, RedisResult::Ok(true));
-    }
+    };
 }
 
 #[macro_export]
@@ -216,8 +225,14 @@ macro_rules! assert_event_present {
 #[macro_export]
 macro_rules! assert_event_nil {
     ($connection:expr, $calendar_uid:expr, $event_uid:expr $(,)*) => {
-        assert_eq!(redis::cmd("rdcl.evt_get").arg($calendar_uid).arg($event_uid).query($connection), RedisResult::Ok(Value::Nil));
-    }
+        assert_eq!(
+            redis::cmd("rdcl.evt_get")
+                .arg($calendar_uid)
+                .arg($event_uid)
+                .query($connection),
+            RedisResult::Ok(Value::Nil)
+        );
+    };
 }
 
 #[macro_export]
@@ -248,7 +263,7 @@ macro_rules! set_and_assert_event {
 
         assert_event_present!(
             $connection,
-            $calendar_uid, 
+            $calendar_uid,
             $event_uid,
             [
                 $(
@@ -293,7 +308,7 @@ macro_rules! set_and_assert_event {
 
         assert_event_present!(
             $connection,
-            $calendar_uid, 
+            $calendar_uid,
             $event_uid,
             [
                 $(
@@ -350,25 +365,18 @@ macro_rules! set_and_assert_event_not_set {
 #[macro_export]
 macro_rules! del_and_assert_event_deletion {
     ($connection:expr, $calendar_uid:expr, $event_uid:expr, $expected_result:expr $(,)*) => {
-        let event_del_result =
-            redis::cmd("rdcl.evt_del")
+        let event_del_result = redis::cmd("rdcl.evt_del")
             .arg($calendar_uid)
             .arg($event_uid)
             .query($connection);
 
         assert_eq!(
             event_del_result,
-            RedisResult::Ok(
-                Value::Int($expected_result)
-            )
+            RedisResult::Ok(Value::Int($expected_result))
         );
 
-        assert_event_nil!(
-            $connection,
-            $calendar_uid,
-            $event_uid,
-        );
-    }
+        assert_event_nil!($connection, $calendar_uid, $event_uid,);
+    };
 }
 
 #[macro_export]
@@ -498,8 +506,15 @@ macro_rules! assert_event_override_present {
 #[macro_export]
 macro_rules! assert_event_override_nil {
     ($connection:expr, $calendar_uid:expr, $event_uid:expr, $override_date_string:expr, $(,)*) => {
-        assert_eq!(redis::cmd("rdcl.evo_get").arg($calendar_uid).arg($event_uid).arg($override_date_string).query($connection), RedisResult::Ok(Value::Nil));
-    }
+        assert_eq!(
+            redis::cmd("rdcl.evo_get")
+                .arg($calendar_uid)
+                .arg($event_uid)
+                .arg($override_date_string)
+                .query($connection),
+            RedisResult::Ok(Value::Nil)
+        );
+    };
 }
 
 #[macro_export]
@@ -531,7 +546,7 @@ macro_rules! set_and_assert_event_override {
 
         assert_event_override_present!(
             $connection,
-            $calendar_uid, 
+            $calendar_uid,
             $event_uid,
             $override_date_string,
             [
@@ -579,7 +594,7 @@ macro_rules! set_and_assert_event_override {
 
         assert_event_override_present!(
             $connection,
-            $calendar_uid, 
+            $calendar_uid,
             $event_uid,
             $override_date_string,
             [
@@ -726,8 +741,7 @@ macro_rules! list_and_assert_matching_event_overrides {
 #[macro_export]
 macro_rules! del_and_assert_event_override_deletion {
     ($connection:expr, $calendar_uid:expr, $event_uid:expr, $override_date_string:expr, $expected_result:expr $(,)*) => {
-        let event_override_del_result =
-            redis::cmd("rdcl.evo_del")
+        let event_override_del_result = redis::cmd("rdcl.evo_del")
             .arg($calendar_uid)
             .arg($event_uid)
             .arg($override_date_string)
@@ -735,9 +749,7 @@ macro_rules! del_and_assert_event_override_deletion {
 
         assert_eq!(
             event_override_del_result,
-            RedisResult::Ok(
-                Value::Int($expected_result)
-            )
+            RedisResult::Ok(Value::Int($expected_result))
         );
 
         assert_event_override_nil!(
@@ -746,7 +758,7 @@ macro_rules! del_and_assert_event_override_deletion {
             $event_uid,
             $override_date_string,
         );
-    }
+    };
 }
 
 #[macro_export]

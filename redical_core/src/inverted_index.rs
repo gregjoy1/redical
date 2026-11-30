@@ -18,14 +18,12 @@ impl InvertedCalendarIndexTerm {
     }
 
     pub fn new_with_event(event_uid: String, indexed_conclusion: IndexedConclusion) -> Self {
-        Self::new_with_events(
-            vec![
-                (event_uid, indexed_conclusion),
-            ]
-        )
+        Self::new_with_events(vec![(event_uid, indexed_conclusion)])
     }
 
-    pub fn new_with_events(event_uid_index_conclusion_pairs: Vec<(String, IndexedConclusion)>) -> Self {
+    pub fn new_with_events(
+        event_uid_index_conclusion_pairs: Vec<(String, IndexedConclusion)>,
+    ) -> Self {
         let mut inverted_calendar_index_term = Self::new();
 
         for (event_uid, indexed_conclusion) in event_uid_index_conclusion_pairs {
@@ -127,7 +125,9 @@ impl InvertedCalendarIndexTerm {
     }
 
     pub fn inverse(&self) -> Self {
-        let inverted_events = self.events.iter()
+        let inverted_events = self
+            .events
+            .iter()
             .map(|(uid, indexed_conclusion)| (uid.clone(), indexed_conclusion.negate()))
             .collect();
 
@@ -270,7 +270,8 @@ where
                 .indexed_properties
                 .extract_all_location_type_strings()
             {
-                indexed_location_type.insert_override(timestamp.to_owned(), override_location_type_set);
+                indexed_location_type
+                    .insert_override(timestamp.to_owned(), override_location_type_set);
             }
         }
 
@@ -320,9 +321,12 @@ where
             let timestamp = timestamp.to_owned();
 
             // Allow events with GEO defined to be overridden to make GEO blank (specific events online only).
-            if let Some(overridden_geo_point) = &event_override.indexed_properties.extract_geo_point() {
+            if let Some(overridden_geo_point) =
+                &event_override.indexed_properties.extract_geo_point()
+            {
                 // If a non-blank GEO property defined override is present, insert this.
-                indexed_geo.insert_override(timestamp, &HashSet::from([overridden_geo_point.to_owned()]));
+                indexed_geo
+                    .insert_override(timestamp, &HashSet::from([overridden_geo_point.to_owned()]));
             } else {
                 // If a blank GEO property defined override is present, insert the blank.
                 indexed_geo.insert_override(timestamp, &HashSet::from([]));
@@ -427,7 +431,8 @@ where
     pub fn remove_override(&mut self, timestamp: i64) {
         self.terms.retain(|_removed_term, indexed_conclusion| {
             // Remove empty and redundant indexed conclusion (empty as in no exceptions).
-            !(indexed_conclusion.remove_exception(timestamp) && indexed_conclusion.is_empty_exclude())
+            !(indexed_conclusion.remove_exception(timestamp)
+                && indexed_conclusion.is_empty_exclude())
         });
     }
 }
@@ -513,7 +518,7 @@ where
     pub fn get_not_term(
         &self,
         term: &K,
-        calendar_event_uids: &[String]
+        calendar_event_uids: &[String],
     ) -> InvertedCalendarIndexTerm {
         // Create an empty event set
         let mut negated_event_set = InvertedCalendarIndexTerm::new();
@@ -532,7 +537,9 @@ where
                 if indexed_conclusion.is_empty_exclude() {
                     negated_event_set.events.remove(&event_uid);
                 } else {
-                    negated_event_set.events.insert(event_uid, indexed_conclusion);
+                    negated_event_set
+                        .events
+                        .insert(event_uid, indexed_conclusion);
                 }
             }
         }
@@ -567,10 +574,8 @@ impl IndexedConclusion {
             //  to_include all except [ 2, 3, 5, 8 ]
             //  combined:
             //    include all except  [ 1, 2, 3, 4, 5, 8 ]
-            let compound_exception_set: HashSet<i64> = exception_set_a
-                .union(&exception_set_b)
-                .cloned()
-                .collect();
+            let compound_exception_set: HashSet<i64> =
+                exception_set_a.union(&exception_set_b).cloned().collect();
 
             if compound_exception_set.is_empty() {
                 None
@@ -584,10 +589,8 @@ impl IndexedConclusion {
             exceptions_to_include_a: &Option<HashSet<i64>>,
             exceptions_to_include_b: &Option<HashSet<i64>>,
         ) -> Option<HashSet<i64>> {
-            let exception_set_to_include_a =
-                exceptions_to_include_a.clone().unwrap_or_default();
-            let exception_set_to_include_b =
-                exceptions_to_include_b.clone().unwrap_or_default();
+            let exception_set_to_include_a = exceptions_to_include_a.clone().unwrap_or_default();
+            let exception_set_to_include_b = exceptions_to_include_b.clone().unwrap_or_default();
 
             // Take all intersecting exceptions to exclude_a, and exclude_b.
             // e.g.
@@ -688,10 +691,8 @@ impl IndexedConclusion {
             //  to_include all except [ 2, 3, 5, 8 ]
             //  combined:
             //    include all except  [ 1, 4, 5, 8 ]
-            let combined_exception_set: HashSet<i64> = exception_set_a
-                .union(&exception_set_b)
-                .cloned()
-                .collect();
+            let combined_exception_set: HashSet<i64> =
+                exception_set_a.union(&exception_set_b).cloned().collect();
 
             let intersecting_exception_set: HashSet<i64> = exception_set_a
                 .intersection(&exception_set_b)
@@ -715,10 +716,8 @@ impl IndexedConclusion {
             exceptions_to_include_a: &Option<HashSet<i64>>,
             exceptions_to_include_b: &Option<HashSet<i64>>,
         ) -> Option<HashSet<i64>> {
-            let exception_set_to_include_a =
-                exceptions_to_include_a.clone().unwrap_or_default();
-            let exception_set_to_include_b =
-                exceptions_to_include_b.clone().unwrap_or_default();
+            let exception_set_to_include_a = exceptions_to_include_a.clone().unwrap_or_default();
+            let exception_set_to_include_b = exceptions_to_include_b.clone().unwrap_or_default();
 
             // Take all exceptions to exclude_a and combine with all exceptions to exclude_b with it.
             // e.g.
@@ -937,18 +936,18 @@ mod test {
                         events: HashMap::from([
                             (
                                 String::from("Always online"),
-                                IndexedConclusion::Include(None)
+                                IndexedConclusion::Include(None),
                             ),
                             (
                                 String::from("Mostly online"),
-                                IndexedConclusion::Include(Some([100].into()))
+                                IndexedConclusion::Include(Some([100].into())),
                             ),
                             (
                                 String::from("Mostly in person"),
-                                IndexedConclusion::Exclude(Some([100].into()))
+                                IndexedConclusion::Exclude(Some([100].into())),
                             ),
-                        ])
-                    }
+                        ]),
+                    },
                 ),
                 (
                     String::from("IN-PERSON"),
@@ -956,20 +955,20 @@ mod test {
                         events: HashMap::from([
                             (
                                 String::from("Always in person"),
-                                IndexedConclusion::Include(None)
+                                IndexedConclusion::Include(None),
                             ),
                             (
                                 String::from("Mostly in person"),
-                                IndexedConclusion::Include(Some([100].into()))
+                                IndexedConclusion::Include(Some([100].into())),
                             ),
                             (
                                 String::from("Mostly online"),
-                                IndexedConclusion::Exclude(Some([100].into()))
+                                IndexedConclusion::Exclude(Some([100].into())),
                             ),
-                        ])
-                    }
-                )
-            ])
+                        ]),
+                    },
+                ),
+            ]),
         }
     }
 
@@ -980,24 +979,22 @@ mod test {
         // With a term that is indexed it returns the corresponding term event set
         assert_eq!(
             index.get_term(&String::from("ONLINE")),
-            Some(
-                &InvertedCalendarIndexTerm {
-                    events: HashMap::from([
-                        (
-                            String::from("Always online"),
-                            IndexedConclusion::Include(None)
-                        ),
-                        (
-                            String::from("Mostly online"),
-                            IndexedConclusion::Include(Some([100].into()))
-                        ),
-                        (
-                            String::from("Mostly in person"),
-                            IndexedConclusion::Exclude(Some([100].into()))
-                        ),
-                    ])
-                }
-            )
+            Some(&InvertedCalendarIndexTerm {
+                events: HashMap::from([
+                    (
+                        String::from("Always online"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly online"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Mostly in person"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
+                ])
+            })
         );
 
         // With a term that is not indexed it returns None
@@ -1021,10 +1018,7 @@ mod test {
 
         // With a term that is indexed it merges the negated term index into all events:
         assert_eq!(
-            index.get_not_term(
-                &String::from("ONLINE"),
-                &calendar_event_uids
-            ),
+            index.get_not_term(&String::from("ONLINE"), &calendar_event_uids),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -1053,10 +1047,7 @@ mod test {
 
         // With a term that is not indexed it returns a virtual index of all calendar events:
         assert_eq!(
-            index.get_not_term(
-                &String::from("FOOBAR"),
-                &calendar_event_uids
-            ),
+            index.get_not_term(&String::from("FOOBAR"), &calendar_event_uids),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -1301,9 +1292,18 @@ mod test {
     fn test_inverted_index_term_inverse() {
         let events = vec![
             (String::from("Event one"), IndexedConclusion::Include(None)),
-            (String::from("Event two"), IndexedConclusion::Include(Some(HashSet::from([100])))),
-            (String::from("Event three"), IndexedConclusion::Exclude(None)),
-            (String::from("Event four"), IndexedConclusion::Exclude(Some(HashSet::from([100])))),
+            (
+                String::from("Event two"),
+                IndexedConclusion::Include(Some(HashSet::from([100]))),
+            ),
+            (
+                String::from("Event three"),
+                IndexedConclusion::Exclude(None),
+            ),
+            (
+                String::from("Event four"),
+                IndexedConclusion::Exclude(Some(HashSet::from([100]))),
+            ),
         ];
 
         let inverted_index_term = InvertedCalendarIndexTerm::new_with_events(events);
@@ -1311,14 +1311,21 @@ mod test {
         assert_eq!(
             inverted_index_term.inverse(),
             InvertedCalendarIndexTerm {
-                events: HashMap::from(
-                    [
-                        (String::from("Event one"), IndexedConclusion::Exclude(None)),
-                        (String::from("Event two"), IndexedConclusion::Exclude(Some(HashSet::from([100])))),
-                        (String::from("Event three"), IndexedConclusion::Include(None)),
-                        (String::from("Event four"), IndexedConclusion::Include(Some(HashSet::from([100])))),
-                    ]
-                )
+                events: HashMap::from([
+                    (String::from("Event one"), IndexedConclusion::Exclude(None)),
+                    (
+                        String::from("Event two"),
+                        IndexedConclusion::Exclude(Some(HashSet::from([100])))
+                    ),
+                    (
+                        String::from("Event three"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Event four"),
+                        IndexedConclusion::Include(Some(HashSet::from([100])))
+                    ),
+                ])
             }
         );
     }

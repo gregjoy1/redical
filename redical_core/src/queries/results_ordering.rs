@@ -6,16 +6,12 @@ use geo::HaversineDistance;
 use crate::{Event, EventInstance, GeoDistance, GeoPoint};
 
 use redical_ical::{
-    ICalendarComponent,
-    RenderingContext,
-    DistanceUnit,
     content_line::ContentLine,
     properties::{
+        query::x_order_by::XOrderByProperty, DTStartProperty, ICalendarGeoProperty,
         ICalendarProperty,
-        ICalendarGeoProperty,
-        DTStartProperty,
-        query::x_order_by::XOrderByProperty,
     },
+    DistanceUnit, ICalendarComponent, RenderingContext,
 };
 
 use redical_ical::properties::ICalendarDateTimeProperty;
@@ -30,21 +26,15 @@ pub enum OrderingCondition {
 impl From<XOrderByProperty> for OrderingCondition {
     fn from(x_order_by_property: XOrderByProperty) -> Self {
         match x_order_by_property {
-            XOrderByProperty::DTStart => {
-                OrderingCondition::DtStart
-            },
+            XOrderByProperty::DTStart => OrderingCondition::DtStart,
 
             XOrderByProperty::DTStartGeoDist(latitude, longitude) => {
-                OrderingCondition::DtStartGeoDist(
-                    GeoPoint::new(latitude.into(), longitude.into())
-                )
-            },
+                OrderingCondition::DtStartGeoDist(GeoPoint::new(latitude.into(), longitude.into()))
+            }
 
             XOrderByProperty::GeoDistDTStart(latitude, longitude) => {
-                OrderingCondition::GeoDistDtStart(
-                    GeoPoint::new(latitude.into(), longitude.into())
-                )
-            },
+                OrderingCondition::GeoDistDtStart(GeoPoint::new(latitude.into(), longitude.into()))
+            }
         }
     }
 }
@@ -74,15 +64,15 @@ impl OrderingCondition {
                         .geo
                         .clone()
                         .and_then(|event_instance_geo| {
-                            let Ok(event_instance_geo_point) = GeoPoint::try_from(event_instance_geo.get_lat_long_pair()) else {
+                            let Ok(event_instance_geo_point) =
+                                GeoPoint::try_from(event_instance_geo.get_lat_long_pair())
+                            else {
                                 return None;
                             };
 
-                            Some(
-                                GeoDistance::new_from_meters_float(
-                                    event_instance_geo_point.haversine_distance(ordering_geo_point),
-                                )
-                            )
+                            Some(GeoDistance::new_from_meters_float(
+                                event_instance_geo_point.haversine_distance(ordering_geo_point),
+                            ))
                         });
 
                 QueryResultOrdering::DtStartGeoDist(dtstart_timestamp, geo_distance)
@@ -97,15 +87,15 @@ impl OrderingCondition {
                         .geo
                         .as_ref()
                         .and_then(|event_instance_geo| {
-                            let Ok(event_instance_geo_point) = GeoPoint::try_from(event_instance_geo.get_lat_long_pair()) else {
+                            let Ok(event_instance_geo_point) =
+                                GeoPoint::try_from(event_instance_geo.get_lat_long_pair())
+                            else {
                                 return None;
                             };
 
-                            Some(
-                                GeoDistance::new_from_meters_float(
-                                    event_instance_geo_point.haversine_distance(ordering_geo_point),
-                                )
-                            )
+                            Some(GeoDistance::new_from_meters_float(
+                                event_instance_geo_point.haversine_distance(ordering_geo_point),
+                            ))
                         });
 
                 QueryResultOrdering::GeoDistDtStart(geo_distance, dtstart_timestamp)
@@ -113,57 +103,51 @@ impl OrderingCondition {
         }
     }
 
-    pub fn build_result_ordering_for_event(
-        &self,
-        event: &Event,
-    ) -> QueryResultOrdering {
+    pub fn build_result_ordering_for_event(&self, event: &Event) -> QueryResultOrdering {
         match &self {
-            OrderingCondition::DtStart => {
-                QueryResultOrdering::DtStart(event.schedule_properties.get_dtstart_timestamp().unwrap_or(0))
-            }
+            OrderingCondition::DtStart => QueryResultOrdering::DtStart(
+                event
+                    .schedule_properties
+                    .get_dtstart_timestamp()
+                    .unwrap_or(0),
+            ),
 
             OrderingCondition::DtStartGeoDist(ordering_geo_point) => {
-                let dtstart_timestamp = event.schedule_properties.get_dtstart_timestamp().unwrap_or(0);
+                let dtstart_timestamp = event
+                    .schedule_properties
+                    .get_dtstart_timestamp()
+                    .unwrap_or(0);
 
-                let geo_distance =
-                    event
-                        .indexed_properties
-                        .geo
-                        .clone()
-                        .and_then(|event_geo| {
-                            let Ok(event_geo_point) = GeoPoint::try_from(event_geo.get_lat_long_pair()) else {
-                                return None;
-                            };
+                let geo_distance = event.indexed_properties.geo.clone().and_then(|event_geo| {
+                    let Ok(event_geo_point) = GeoPoint::try_from(event_geo.get_lat_long_pair())
+                    else {
+                        return None;
+                    };
 
-                            Some(
-                                GeoDistance::new_from_meters_float(
-                                    event_geo_point.haversine_distance(ordering_geo_point),
-                                )
-                            )
-                        });
+                    Some(GeoDistance::new_from_meters_float(
+                        event_geo_point.haversine_distance(ordering_geo_point),
+                    ))
+                });
 
                 QueryResultOrdering::DtStartGeoDist(dtstart_timestamp, geo_distance)
             }
 
             OrderingCondition::GeoDistDtStart(ordering_geo_point) => {
-                let dtstart_timestamp = event.schedule_properties.get_dtstart_timestamp().unwrap_or(0);
+                let dtstart_timestamp = event
+                    .schedule_properties
+                    .get_dtstart_timestamp()
+                    .unwrap_or(0);
 
-                let geo_distance =
-                    event
-                        .indexed_properties
-                        .geo
-                        .as_ref()
-                        .and_then(|event_geo| {
-                            let Ok(event_geo_point) = GeoPoint::try_from(event_geo.get_lat_long_pair()) else {
-                                return None;
-                            };
+                let geo_distance = event.indexed_properties.geo.as_ref().and_then(|event_geo| {
+                    let Ok(event_geo_point) = GeoPoint::try_from(event_geo.get_lat_long_pair())
+                    else {
+                        return None;
+                    };
 
-                            Some(
-                                GeoDistance::new_from_meters_float(
-                                    event_geo_point.haversine_distance(ordering_geo_point),
-                                )
-                            )
-                        });
+                    Some(GeoDistance::new_from_meters_float(
+                        event_geo_point.haversine_distance(ordering_geo_point),
+                    ))
+                });
 
                 QueryResultOrdering::GeoDistDtStart(geo_distance, dtstart_timestamp)
             }
@@ -179,7 +163,10 @@ pub enum QueryResultOrdering {
 }
 
 impl ICalendarComponent for QueryResultOrdering {
-    fn to_content_line_set_with_context(&self, context: Option<&RenderingContext>) -> BTreeSet<ContentLine> {
+    fn to_content_line_set_with_context(
+        &self,
+        context: Option<&RenderingContext>,
+    ) -> BTreeSet<ContentLine> {
         let mut serialized_ical_set = BTreeSet::new();
 
         match self {
@@ -204,7 +191,11 @@ impl ICalendarComponent for QueryResultOrdering {
                         DistanceUnit::Miles => geo_distance.to_miles(),
                     };
 
-                    let x_geo_dist_property = ContentLine::from((String::from("X-GEO-DIST"), Vec::new(), geo_distance.to_string()));
+                    let x_geo_dist_property = ContentLine::from((
+                        String::from("X-GEO-DIST"),
+                        Vec::new(),
+                        geo_distance.to_string(),
+                    ));
 
                     serialized_ical_set.insert(x_geo_dist_property);
                 }
@@ -221,7 +212,11 @@ impl ICalendarComponent for QueryResultOrdering {
                         DistanceUnit::Miles => geo_distance.to_miles(),
                     };
 
-                    let x_geo_dist_property = ContentLine::from((String::from("X-GEO-DIST"), Vec::new(), geo_distance.to_string()));
+                    let x_geo_dist_property = ContentLine::from((
+                        String::from("X-GEO-DIST"),
+                        Vec::new(),
+                        geo_distance.to_string(),
+                    ));
 
                     serialized_ical_set.insert(x_geo_dist_property);
                 }

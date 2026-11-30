@@ -1,16 +1,19 @@
-use nom::sequence::{pair, preceded};
-use nom::error::context;
 use nom::branch::alt;
-use nom::combinator::{map, map_res, opt, cut};
-use nom::multi::separated_list1;
-use nom::character::is_digit;
 use nom::bytes::complete::take_while1;
+use nom::character::is_digit;
+use nom::combinator::{cut, map, map_res, opt};
+use nom::error::context;
+use nom::multi::separated_list1;
+use nom::sequence::{pair, preceded};
 
 use crate::grammar::{comma, semicolon, tag};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserError, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserError, ParserInput,
+    ParserResult, RenderingContext,
+};
 
 use crate::values::date_time::DateTime;
 use crate::values::integer::Integer;
@@ -25,11 +28,8 @@ macro_rules! build_ical_param {
         impl ICalendarEntity for $struct_name {
             fn parse_ical(input: ParserInput) -> ParserResult<Self> {
                 map(
-                    pair(
-                        tag($key_str),
-                        preceded(tag("="), cut($value_parser)),
-                    ),
-                    |(_key, value)| Self(value)
+                    pair(tag($key_str), preceded(tag("="), cut($value_parser))),
+                    |(_key, value)| Self(value),
                 )(input)
             }
 
@@ -39,7 +39,7 @@ macro_rules! build_ical_param {
         }
 
         impl_icalendar_entity_traits!($struct_name);
-    }
+    };
 }
 
 build_ical_param!(FreqParam, "FREQ", freq, Frequency);
@@ -107,7 +107,7 @@ impl ICalendarEntity for RecurRulePart {
                 map(BymonthParam::parse_ical, Self::Bymonth),
                 map(BysetposParam::parse_ical, Self::Bysetpos),
                 map(WkstParam::parse_ical, Self::Wkst),
-            ))
+            )),
         )(input)
     }
 
@@ -142,11 +142,10 @@ pub fn interval(input: ParserInput) -> ParserResult<Integer> {
     let (remaining, interval) = take_while1(|value| is_digit(value as u8))(input)?;
 
     let Ok(parsed_interval) = interval.to_string().parse::<u64>() else {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("invalid interval"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("invalid interval"),
+            input,
+        )));
     };
 
     Ok((remaining, Integer::from(parsed_interval)))
@@ -157,11 +156,10 @@ pub fn count(input: ParserInput) -> ParserResult<Integer> {
     let (remaining, count) = take_while1(|value| is_digit(value as u8))(input)?;
 
     let Ok(parsed_count) = count.to_string().parse::<u64>() else {
-        return Err(
-            nom::Err::Error(
-                ParserError::new(String::from("invalid count"), input)
-            )
-        );
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("invalid count"),
+            input,
+        )));
     };
 
     Ok((remaining, Integer::from(parsed_count)))
@@ -307,7 +305,7 @@ pub enum Frequency {
 impl ICalendarEntity for Frequency {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         context(
             "FREQ",
@@ -376,7 +374,7 @@ pub struct WeekDayNum(pub Option<Integer>, pub WeekDay);
 impl ICalendarEntity for WeekDayNum {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         // weekday     = "SU" / "MO" / "TU" / "WE" / "TH" / "FR" / "SA"
         // ;Corresponding to SUNDAY, MONDAY, TUESDAY, WEDNESDAY, THURSDAY,
@@ -384,15 +382,12 @@ impl ICalendarEntity for WeekDayNum {
         //
         // weekdaynum  = [[plus / minus] ordwk] weekday
         // ordwk       = 1*2DIGIT       ;1 to 53
-        context(
-            "WEEKDAYNUM",
-            |input| {
-                let (remaining, ordwk) = opt(Integer::parse_signed_m_n(1, 2, 1, 53))(input)?;
-                let (remaining, weekday) = WeekDay::parse_ical(remaining)?;
+        context("WEEKDAYNUM", |input| {
+            let (remaining, ordwk) = opt(Integer::parse_signed_m_n(1, 2, 1, 53))(input)?;
+            let (remaining, weekday) = WeekDay::parse_ical(remaining)?;
 
-                Ok((remaining, WeekDayNum(ordwk, weekday)))
-            }
-        )(input)
+            Ok((remaining, WeekDayNum(ordwk, weekday)))
+        })(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -453,7 +448,7 @@ pub enum WeekDay {
 impl ICalendarEntity for WeekDay {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         // weekday     = "SU" / "MO" / "TU" / "WE" / "TH" / "FR" / "SA"
         // ;Corresponding to SUNDAY, MONDAY, TUESDAY, WEDNESDAY, THURSDAY,
@@ -526,10 +521,7 @@ impl ICalendarEntity for Recur {
         context(
             "RECUR",
             map_res(
-                separated_list1(
-                    semicolon,
-                    RecurRulePart::parse_ical,
-                ),
+                separated_list1(semicolon, RecurRulePart::parse_ical),
                 |recur_rule_parts| {
                     let mut recur = Recur::default();
 
@@ -542,13 +534,16 @@ impl ICalendarEntity for Recur {
                     }
 
                     Ok(recur)
-                }
-            )
+                },
+            ),
         )(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
-        fn push_rendered_ical_if_present<T: ICalendarEntity>(property: &Option<T>, parts: &mut Vec<String>) {
+        fn push_rendered_ical_if_present<T: ICalendarEntity>(
+            property: &Option<T>,
+            parts: &mut Vec<String>,
+        ) {
             if let Some(property) = property {
                 parts.push(property.render_ical());
             }
@@ -614,7 +609,7 @@ impl_icalendar_entity_traits!(Recur);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical_error() {
@@ -641,7 +636,10 @@ mod tests {
     #[test]
     fn parse_ical() {
         assert_parser_output!(
-            Recur::parse_ical("FREQ=YEARLY;INTERVAL=2;BYMONTH=1;BYDAY=-1MO,SU;BYHOUR=8,9;BYMINUTE=30 TESTING".into()),
+            Recur::parse_ical(
+                "FREQ=YEARLY;INTERVAL=2;BYMONTH=1;BYDAY=-1MO,SU;BYHOUR=8,9;BYMINUTE=30 TESTING"
+                    .into()
+            ),
             (
                 " TESTING",
                 Recur {
@@ -652,7 +650,10 @@ mod tests {
                     bysecond: None,
                     byminute: Some(ByminuteParam(List::from(vec![Integer(30)]))),
                     byhour: Some(ByhourParam(List::from(vec![Integer(8), Integer(9)]))),
-                    byday: Some(BydayParam(List::from(vec![WeekDayNum(Some(Integer(-1)), WeekDay::Monday), WeekDayNum(None, WeekDay::Sunday)]))),
+                    byday: Some(BydayParam(List::from(vec![
+                        WeekDayNum(Some(Integer(-1)), WeekDay::Monday),
+                        WeekDayNum(None, WeekDay::Sunday)
+                    ]))),
                     bymonthday: None,
                     byyearday: None,
                     byweekno: None,
@@ -701,14 +702,18 @@ mod tests {
                 bysecond: None,
                 byminute: Some(ByminuteParam(List::from(vec![Integer(30)]))),
                 byhour: Some(ByhourParam(List::from(vec![Integer(8), Integer(9)]))),
-                byday: Some(BydayParam(List::from(vec![WeekDayNum(Some(Integer(-1)), WeekDay::Monday), WeekDayNum(None, WeekDay::Sunday)]))),
+                byday: Some(BydayParam(List::from(vec![
+                    WeekDayNum(Some(Integer(-1)), WeekDay::Monday),
+                    WeekDayNum(None, WeekDay::Sunday)
+                ]))),
                 bymonthday: None,
                 byyearday: None,
                 byweekno: None,
                 bymonth: Some(BymonthParam(List::from(vec![Integer(1)]))),
                 bysetpos: None,
                 wkst: None,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("BYDAY=-1MO,SU;BYHOUR=8,9;BYMINUTE=30;BYMONTH=1;FREQ=YEARLY;INTERVAL=2"),
         );
 
@@ -728,7 +733,8 @@ mod tests {
                 bymonth: None,
                 bysetpos: None,
                 wkst: None,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("COUNT=10;FREQ=DAILY;INTERVAL=2"),
         );
     }
@@ -751,7 +757,8 @@ mod tests {
                 bymonth: None,
                 bysetpos: None,
                 wkst: None,
-            }.validate(),
+            }
+            .validate(),
             Err(String::from("FREQ required")),
         );
 
@@ -771,7 +778,8 @@ mod tests {
                 bymonth: None,
                 bysetpos: None,
                 wkst: None,
-            }.validate(),
+            }
+            .validate(),
             Err(String::from("INTERVAL required")),
         );
 
@@ -791,7 +799,8 @@ mod tests {
                 bymonth: None,
                 bysetpos: None,
                 wkst: None,
-            }.validate(),
+            }
+            .validate(),
             Ok(()),
         );
     }

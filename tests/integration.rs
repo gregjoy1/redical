@@ -3,97 +3,96 @@ use anyhow::Result;
 use redis::Value;
 use redis::{Connection, RedisError, RedisResult};
 
-mod utils;
 mod macros;
+mod utils;
 
 #[cfg(test)]
 mod integration {
 
     use super::*;
 
-    use pretty_assertions_sorted::{assert_ne, assert_eq, assert_eq_sorted};
+    use pretty_assertions_sorted::{assert_eq, assert_eq_sorted, assert_ne};
 
     use utils::listen_for_keyspace_events;
 
-    use std::sync::{Mutex, Arc};
     use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
 
     // Run with:
     //  cargo build && cargo test --all
     //  cargo build && cargo test --all integration
 
     fn test_calendar_get_set_del(connection: &mut Connection) -> Result<()> {
-        listen_for_keyspace_events(6480, |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
-            let calendar_uid = "TEST_CALENDAR_UID";
+        listen_for_keyspace_events(
+            6480,
+            |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
+                let calendar_uid = "TEST_CALENDAR_UID";
 
-            set_and_assert_calendar!(connection, calendar_uid);
+                set_and_assert_calendar!(connection, calendar_uid);
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_set", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_set",
+                    "TEST_CALENDAR_UID"
+                );
 
-            assert_eq!(
-                redis::cmd("DEL").arg(calendar_uid).query(connection),
-                RedisResult::Ok(Value::Int(1)),
-            );
+                assert_eq!(
+                    redis::cmd("DEL").arg(calendar_uid).query(connection),
+                    RedisResult::Ok(Value::Int(1)),
+                );
 
-            assert_calendar_nil!(connection, calendar_uid);
+                assert_calendar_nil!(connection, calendar_uid);
 
-            assert_keyspace_events_published!(
-                message_queue,
-                [
-                    ("rdcl.cal_del", "TEST_CALENDAR_UID"),
-                    ("del",          "TEST_CALENDAR_UID"),
-                ],
-            );
+                assert_keyspace_events_published!(
+                    message_queue,
+                    [
+                        ("rdcl.cal_del", "TEST_CALENDAR_UID"),
+                        ("del", "TEST_CALENDAR_UID"),
+                    ],
+                );
 
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     fn test_event_get_set_del_list(connection: &mut Connection) -> Result<()> {
-        listen_for_keyspace_events(6480, |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
-            set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+        listen_for_keyspace_events(
+            6480,
+            |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
+                set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_set", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_set",
+                    "TEST_CALENDAR_UID"
+                );
 
-            set_and_assert_event!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
-                    "RRULE:BYDAY=MO,WE;FREQ=WEEKLY;INTERVAL=1;UNTIL=20211231T170000Z",
-                    "DTSTART:20201231T160000Z",
-                    "DTEND:20201231T170000Z",
-                    "LAST-MODIFIED:20210501T090000Z",
-                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                ],
-            );
+                set_and_assert_event!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
+                        "RRULE:BYDAY=MO,WE;FREQ=WEEKLY;INTERVAL=1;UNTIL=20211231T170000Z",
+                        "DTSTART:20201231T160000Z",
+                        "DTEND:20201231T170000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                        "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                    ],
+                );
 
-            assert_keyspace_events_published!(message_queue, "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED:20210501T090000Z",
+                    "TEST_CALENDAR_UID"
+                );
 
-            set_and_assert_event!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "EVENT_IN_OXFORD_MON_WED",
-                [
-                    "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
-                    "RRULE:BYDAY=MO,WE;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                    "DTSTART:20201231T170000Z",
-                    "DTEND:20201231T173000Z",
-                    "LAST-MODIFIED:20210501T090000Z",
-                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                    "GEO:51.751365550307604;-1.2601196837753945",
-                ],
-            );
-
-            assert_keyspace_events_published!(message_queue, "rdcl.evt_set:EVENT_IN_OXFORD_MON_WED LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
-
-            list_and_assert_matching_events!(
-                connection,
-                "TEST_CALENDAR_UID",
-                [
+                set_and_assert_event!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
                     [
                         "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
                         "RRULE:BYDAY=MO,WE;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
@@ -103,183 +102,251 @@ mod integration {
                         "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
                         "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
                         "GEO:51.751365550307604;-1.2601196837753945",
-                        "UID:EVENT_IN_OXFORD_MON_WED",
                     ],
+                );
+
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.evt_set:EVENT_IN_OXFORD_MON_WED LAST-MODIFIED:20210501T090000Z",
+                    "TEST_CALENDAR_UID"
+                );
+
+                list_and_assert_matching_events!(
+                    connection,
+                    "TEST_CALENDAR_UID",
                     [
-                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
-                        "RRULE:BYDAY=MO,WE;FREQ=WEEKLY;INTERVAL=1;UNTIL=20211231T170000Z",
-                        "DTSTART:20201231T160000Z",
-                        "DTEND:20201231T170000Z",
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                        "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                        "UID:ONLINE_EVENT_MON_WED",
+                        [
+                            "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
+                            "RRULE:BYDAY=MO,WE;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                            "DTSTART:20201231T170000Z",
+                            "DTEND:20201231T173000Z",
+                            "LAST-MODIFIED:20210501T090000Z",
+                            "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                            "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                            "GEO:51.751365550307604;-1.2601196837753945",
+                            "UID:EVENT_IN_OXFORD_MON_WED",
+                        ],
+                        [
+                            "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
+                            "RRULE:BYDAY=MO,WE;FREQ=WEEKLY;INTERVAL=1;UNTIL=20211231T170000Z",
+                            "DTSTART:20201231T160000Z",
+                            "DTEND:20201231T170000Z",
+                            "LAST-MODIFIED:20210501T090000Z",
+                            "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                            "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                            "UID:ONLINE_EVENT_MON_WED",
+                        ],
                     ],
-                ],
-            );
+                );
 
-            // Test that rdcl.evt_del returns OK => 1 (true) when calendar event was present and deleted.
-            del_and_assert_event_deletion!(connection, "TEST_CALENDAR_UID", "ONLINE_EVENT_MON_WED", 1);
-            del_and_assert_event_deletion!(connection, "TEST_CALENDAR_UID", "EVENT_IN_OXFORD_MON_WED", 1);
+                // Test that rdcl.evt_del returns OK => 1 (true) when calendar event was present and deleted.
+                del_and_assert_event_deletion!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    1
+                );
+                del_and_assert_event_deletion!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    1
+                );
 
-            assert_keyspace_events_published!(
-                message_queue,
-                [
-                    ("rdcl.evt_del:ONLINE_EVENT_MON_WED",    "TEST_CALENDAR_UID"),
-                    ("rdcl.evt_del:EVENT_IN_OXFORD_MON_WED", "TEST_CALENDAR_UID"),
-                ],
-            );
+                assert_keyspace_events_published!(
+                    message_queue,
+                    [
+                        ("rdcl.evt_del:ONLINE_EVENT_MON_WED", "TEST_CALENDAR_UID"),
+                        ("rdcl.evt_del:EVENT_IN_OXFORD_MON_WED", "TEST_CALENDAR_UID"),
+                    ],
+                );
 
-            // Test that rdcl.evt_del returns OK => 0 (false) when trying to delete calendar events that are not present.
-            del_and_assert_event_deletion!(connection, "TEST_CALENDAR_UID", "ONLINE_EVENT_MON_WED", 0);
-            del_and_assert_event_deletion!(connection, "TEST_CALENDAR_UID", "EVENT_IN_OXFORD_MON_WED", 0);
+                // Test that rdcl.evt_del returns OK => 0 (false) when trying to delete calendar events that are not present.
+                del_and_assert_event_deletion!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    0
+                );
+                del_and_assert_event_deletion!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    0
+                );
 
-            assert_keyspace_events_published!(message_queue, []);
+                assert_keyspace_events_published!(message_queue, []);
 
-            list_and_assert_matching_events!(connection, "TEST_CALENDAR_UID", []);
+                list_and_assert_matching_events!(connection, "TEST_CALENDAR_UID", []);
 
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     fn test_event_set_last_modified(connection: &mut Connection) -> Result<()> {
-        listen_for_keyspace_events(6480, |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
-            set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+        listen_for_keyspace_events(
+            6480,
+            |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
+                set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_set", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_set",
+                    "TEST_CALENDAR_UID"
+                );
 
-            set_and_assert_event!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
-                    "DTSTART:20201231T160000Z",
-                    "LAST-MODIFIED:20210501T090000Z",
-                ],
-            );
-
-            assert_keyspace_events_published!(message_queue, "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
-
-            list_and_assert_matching_events!(
-                connection,
-                "TEST_CALENDAR_UID",
-                [
+                set_and_assert_event!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
                     [
                         "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
                         "DTSTART:20201231T160000Z",
                         "LAST-MODIFIED:20210501T090000Z",
-                        "UID:ONLINE_EVENT_MON_WED",
                     ],
-                ],
-            );
+                );
 
-            // Assert setting event with earlier LAST-MODIFIED property gets ignored.
-            set_and_assert_event_not_set!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED)",
-                    "DTSTART:20201231T160000Z",
-                    "LAST-MODIFIED:20210201T090000Z", // <- Earlier LAST-MODIFIED specified!
-                ],
-            );
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED:20210501T090000Z",
+                    "TEST_CALENDAR_UID"
+                );
 
-            // Assert no key-space event notifications published.
-            assert_keyspace_events_published!(message_queue, []);
+                list_and_assert_matching_events!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    [[
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
+                        "DTSTART:20201231T160000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "UID:ONLINE_EVENT_MON_WED",
+                    ],],
+                );
 
-            // Assert not having changed!
-            assert_event_present!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
-                    "DTSTART:20201231T160000Z",
-                    "LAST-MODIFIED:20210501T090000Z",
-                ],
-            );
+                // Assert setting event with earlier LAST-MODIFIED property gets ignored.
+                set_and_assert_event_not_set!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED)",
+                        "DTSTART:20201231T160000Z",
+                        "LAST-MODIFIED:20210201T090000Z", // <- Earlier LAST-MODIFIED specified!
+                    ],
+                );
 
-            // Assert setting event with later LAST-MODIFIED property gets acknowledged.
-            set_and_assert_event!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED ONE)",
-                    "DTSTART:20201231T160000Z",
-                    "LAST-MODIFIED:20210501T120000Z", // <- Later LAST-MODIFIED specified!
-                ],
-            );
+                // Assert no key-space event notifications published.
+                assert_keyspace_events_published!(message_queue, []);
 
-            // Assert event being changed!
-            assert_event_present!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED ONE)",
-                    "DTSTART:20201231T160000Z",
-                    "LAST-MODIFIED:20210501T120000Z",
-                ],
-            );
+                // Assert not having changed!
+                assert_event_present!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
+                        "DTSTART:20201231T160000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                    ],
+                );
 
-            // Assert event being changed key-space event notification is published.
-            assert_keyspace_events_published!(message_queue, "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED:20210501T120000Z", "TEST_CALENDAR_UID");
+                // Assert setting event with later LAST-MODIFIED property gets acknowledged.
+                set_and_assert_event!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED ONE)",
+                        "DTSTART:20201231T160000Z",
+                        "LAST-MODIFIED:20210501T120000Z", // <- Later LAST-MODIFIED specified!
+                    ],
+                );
 
-            // Assert setting event with later LAST-MODIFIED property (by a few milliseconds) gets
-            // acknowledged.
-            set_and_assert_event!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED TWO)",
-                    "DTSTART:20201231T160000Z",
-                    "LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", // <- Later LAST-MODIFIED specified (by 123 milliseconds)!
-                ],
-            );
+                // Assert event being changed!
+                assert_event_present!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED ONE)",
+                        "DTSTART:20201231T160000Z",
+                        "LAST-MODIFIED:20210501T120000Z",
+                    ],
+                );
 
-            // Assert event being changed key-space event notification is published.
-            assert_keyspace_events_published!(message_queue, "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", "TEST_CALENDAR_UID");
+                // Assert event being changed key-space event notification is published.
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED:20210501T120000Z",
+                    "TEST_CALENDAR_UID"
+                );
 
-            // Assert event being changed!
-            assert_event_present!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED TWO)",
-                    "DTSTART:20201231T160000Z",
-                    "LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", // <- Later LAST-MODIFIED specified (by 123 milliseconds)!
-                ],
-            );
+                // Assert setting event with later LAST-MODIFIED property (by a few milliseconds) gets
+                // acknowledged.
+                set_and_assert_event!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED TWO)",
+                        "DTSTART:20201231T160000Z",
+                        "LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", // <- Later LAST-MODIFIED specified (by 123 milliseconds)!
+                    ],
+                );
 
-            let expected_last_modified = format!("LAST-MODIFIED:{}", chrono::offset::Utc::now().format("%Y%m%dT%H%M%SZ"));
+                // Assert event being changed key-space event notification is published.
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED;X-MILLIS=123:20210501T120000Z",
+                    "TEST_CALENDAR_UID"
+                );
 
-            // Assert setting event with no LAST-MODIFIED property specified (defaults to now -- which
-            // is later than the existing).
-            set_and_assert_event!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED THREE)",
-                    "DTSTART:20201231T160000Z",
-                ],
-                [
-                    &expected_last_modified,
-                ],
-            );
+                // Assert event being changed!
+                assert_event_present!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED TWO)",
+                        "DTSTART:20201231T160000Z",
+                        "LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", // <- Later LAST-MODIFIED specified (by 123 milliseconds)!
+                    ],
+                );
 
-            let expected_keyspace_event_message = format!("rdcl.evt_set:ONLINE_EVENT_MON_WED {}", &expected_last_modified);
+                let expected_last_modified = format!(
+                    "LAST-MODIFIED:{}",
+                    chrono::offset::Utc::now().format("%Y%m%dT%H%M%SZ")
+                );
 
-            // Assert event being changed key-space event notification is published.
-            assert_keyspace_events_published!(message_queue, expected_keyspace_event_message, "TEST_CALENDAR_UID");
+                // Assert setting event with no LAST-MODIFIED property specified (defaults to now -- which
+                // is later than the existing).
+                set_and_assert_event!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM (UPDATED THREE)",
+                        "DTSTART:20201231T160000Z",
+                    ],
+                    [&expected_last_modified,],
+                );
 
-            Ok(())
-        })
+                let expected_keyspace_event_message = format!(
+                    "rdcl.evt_set:ONLINE_EVENT_MON_WED {}",
+                    &expected_last_modified
+                );
+
+                // Assert event being changed key-space event notification is published.
+                assert_keyspace_events_published!(
+                    message_queue,
+                    expected_keyspace_event_message,
+                    "TEST_CALENDAR_UID"
+                );
+
+                Ok(())
+            },
+        )
     }
 
     fn test_event_prune(connection: &mut Connection) -> Result<()> {
@@ -348,176 +415,221 @@ mod integration {
             ]
         );
 
-        listen_for_keyspace_events(6480, |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
-            let number_pruned: i64 = prune_events!(connection, "TEST_CALENDAR_UID", from, until);
+        listen_for_keyspace_events(
+            6480,
+            |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
+                let number_pruned: i64 =
+                    prune_events!(connection, "TEST_CALENDAR_UID", from, until);
 
-            assert_eq!(number_pruned, 2);
+                assert_eq!(number_pruned, 2);
 
-            assert_keyspace_events_published!(
-                message_queue,
-                [
-                    (
-                        format!("rdcl.evt_prune:EVENT_THREE:{}-{}", from, until),
-                        "TEST_CALENDAR_UID"
-                    ),
-                    (
-                        format!("rdcl.evt_prune:EVENT_FIVE:{}-{}", from, until),
-                        "TEST_CALENDAR_UID"
-                    ),
-                ]
-            );
+                assert_keyspace_events_published!(
+                    message_queue,
+                    [
+                        (
+                            format!("rdcl.evt_prune:EVENT_THREE:{}-{}", from, until),
+                            "TEST_CALENDAR_UID"
+                        ),
+                        (
+                            format!("rdcl.evt_prune:EVENT_FIVE:{}-{}", from, until),
+                            "TEST_CALENDAR_UID"
+                        ),
+                    ]
+                );
 
-            // Matching events in the prune range have been removed
-            assert_event_nil!(connection, "TEST_CALENDAR_UID", "EVENT_THREE");
-            assert_event_nil!(connection, "TEST_CALENDAR_UID", "EVENT_FIVE");
+                // Matching events in the prune range have been removed
+                assert_event_nil!(connection, "TEST_CALENDAR_UID", "EVENT_THREE");
+                assert_event_nil!(connection, "TEST_CALENDAR_UID", "EVENT_FIVE");
 
-            // Non-matching events are not pruned
-            assert_event_present!(connection, "TEST_CALENDAR_UID", "EVENT_ONE");
-            assert_event_present!(connection, "TEST_CALENDAR_UID", "EVENT_TWO");
-            assert_event_present!(connection, "TEST_CALENDAR_UID", "EVENT_FOUR");
+                // Non-matching events are not pruned
+                assert_event_present!(connection, "TEST_CALENDAR_UID", "EVENT_ONE");
+                assert_event_present!(connection, "TEST_CALENDAR_UID", "EVENT_TWO");
+                assert_event_present!(connection, "TEST_CALENDAR_UID", "EVENT_FOUR");
 
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     fn test_event_override_get_set_del_list(connection: &mut Connection) -> Result<()> {
-        listen_for_keyspace_events(6480, |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
-            set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+        listen_for_keyspace_events(
+            6480,
+            |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
+                set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_set", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_set",
+                    "TEST_CALENDAR_UID"
+                );
 
-            set_and_assert_event!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "EVENT_IN_OXFORD_MON_WED",
-                [
-                    "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
-                    "RRULE:BYDAY=MO,WE;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                    "DTSTART:20201231T170000Z",
-                    "DTEND:20201231T173000Z",
-                    "LAST-MODIFIED:20210501T090000Z",
-                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                    "LOCATION-TYPE;X-KEY=VALUE:LOCATION_TYPE",
-                    "GEO:51.751365550307604;-1.2601196837753945",
-                ],
-            );
-
-            assert_keyspace_events_published!(message_queue, "rdcl.evt_set:EVENT_IN_OXFORD_MON_WED LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
-
-            set_and_assert_event_override!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "EVENT_IN_OXFORD_MON_WED",
-                "20210102T170000Z",
-                [
-                    "LAST-MODIFIED:20210501T090000Z",
-                    "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
-                    "LOCATION-TYPE:OVERRIDDEN_LOCATION_TYPE",
-                    "X-SPACES-BOOKED:12",
-                    "GEO:;",
-                ],
-            );
-
-            assert_keyspace_events_published!(message_queue, "rdcl.evo_set:EVENT_IN_OXFORD_MON_WED:20210102T170000Z LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
-
-            set_and_assert_event_override!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "EVENT_IN_OXFORD_MON_WED",
-                "20201231T170000Z",
-                [
-                    "LAST-MODIFIED:20210501T090000Z",
-                    "SUMMARY:Overridden event in Oxford summary text",
-                    "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID",
-                    "CATEGORIES:OVERRIDDEN_CATEGORY",
-                ],
-            );
-
-            assert_keyspace_events_published!(message_queue, "rdcl.evo_set:EVENT_IN_OXFORD_MON_WED:20201231T170000Z LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
-
-            list_and_assert_matching_event_overrides!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "EVENT_IN_OXFORD_MON_WED",
-                [
+                set_and_assert_event!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
                     [
+                        "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
+                        "RRULE:BYDAY=MO,WE;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                        "DTSTART:20201231T170000Z",
+                        "DTEND:20201231T173000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                        "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                        "LOCATION-TYPE;X-KEY=VALUE:LOCATION_TYPE",
+                        "GEO:51.751365550307604;-1.2601196837753945",
+                    ],
+                );
+
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.evt_set:EVENT_IN_OXFORD_MON_WED LAST-MODIFIED:20210501T090000Z",
+                    "TEST_CALENDAR_UID"
+                );
+
+                set_and_assert_event_override!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    "20210102T170000Z",
+                    [
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
+                        "LOCATION-TYPE:OVERRIDDEN_LOCATION_TYPE",
+                        "X-SPACES-BOOKED:12",
+                        "GEO:;",
+                    ],
+                );
+
+                assert_keyspace_events_published!(message_queue, "rdcl.evo_set:EVENT_IN_OXFORD_MON_WED:20210102T170000Z LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
+
+                set_and_assert_event_override!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    "20201231T170000Z",
+                    [
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "SUMMARY:Overridden event in Oxford summary text",
+                        "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID",
+                        "CATEGORIES:OVERRIDDEN_CATEGORY",
+                    ],
+                );
+
+                assert_keyspace_events_published!(message_queue, "rdcl.evo_set:EVENT_IN_OXFORD_MON_WED:20201231T170000Z LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
+
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    [
+                        [
+                            "LAST-MODIFIED:20210501T090000Z",
+                            "DTSTART:20201231T170000Z",
+                            "SUMMARY:Overridden event in Oxford summary text",
+                            "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID",
+                            "CATEGORIES:OVERRIDDEN_CATEGORY",
+                        ],
+                        [
+                            "LAST-MODIFIED:20210501T090000Z",
+                            "DTSTART:20210102T170000Z",
+                            "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
+                            "LOCATION-TYPE:OVERRIDDEN_LOCATION_TYPE",
+                            "X-SPACES-BOOKED:12",
+                            "GEO:;",
+                        ],
+                    ],
+                );
+
+                // TEST offset of 0 with limit of 1 result.
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    0,
+                    1,
+                    [[
                         "LAST-MODIFIED:20210501T090000Z",
                         "DTSTART:20201231T170000Z",
                         "SUMMARY:Overridden event in Oxford summary text",
                         "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID",
                         "CATEGORIES:OVERRIDDEN_CATEGORY",
-                    ],
-                    [
+                    ],],
+                );
+
+                // TEST offset of 1 with limit of 20 results.
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    1,
+                    20,
+                    [[
                         "LAST-MODIFIED:20210501T090000Z",
                         "DTSTART:20210102T170000Z",
                         "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
                         "LOCATION-TYPE:OVERRIDDEN_LOCATION_TYPE",
                         "X-SPACES-BOOKED:12",
                         "GEO:;",
-                    ],
-                ],
-            );
+                    ],],
+                );
 
-            // TEST offset of 0 with limit of 1 result.
-            list_and_assert_matching_event_overrides!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "EVENT_IN_OXFORD_MON_WED",
-                0,
-                1,
-                [
+                // Test that rdcl.evo_del returns OK => 1 (true) when calendar event was present and deleted.
+                del_and_assert_event_override_deletion!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    "20210102T170000Z",
+                    1
+                );
+                del_and_assert_event_override_deletion!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    "20201231T170000Z",
+                    1
+                );
+
+                assert_keyspace_events_published!(
+                    message_queue,
                     [
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "DTSTART:20201231T170000Z",
-                        "SUMMARY:Overridden event in Oxford summary text",
-                        "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID",
-                        "CATEGORIES:OVERRIDDEN_CATEGORY",
+                        (
+                            "rdcl.evo_del:EVENT_IN_OXFORD_MON_WED:20210102T170000Z",
+                            "TEST_CALENDAR_UID"
+                        ),
+                        (
+                            "rdcl.evo_del:EVENT_IN_OXFORD_MON_WED:20201231T170000Z",
+                            "TEST_CALENDAR_UID"
+                        ),
                     ],
-                ],
-            );
+                );
 
-            // TEST offset of 1 with limit of 20 results.
-            list_and_assert_matching_event_overrides!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "EVENT_IN_OXFORD_MON_WED",
-                1,
-                20,
-                [
-                    [
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "DTSTART:20210102T170000Z",
-                        "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
-                        "LOCATION-TYPE:OVERRIDDEN_LOCATION_TYPE",
-                        "X-SPACES-BOOKED:12",
-                        "GEO:;",
-                    ],
-                ],
-            );
+                // Test that rdcl.evo_del returns OK => 0 (false) when trying to delete calendar events that are not present.
+                del_and_assert_event_override_deletion!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    "20210102T170000Z",
+                    0
+                );
+                del_and_assert_event_override_deletion!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    "20201231T170000Z",
+                    0
+                );
 
-            // Test that rdcl.evo_del returns OK => 1 (true) when calendar event was present and deleted.
-            del_and_assert_event_override_deletion!(connection, "TEST_CALENDAR_UID", "EVENT_IN_OXFORD_MON_WED", "20210102T170000Z", 1);
-            del_and_assert_event_override_deletion!(connection, "TEST_CALENDAR_UID", "EVENT_IN_OXFORD_MON_WED", "20201231T170000Z", 1);
+                assert_keyspace_events_published!(message_queue, []);
 
-            assert_keyspace_events_published!(
-                message_queue,
-                [
-                    ("rdcl.evo_del:EVENT_IN_OXFORD_MON_WED:20210102T170000Z", "TEST_CALENDAR_UID"),
-                    ("rdcl.evo_del:EVENT_IN_OXFORD_MON_WED:20201231T170000Z", "TEST_CALENDAR_UID"),
-                ],
-            );
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    []
+                );
 
-            // Test that rdcl.evo_del returns OK => 0 (false) when trying to delete calendar events that are not present.
-            del_and_assert_event_override_deletion!(connection, "TEST_CALENDAR_UID", "EVENT_IN_OXFORD_MON_WED", "20210102T170000Z", 0);
-            del_and_assert_event_override_deletion!(connection, "TEST_CALENDAR_UID", "EVENT_IN_OXFORD_MON_WED", "20201231T170000Z", 0);
-
-            assert_keyspace_events_published!(message_queue, []);
-
-            list_and_assert_matching_event_overrides!(connection, "TEST_CALENDAR_UID", "EVENT_IN_OXFORD_MON_WED", []);
-
-            // Assert rdcl.evo_set date string format validation
-            assert_error_returned!(
+                // Assert rdcl.evo_set date string format validation
+                assert_error_returned!(
                 connection,
                 "Error: - expected iCalendar RFC-5545 DATE-VALUE (DATE-FULLYEAR DATE-MONTH DATE-MDAY) at \"BAD_FORMAT\" -- Context: DATE-TIME -> DATE",
                 "rdcl.evo_set",
@@ -527,8 +639,8 @@ mod integration {
                 "SUMMARY:Some text",
             );
 
-            // Assert rdcl.evo_get date string format validation
-            assert_error_returned!(
+                // Assert rdcl.evo_get date string format validation
+                assert_error_returned!(
                 connection,
                 "Error: - expected iCalendar RFC-5545 DATE-VALUE (DATE-FULLYEAR DATE-MONTH DATE-MDAY) at \"BAD_FORMAT\" -- Context: DATE-TIME -> DATE",
                 "rdcl.evo_get",
@@ -537,8 +649,8 @@ mod integration {
                 "BAD_FORMAT",
             );
 
-            // Assert rdcl.evo_del date string format validation
-            assert_error_returned!(
+                // Assert rdcl.evo_del date string format validation
+                assert_error_returned!(
                 connection,
                 "Error: - expected iCalendar RFC-5545 DATE-VALUE (DATE-FULLYEAR DATE-MONTH DATE-MDAY) at \"BAD_FORMAT\" -- Context: DATE-TIME -> DATE",
                 "rdcl.evo_del",
@@ -547,204 +659,302 @@ mod integration {
                 "BAD_FORMAT",
             );
 
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     fn test_event_override_set_last_modified(connection: &mut Connection) -> Result<()> {
-        listen_for_keyspace_events(6480, |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
-            set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+        listen_for_keyspace_events(
+            6480,
+            |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
+                set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_set", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_set",
+                    "TEST_CALENDAR_UID"
+                );
 
-            set_and_assert_event!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
-                    "DTSTART:20201231T160000Z",
-                    "LAST-MODIFIED:20210501T090000Z",
-                ],
-            );
-
-            assert_keyspace_events_published!(message_queue, "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
-
-            set_and_assert_event_override!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                "20201231T160000Z",
-                [
-                    "LAST-MODIFIED:20210501T090000Z",
-                    "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
-                    "X-SPACES-BOOKED:12",
-                ],
-            );
-
-            assert_keyspace_events_published!(message_queue, "rdcl.evo_set:ONLINE_EVENT_MON_WED:20201231T160000Z LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
-
-            list_and_assert_matching_event_overrides!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
+                set_and_assert_event!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
                     [
+                        "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
+                        "DTSTART:20201231T160000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                    ],
+                );
+
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.evt_set:ONLINE_EVENT_MON_WED LAST-MODIFIED:20210501T090000Z",
+                    "TEST_CALENDAR_UID"
+                );
+
+                set_and_assert_event_override!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    "20201231T160000Z",
+                    [
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
+                        "X-SPACES-BOOKED:12",
+                    ],
+                );
+
+                assert_keyspace_events_published!(message_queue, "rdcl.evo_set:ONLINE_EVENT_MON_WED:20201231T160000Z LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
+
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [[
                         "LAST-MODIFIED:20210501T090000Z",
                         "DTSTART:20201231T160000Z",
                         "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
                         "X-SPACES-BOOKED:12",
-                    ],
-                ],
-            );
+                    ],],
+                );
 
-            // Assert setting event override with earlier LAST-MODIFIED property gets ignored.
-            set_and_assert_event_override_not_set!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                "20201231T160000Z",
-                [
-                    "LAST-MODIFIED:20210201T090000Z", // <- Earlier LAST-MODIFIED specified!
-                    "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
-                    "X-SPACES-BOOKED:12",
-                ],
-            );
-
-            // Assert no key-space event notifications published.
-            assert_keyspace_events_published!(message_queue, []);
-
-            // Assert not having changed!
-            list_and_assert_matching_event_overrides!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
+                // Assert setting event override with earlier LAST-MODIFIED property gets ignored.
+                set_and_assert_event_override_not_set!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    "20201231T160000Z",
                     [
+                        "LAST-MODIFIED:20210201T090000Z", // <- Earlier LAST-MODIFIED specified!
+                        "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
+                        "X-SPACES-BOOKED:12",
+                    ],
+                );
+
+                // Assert no key-space event notifications published.
+                assert_keyspace_events_published!(message_queue, []);
+
+                // Assert not having changed!
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [[
                         "LAST-MODIFIED:20210501T090000Z",
                         "DTSTART:20201231T160000Z",
                         "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY",
                         "X-SPACES-BOOKED:12",
-                    ],
-                ],
-            );
+                    ],],
+                );
 
-            // Assert setting event override with later LAST-MODIFIED property gets acknowledged.
-            set_and_assert_event_override!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                "20201231T160000Z",
-                [
-                    "LAST-MODIFIED:20210501T120000Z", // <- Later LAST-MODIFIED specified!
-                    "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY_ONE",
-                    "X-SPACES-BOOKED:14",
-                ],
-            );
-
-            // Assert event override being changed key-space event notification is published.
-            assert_keyspace_events_published!(message_queue, "rdcl.evo_set:ONLINE_EVENT_MON_WED:20201231T160000Z LAST-MODIFIED:20210501T120000Z", "TEST_CALENDAR_UID");
-
-            // Assert event override being changed!
-            list_and_assert_matching_event_overrides!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
+                // Assert setting event override with later LAST-MODIFIED property gets acknowledged.
+                set_and_assert_event_override!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    "20201231T160000Z",
                     [
+                        "LAST-MODIFIED:20210501T120000Z", // <- Later LAST-MODIFIED specified!
+                        "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY_ONE",
+                        "X-SPACES-BOOKED:14",
+                    ],
+                );
+
+                // Assert event override being changed key-space event notification is published.
+                assert_keyspace_events_published!(message_queue, "rdcl.evo_set:ONLINE_EVENT_MON_WED:20201231T160000Z LAST-MODIFIED:20210501T120000Z", "TEST_CALENDAR_UID");
+
+                // Assert event override being changed!
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [[
                         "LAST-MODIFIED:20210501T120000Z",
                         "DTSTART:20201231T160000Z",
                         "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY_ONE",
                         "X-SPACES-BOOKED:14",
-                    ],
-                ],
-            );
+                    ],],
+                );
 
-            // Assert setting event override with later LAST-MODIFIED property (by a few
-            // milliseconds) gets acknowledged.
-            set_and_assert_event_override!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                "20201231T160000Z",
-                [
-                    "LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", // <- Later LAST-MODIFIED specified (by 123 milliseconds)!
-                    "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY_TWO",
-                    "X-SPACES-BOOKED:15",
-                ],
-            );
-
-            // Assert event override being changed key-space event notification is published.
-            assert_keyspace_events_published!(message_queue, "rdcl.evo_set:ONLINE_EVENT_MON_WED:20201231T160000Z LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", "TEST_CALENDAR_UID");
-
-            // Assert event override being changed!
-            list_and_assert_matching_event_overrides!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                [
+                // Assert setting event override with later LAST-MODIFIED property (by a few
+                // milliseconds) gets acknowledged.
+                set_and_assert_event_override!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    "20201231T160000Z",
                     [
+                        "LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", // <- Later LAST-MODIFIED specified (by 123 milliseconds)!
+                        "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY_TWO",
+                        "X-SPACES-BOOKED:15",
+                    ],
+                );
+
+                // Assert event override being changed key-space event notification is published.
+                assert_keyspace_events_published!(message_queue, "rdcl.evo_set:ONLINE_EVENT_MON_WED:20201231T160000Z LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", "TEST_CALENDAR_UID");
+
+                // Assert event override being changed!
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    [[
                         "LAST-MODIFIED;X-MILLIS=123:20210501T120000Z", // <- Later LAST-MODIFIED specified (by 123 milliseconds)!
                         "DTSTART:20201231T160000Z",
                         "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY_TWO",
                         "X-SPACES-BOOKED:15",
+                    ],],
+                );
+
+                let expected_last_modified = format!(
+                    "LAST-MODIFIED:{}",
+                    chrono::offset::Utc::now().format("%Y%m%dT%H%M%SZ")
+                );
+
+                // Assert setting event override with no LAST-MODIFIED property specified (defaults to
+                // now -- which is later than the existing).
+                set_and_assert_event_override!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "ONLINE_EVENT_MON_WED",
+                    "20201231T160000Z",
+                    [
+                        "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY_THREE",
+                        "X-SPACES-BOOKED:16",
                     ],
-                ],
-            );
+                    [&expected_last_modified,],
+                );
 
-            let expected_last_modified = format!("LAST-MODIFIED:{}", chrono::offset::Utc::now().format("%Y%m%dT%H%M%SZ"));
+                let expected_keyspace_event_message = format!(
+                    "rdcl.evo_set:ONLINE_EVENT_MON_WED:20201231T160000Z {}",
+                    expected_last_modified
+                );
 
-            // Assert setting event override with no LAST-MODIFIED property specified (defaults to
-            // now -- which is later than the existing).
-            set_and_assert_event_override!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "ONLINE_EVENT_MON_WED",
-                "20201231T160000Z",
-                [
-                    "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY_THREE",
-                    "X-SPACES-BOOKED:16",
-                ],
-                [
-                    &expected_last_modified,
-                ],
-            );
+                // Assert event override being changed key-space event notification is published.
+                assert_keyspace_events_published!(
+                    message_queue,
+                    expected_keyspace_event_message,
+                    "TEST_CALENDAR_UID"
+                );
 
-            let expected_keyspace_event_message = format!("rdcl.evo_set:ONLINE_EVENT_MON_WED:20201231T160000Z {}", expected_last_modified);
-
-            // Assert event override being changed key-space event notification is published.
-            assert_keyspace_events_published!(message_queue, expected_keyspace_event_message, "TEST_CALENDAR_UID");
-
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     fn test_event_override_prune(connection: &mut Connection) -> Result<()> {
         set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
         for event_uid in ["EVENT_ONE", "EVENT_TWO"] {
-            set_and_assert_event!(connection, "TEST_CALENDAR_UID", event_uid, ["SUMMARY:NOT-OVERRIDDEN", "DTSTART:20200101T160000Z", "RRULE:COUNT=10;FREQ=DAILY;INTERVAL=1", "LAST-MODIFIED:20210501T090000Z"]);
+            set_and_assert_event!(
+                connection,
+                "TEST_CALENDAR_UID",
+                event_uid,
+                [
+                    "SUMMARY:NOT-OVERRIDDEN",
+                    "DTSTART:20200101T160000Z",
+                    "RRULE:COUNT=10;FREQ=DAILY;INTERVAL=1",
+                    "LAST-MODIFIED:20210501T090000Z"
+                ]
+            );
 
-            set_and_assert_event_override!(connection, "TEST_CALENDAR_UID", event_uid, "20200101T120000Z", ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN - DETACHED"]);
-            set_and_assert_event_override!(connection, "TEST_CALENDAR_UID", event_uid, "20200102T160000Z", ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]);
-            set_and_assert_event_override!(connection, "TEST_CALENDAR_UID", event_uid, "20200104T160000Z", ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]);
-            set_and_assert_event_override!(connection, "TEST_CALENDAR_UID", event_uid, "20200106T160000Z", ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]);
-            set_and_assert_event_override!(connection, "TEST_CALENDAR_UID", event_uid, "20200108T160000Z", ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]);
-            set_and_assert_event_override!(connection, "TEST_CALENDAR_UID", event_uid, "20200110T160000Z", ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]);
-            set_and_assert_event_override!(connection, "TEST_CALENDAR_UID", event_uid, "20200112T120000Z", ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN - DETACHED"]);
+            set_and_assert_event_override!(
+                connection,
+                "TEST_CALENDAR_UID",
+                event_uid,
+                "20200101T120000Z",
+                [
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "SUMMARY:OVERRIDDEN - DETACHED"
+                ]
+            );
+            set_and_assert_event_override!(
+                connection,
+                "TEST_CALENDAR_UID",
+                event_uid,
+                "20200102T160000Z",
+                ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]
+            );
+            set_and_assert_event_override!(
+                connection,
+                "TEST_CALENDAR_UID",
+                event_uid,
+                "20200104T160000Z",
+                ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]
+            );
+            set_and_assert_event_override!(
+                connection,
+                "TEST_CALENDAR_UID",
+                event_uid,
+                "20200106T160000Z",
+                ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]
+            );
+            set_and_assert_event_override!(
+                connection,
+                "TEST_CALENDAR_UID",
+                event_uid,
+                "20200108T160000Z",
+                ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]
+            );
+            set_and_assert_event_override!(
+                connection,
+                "TEST_CALENDAR_UID",
+                event_uid,
+                "20200110T160000Z",
+                ["LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"]
+            );
+            set_and_assert_event_override!(
+                connection,
+                "TEST_CALENDAR_UID",
+                event_uid,
+                "20200112T120000Z",
+                [
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "SUMMARY:OVERRIDDEN - DETACHED"
+                ]
+            );
 
             list_and_assert_matching_event_overrides!(
                 connection,
                 "TEST_CALENDAR_UID",
                 event_uid,
                 [
-                    ["DTSTART:20200101T120000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN - DETACHED"],
-                    ["DTSTART:20200102T160000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"],
-                    ["DTSTART:20200104T160000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"],
-                    ["DTSTART:20200106T160000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"],
-                    ["DTSTART:20200108T160000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"],
-                    ["DTSTART:20200110T160000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"],
-                    ["DTSTART:20200112T120000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN - DETACHED"],
+                    [
+                        "DTSTART:20200101T120000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "SUMMARY:OVERRIDDEN - DETACHED"
+                    ],
+                    [
+                        "DTSTART:20200102T160000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "SUMMARY:OVERRIDDEN"
+                    ],
+                    [
+                        "DTSTART:20200104T160000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "SUMMARY:OVERRIDDEN"
+                    ],
+                    [
+                        "DTSTART:20200106T160000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "SUMMARY:OVERRIDDEN"
+                    ],
+                    [
+                        "DTSTART:20200108T160000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "SUMMARY:OVERRIDDEN"
+                    ],
+                    [
+                        "DTSTART:20200110T160000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "SUMMARY:OVERRIDDEN"
+                    ],
+                    [
+                        "DTSTART:20200112T120000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "SUMMARY:OVERRIDDEN - DETACHED"
+                    ],
                 ],
             );
         }
@@ -765,10 +975,26 @@ mod integration {
             "TEST_CALENDAR_UID",
             "EVENT_ONE",
             [
-                ["DTSTART:20200101T120000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN - DETACHED"],
-                ["DTSTART:20200102T160000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"],
-                ["DTSTART:20200104T160000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"],
-                ["DTSTART:20200112T120000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN - DETACHED"],
+                [
+                    "DTSTART:20200101T120000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "SUMMARY:OVERRIDDEN - DETACHED"
+                ],
+                [
+                    "DTSTART:20200102T160000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "SUMMARY:OVERRIDDEN"
+                ],
+                [
+                    "DTSTART:20200104T160000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "SUMMARY:OVERRIDDEN"
+                ],
+                [
+                    "DTSTART:20200112T120000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "SUMMARY:OVERRIDDEN - DETACHED"
+                ],
             ],
         );
 
@@ -786,9 +1012,11 @@ mod integration {
             connection,
             "TEST_CALENDAR_UID",
             "EVENT_ONE",
-            [
-                ["DTSTART:20200112T120000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN - DETACHED"],
-            ],
+            [[
+                "DTSTART:20200112T120000Z",
+                "LAST-MODIFIED:20210501T090000Z",
+                "SUMMARY:OVERRIDDEN - DETACHED"
+            ],],
         );
 
         list_and_assert_matching_event_overrides!(
@@ -796,43 +1024,96 @@ mod integration {
             "TEST_CALENDAR_UID",
             "EVENT_TWO",
             [
-                ["DTSTART:20200110T160000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN"],
-                ["DTSTART:20200112T120000Z", "LAST-MODIFIED:20210501T090000Z", "SUMMARY:OVERRIDDEN - DETACHED"],
+                [
+                    "DTSTART:20200110T160000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "SUMMARY:OVERRIDDEN"
+                ],
+                [
+                    "DTSTART:20200112T120000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "SUMMARY:OVERRIDDEN - DETACHED"
+                ],
             ],
         );
 
         // Test pruning all remaining overrides on all events on a calendar (and all associated keyspace events).
-        listen_for_keyspace_events(6480, |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
-            let pruned_override_count: i64 = prune_event_overrides!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "20200101T000000Z",
-                "20210101T000000Z",
-            );
+        listen_for_keyspace_events(
+            6480,
+            |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
+                let pruned_override_count: i64 = prune_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "20200101T000000Z",
+                    "20210101T000000Z",
+                );
 
-            assert_eq!(pruned_override_count, 3);
+                assert_eq!(pruned_override_count, 3);
 
-            list_and_assert_matching_event_overrides!(connection, "TEST_CALENDAR_UID", "EVENT_ONE", []);
-            list_and_assert_matching_event_overrides!(connection, "TEST_CALENDAR_UID", "EVENT_TWO", []);
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_ONE",
+                    []
+                );
+                list_and_assert_matching_event_overrides!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_TWO",
+                    []
+                );
 
-            assert_keyspace_events_published!(
-                message_queue,
-                [
-                    ("rdcl.evo_prune:EVENT_ONE:20200112T120000Z", "TEST_CALENDAR_UID"),
-                    ("rdcl.evo_prune:EVENT_TWO:20200110T160000Z", "TEST_CALENDAR_UID"),
-                    ("rdcl.evo_prune:EVENT_TWO:20200112T120000Z", "TEST_CALENDAR_UID"),
-                ],
-            );
+                assert_keyspace_events_published!(
+                    message_queue,
+                    [
+                        (
+                            "rdcl.evo_prune:EVENT_ONE:20200112T120000Z",
+                            "TEST_CALENDAR_UID"
+                        ),
+                        (
+                            "rdcl.evo_prune:EVENT_TWO:20200110T160000Z",
+                            "TEST_CALENDAR_UID"
+                        ),
+                        (
+                            "rdcl.evo_prune:EVENT_TWO:20200112T120000Z",
+                            "TEST_CALENDAR_UID"
+                        ),
+                    ],
+                );
 
-            Ok(())
-        })?;
+                Ok(())
+            },
+        )?;
 
         // Assert event presence validation
-        assert_error_returned!(connection, "No: event with UID: 'NON_EXISTENT_EVENT' found", "rdcl.evo_prune", "TEST_CALENDAR_UID", "NON_EXISTENT_EVENT", "20200110T140000Z", "20200110T160000Z");
+        assert_error_returned!(
+            connection,
+            "No: event with UID: 'NON_EXISTENT_EVENT' found",
+            "rdcl.evo_prune",
+            "TEST_CALENDAR_UID",
+            "NON_EXISTENT_EVENT",
+            "20200110T140000Z",
+            "20200110T160000Z"
+        );
 
         // Assert min/max date string validation
-        assert_error_returned!(connection, "FROM: date: 20200110T160000Z cannot be greater than the UNTIL date: 20200110T140000Z", "rdcl.evo_prune", "TEST_CALENDAR_UID", "EVENT_ONE", "20200110T160000Z", "20200110T140000Z");
-        assert_error_returned!(connection, "FROM: date: 20200110T160000Z cannot be greater than the UNTIL date: 20200110T140000Z", "rdcl.evo_prune", "TEST_CALENDAR_UID",              "20200110T160000Z", "20200110T140000Z");
+        assert_error_returned!(
+            connection,
+            "FROM: date: 20200110T160000Z cannot be greater than the UNTIL date: 20200110T140000Z",
+            "rdcl.evo_prune",
+            "TEST_CALENDAR_UID",
+            "EVENT_ONE",
+            "20200110T160000Z",
+            "20200110T140000Z"
+        );
+        assert_error_returned!(
+            connection,
+            "FROM: date: 20200110T160000Z cannot be greater than the UNTIL date: 20200110T140000Z",
+            "rdcl.evo_prune",
+            "TEST_CALENDAR_UID",
+            "20200110T160000Z",
+            "20200110T140000Z"
+        );
 
         // Assert date string format validation
         assert_error_returned!(
@@ -946,20 +1227,18 @@ mod integration {
             "EVENT_IN_OXFORD_MON_WED",
             1,
             1,
-            [
-                [
-                    "DTEND:20210106T173000Z",
-                    "DTSTART:20210106T170000Z",
-                    "RECURRENCE-ID;VALUE=DATE-TIME:20210106T170000Z",
-                    "UID:EVENT_IN_OXFORD_MON_WED",
-                    "DURATION:PT30M",
-                    "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
-                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                    "LOCATION-TYPE:X-KEY=VALUE:LOCATION_TYPE",
-                    "GEO:51.751365550307604;-1.2601196837753945",
-                ],
-            ],
+            [[
+                "DTEND:20210106T173000Z",
+                "DTSTART:20210106T170000Z",
+                "RECURRENCE-ID;VALUE=DATE-TIME:20210106T170000Z",
+                "UID:EVENT_IN_OXFORD_MON_WED",
+                "DURATION:PT30M",
+                "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
+                "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                "LOCATION-TYPE:X-KEY=VALUE:LOCATION_TYPE",
+                "GEO:51.751365550307604;-1.2601196837753945",
+            ],],
         );
 
         set_and_assert_event_override!(
@@ -1029,7 +1308,7 @@ mod integration {
                     "CATEGORIES:CATEGORY_ONE,OVERRIDDEN_CATEGORY", // <= Overridden
                     "LOCATION-TYPE:X-KEY=VALUE:LOCATION_TYPE",
                     // "GEO:;",                                    // <= Overridden (removed from EventInstance because blank)
-                    "X-SPACES-BOOKED:12",                          // <= Overridden
+                    "X-SPACES-BOOKED:12", // <= Overridden
                 ],
             ],
         );
@@ -1040,24 +1319,34 @@ mod integration {
             "EVENT_IN_OXFORD_MON_WED",
             0,
             1,
-            [
-                [
-                    "DTEND:20210104T173000Z",
-                    "DTSTART:20210104T170000Z",
-                    "RECURRENCE-ID;VALUE=DATE-TIME:20210104T170000Z",
-                    "UID:EVENT_IN_OXFORD_MON_WED",
-                    "DURATION:PT30M",
-                    "SUMMARY:Overridden event in Oxford summary text", // <= Overridden
-                    "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID", // <= Overridden
-                    "CATEGORIES:OVERRIDDEN_CATEGORY",                  // <= Overridden
-                    "LOCATION-TYPE:OVERRIDDEN_LOCATION_TYPE",          // <= Overridden
-                    "GEO:51.751365550307604;-1.2601196837753945",
-                ],
-            ],
+            [[
+                "DTEND:20210104T173000Z",
+                "DTSTART:20210104T170000Z",
+                "RECURRENCE-ID;VALUE=DATE-TIME:20210104T170000Z",
+                "UID:EVENT_IN_OXFORD_MON_WED",
+                "DURATION:PT30M",
+                "SUMMARY:Overridden event in Oxford summary text", // <= Overridden
+                "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID", // <= Overridden
+                "CATEGORIES:OVERRIDDEN_CATEGORY",                  // <= Overridden
+                "LOCATION-TYPE:OVERRIDDEN_LOCATION_TYPE",          // <= Overridden
+                "GEO:51.751365550307604;-1.2601196837753945",
+            ],],
         );
 
-        del_and_assert_event_override_deletion!(connection, "TEST_CALENDAR_UID", "EVENT_IN_OXFORD_MON_WED", "20210104T170000Z", 1);
-        del_and_assert_event_override_deletion!(connection, "TEST_CALENDAR_UID", "EVENT_IN_OXFORD_MON_WED", "20210111T170000Z", 1);
+        del_and_assert_event_override_deletion!(
+            connection,
+            "TEST_CALENDAR_UID",
+            "EVENT_IN_OXFORD_MON_WED",
+            "20210104T170000Z",
+            1
+        );
+        del_and_assert_event_override_deletion!(
+            connection,
+            "TEST_CALENDAR_UID",
+            "EVENT_IN_OXFORD_MON_WED",
+            "20210111T170000Z",
+            1
+        );
 
         list_and_assert_matching_event_instances!(
             connection,
@@ -1109,20 +1398,18 @@ mod integration {
             "EVENT_IN_OXFORD_MON_WED",
             2,
             1,
-            [
-                [
-                    "DTEND:20210111T173000Z",
-                    "DTSTART:20210111T170000Z",
-                    "RECURRENCE-ID;VALUE=DATE-TIME:20210111T170000Z",
-                    "UID:EVENT_IN_OXFORD_MON_WED",
-                    "DURATION:PT30M",
-                    "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
-                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                    "LOCATION-TYPE:X-KEY=VALUE:LOCATION_TYPE",
-                    "GEO:51.751365550307604;-1.2601196837753945",
-                ],
-            ],
+            [[
+                "DTEND:20210111T173000Z",
+                "DTSTART:20210111T170000Z",
+                "RECURRENCE-ID;VALUE=DATE-TIME:20210111T170000Z",
+                "UID:EVENT_IN_OXFORD_MON_WED",
+                "DURATION:PT30M",
+                "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
+                "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                "LOCATION-TYPE:X-KEY=VALUE:LOCATION_TYPE",
+                "GEO:51.751365550307604;-1.2601196837753945",
+            ],],
         );
 
         list_and_assert_matching_event_instances!(
@@ -1186,24 +1473,17 @@ mod integration {
             "TEST_CALENDAR_UID",
             "TIMEZONE_EVENT",
             "20250201T100000Z",
-            [
-                "LAST-MODIFIED:20241001T100000Z",
-                "SUMMARY:Overridden event",
-            ],
+            ["LAST-MODIFIED:20241001T100000Z", "SUMMARY:Overridden event",],
         );
 
         // Assert default query when mixing a couple of existing event (with overide) extrapolations.
         query_calendar_and_assert_matching_event_instances!(
             connection,
             "TEST_CALENDAR_UID",
-            [
-                "X-TZID:Europe/London",
-            ],
+            ["X-TZID:Europe/London",],
             [
                 [
-                    [
-                        "DTSTART;TZID=Europe/London:20241001T100000",
-                    ],
+                    ["DTSTART;TZID=Europe/London:20241001T100000",],
                     [
                         "DTEND;TZID=Europe/London:20241001T110000",
                         "DTSTART;TZID=Europe/London:20241001T100000",
@@ -1213,9 +1493,7 @@ mod integration {
                     ],
                 ],
                 [
-                    [
-                        "DTSTART;TZID=Europe/London:20250201T100000",
-                    ],
+                    ["DTSTART;TZID=Europe/London:20250201T100000",],
                     [
                         "DTEND;TZID=Europe/London:20250201T110000",
                         "DTSTART;TZID=Europe/London:20250201T100000",
@@ -1226,9 +1504,7 @@ mod integration {
                     ],
                 ],
                 [
-                    [
-                        "DTSTART;TZID=Europe/London:20250601T100000",
-                    ],
+                    ["DTSTART;TZID=Europe/London:20250601T100000",],
                     [
                         "DTEND;TZID=Europe/London:20250601T110000",
                         "DTSTART;TZID=Europe/London:20250601T100000",
@@ -1631,23 +1907,23 @@ mod integration {
                 "X-FROM;PROP=DTSTART;OP=GT;TZID=Europe/London:20210105T180000Z",
                 "X-UNTIL;PROP=DTSTART;OP=LTE;TZID=UTC:20210630T180000Z",
                 "(",
-                    "(",
-                        "X-GEO;DIST=105.5KM:51.55577390;-1.77971760",
-                        "OR",
-                        "X-CATEGORIES:CATEGORY_ONE",
-                        "OR",
-                        "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    ")",
-                    "AND",
-                    "(",
-                        "X-CATEGORIES:CATEGORY TWO",
-                        "OR",
-                        "X-LOCATION-TYPE:ONLINE",
-                    ")",
-                    "AND",
-                    "(",
-                        "X-LOCATION-TYPE-NOT:DIGITAL",
-                    ")",
+                "(",
+                "X-GEO;DIST=105.5KM:51.55577390;-1.77971760",
+                "OR",
+                "X-CATEGORIES:CATEGORY_ONE",
+                "OR",
+                "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                ")",
+                "AND",
+                "(",
+                "X-CATEGORIES:CATEGORY TWO",
+                "OR",
+                "X-LOCATION-TYPE:ONLINE",
+                ")",
+                "AND",
+                "(",
+                "X-LOCATION-TYPE-NOT:DIGITAL",
+                ")",
                 ")",
                 "X-LIMIT:50",
                 "X-OFFSET:0",
@@ -1655,25 +1931,23 @@ mod integration {
                 "X-TZID:Europe/Vilnius",
                 "X-ORDER-BY:DTSTART-GEO-DIST;51.55577390;-1.77971760",
             ],
-            [
+            [[
                 [
-                    [
-                        "DTSTART;TZID=Europe/Vilnius:20210106T190000",
-                        "X-GEO-DIST:41.927336KM",
-                    ],
-                    [
-                        "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                        "DTEND;TZID=Europe/Vilnius:20210106T193000",
-                        "DTSTART;TZID=Europe/Vilnius:20210106T190000",
-                        "DURATION:PT30M",
-                        "GEO:51.751365550307604;-1.2601196837753945",
-                        "RECURRENCE-ID;VALUE=DATE-TIME;TZID=Europe/Vilnius:20210106T190000",
-                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                        "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
-                        "UID:EVENT_IN_OXFORD_MON_WED",
-                    ],
+                    "DTSTART;TZID=Europe/Vilnius:20210106T190000",
+                    "X-GEO-DIST:41.927336KM",
                 ],
-            ],
+                [
+                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                    "DTEND;TZID=Europe/Vilnius:20210106T193000",
+                    "DTSTART;TZID=Europe/Vilnius:20210106T190000",
+                    "DURATION:PT30M",
+                    "GEO:51.751365550307604;-1.2601196837753945",
+                    "RECURRENCE-ID;VALUE=DATE-TIME;TZID=Europe/Vilnius:20210106T190000",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
+                    "UID:EVENT_IN_OXFORD_MON_WED",
+                ],
+            ],],
         );
 
         // Assert comprehensive query with more events (and overrides) added
@@ -1813,9 +2087,7 @@ mod integration {
                     ],
                 ],
                 [
-                    [
-                        "DTSTART;TZID=Europe/Vilnius:20210104T180000",
-                    ],
+                    ["DTSTART;TZID=Europe/Vilnius:20210104T180000",],
                     [
                         "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
                         "DTEND;TZID=Europe/Vilnius:20210104T190000",
@@ -1862,12 +2134,7 @@ mod integration {
         set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
         // Assert blank results when no events exist
-        query_calendar_and_assert_matching_events!(
-            connection,
-            "TEST_CALENDAR_UID",
-            [],
-            [],
-        );
+        query_calendar_and_assert_matching_events!(connection, "TEST_CALENDAR_UID", [], [],);
 
         set_and_assert_event!(
             connection,
@@ -1944,9 +2211,7 @@ mod integration {
             [],
             [
                 [
-                    [
-                        "DTSTART:20201231T183000Z",
-                    ],
+                    ["DTSTART:20201231T183000Z",],
                     [
                         "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
                         "CLASS:PUBLIC",
@@ -1962,9 +2227,7 @@ mod integration {
                     ],
                 ],
                 [
-                    [
-                        "DTSTART:20201231T203000Z",
-                    ],
+                    ["DTSTART:20201231T203000Z",],
                     [
                         "CATEGORIES:CATEGORY_THREE",
                         "CLASS:CONFIDENTIAL",
@@ -1982,7 +2245,6 @@ mod integration {
             ],
         );
 
-
         // Assert assert that overrides are ignored and query is only concerned with base event
         // properties.
         query_calendar_and_assert_matching_events!(
@@ -1990,15 +2252,15 @@ mod integration {
             "TEST_CALENDAR_UID",
             [
                 "(",
-                    "X-RELATED-TO;RELTYPE=PARENT:OVERIDDEN_UID",
-                    "OR",
-                    "X-CATEGORIES:OVERRIDDEN_CATEGORY",
-                    "OR",
-                    "X-LOCATION-TYPE:OVERRIDDEN_TYPE",
-                    "OR",
-                    "X-CLASS:OVERRIDDEN",
-                    "OR",
-                    "X-GEO;DIST=10MI:51.50740017561507;-0.12698231869919185", // London
+                "X-RELATED-TO;RELTYPE=PARENT:OVERIDDEN_UID",
+                "OR",
+                "X-CATEGORIES:OVERRIDDEN_CATEGORY",
+                "OR",
+                "X-LOCATION-TYPE:OVERRIDDEN_TYPE",
+                "OR",
+                "X-CLASS:OVERRIDDEN",
+                "OR",
+                "X-GEO;DIST=10MI:51.50740017561507;-0.12698231869919185", // London
                 ")",
                 "X-LIMIT:50",
                 "X-OFFSET:0",
@@ -2017,29 +2279,26 @@ mod integration {
                 "X-TZID:Europe/Vilnius",
                 "X-ORDER-BY:DTSTART-GEO-DIST;51.55577390;-1.77971760",
             ],
-            [
+            [[
                 [
-                    [
-                        "DTSTART;TZID=Europe/Vilnius:20201231T223000",
-                        "X-GEO-DIST:57.088038KM",
-                    ],
-                    [
-                        "CATEGORIES:CATEGORY_THREE",
-                        "CLASS:CONFIDENTIAL",
-                        "DTEND;TZID=Europe/Vilnius:20201231T230000",
-                        "DTSTART;TZID=Europe/Vilnius:20201231T223000",
-                        "GEO:51.454481838260214;-2.588329192623361",
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "LOCATION-TYPE:HOTEL",
-                        "RELATED-TO;RELTYPE=SIBLING:SIBLING_UID",
-                        "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                        "SUMMARY:Event in Bristol on Tuesdays and Thursdays at 8:30PM",
-                        "UID:EVENT_IN_BRISTOL_TUE_THU",
-                    ],
+                    "DTSTART;TZID=Europe/Vilnius:20201231T223000",
+                    "X-GEO-DIST:57.088038KM",
                 ],
-            ],
+                [
+                    "CATEGORIES:CATEGORY_THREE",
+                    "CLASS:CONFIDENTIAL",
+                    "DTEND;TZID=Europe/Vilnius:20201231T230000",
+                    "DTSTART;TZID=Europe/Vilnius:20201231T223000",
+                    "GEO:51.454481838260214;-2.588329192623361",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:HOTEL",
+                    "RELATED-TO;RELTYPE=SIBLING:SIBLING_UID",
+                    "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                    "SUMMARY:Event in Bristol on Tuesdays and Thursdays at 8:30PM",
+                    "UID:EVENT_IN_BRISTOL_TUE_THU",
+                ],
+            ],],
         );
-
 
         // Assert comprehensive query
         query_calendar_and_assert_matching_events!(
@@ -2047,50 +2306,48 @@ mod integration {
             "TEST_CALENDAR_UID",
             [
                 "(",
-                    "(",
-                        "X-GEO;DIST=10.5KM:51.454481838260214;-2.588329192623361",
-                        "OR",
-                        "X-CATEGORIES:CATEGORY_THREE",
-                        "OR",
-                        "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    ")",
-                    "AND",
-                    "(",
-                        "X-CLASS:CONFIDENTIAL",
-                        "OR",
-                         "X-LOCATION-TYPE:HALL",
-                    ")",
-                    "AND",
-                    "(",
-                        "X-UID-NOT:EVENT_IN_CHELTENHAM_TUE_THU",
-                    ")",
+                "(",
+                "X-GEO;DIST=10.5KM:51.454481838260214;-2.588329192623361",
+                "OR",
+                "X-CATEGORIES:CATEGORY_THREE",
+                "OR",
+                "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                ")",
+                "AND",
+                "(",
+                "X-CLASS:CONFIDENTIAL",
+                "OR",
+                "X-LOCATION-TYPE:HALL",
+                ")",
+                "AND",
+                "(",
+                "X-UID-NOT:EVENT_IN_CHELTENHAM_TUE_THU",
+                ")",
                 ")",
                 "X-LIMIT:50",
                 "X-OFFSET:0",
                 "X-TZID:Europe/Vilnius",
                 "X-ORDER-BY:DTSTART-GEO-DIST;51.55577390;-1.77971760",
             ],
-            [
+            [[
                 [
-                    [
-                        "DTSTART;TZID=Europe/Vilnius:20201231T223000",
-                        "X-GEO-DIST:57.088038KM",
-                    ],
-                    [
-                        "CATEGORIES:CATEGORY_THREE",
-                        "CLASS:CONFIDENTIAL",
-                        "DTEND;TZID=Europe/Vilnius:20201231T230000",
-                        "DTSTART;TZID=Europe/Vilnius:20201231T223000",
-                        "GEO:51.454481838260214;-2.588329192623361",
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "LOCATION-TYPE:HOTEL",
-                        "RELATED-TO;RELTYPE=SIBLING:SIBLING_UID",
-                        "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                        "SUMMARY:Event in Bristol on Tuesdays and Thursdays at 8:30PM",
-                        "UID:EVENT_IN_BRISTOL_TUE_THU",
-                    ],
+                    "DTSTART;TZID=Europe/Vilnius:20201231T223000",
+                    "X-GEO-DIST:57.088038KM",
                 ],
-            ],
+                [
+                    "CATEGORIES:CATEGORY_THREE",
+                    "CLASS:CONFIDENTIAL",
+                    "DTEND;TZID=Europe/Vilnius:20201231T230000",
+                    "DTSTART;TZID=Europe/Vilnius:20201231T223000",
+                    "GEO:51.454481838260214;-2.588329192623361",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:HOTEL",
+                    "RELATED-TO;RELTYPE=SIBLING:SIBLING_UID",
+                    "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                    "SUMMARY:Event in Bristol on Tuesdays and Thursdays at 8:30PM",
+                    "UID:EVENT_IN_BRISTOL_TUE_THU",
+                ],
+            ],],
         );
 
         // Assert comprehensive query focusing on the until time boundry.
@@ -2100,46 +2357,44 @@ mod integration {
             [
                 "X-UNTIL;PROP=DTSTART;OP=LTE;TZID=Europe/London:20201231T193000",
                 "(",
-                    "(",
-                        "X-GEO;DIST=10.5KM:51.454481838260214;-2.588329192623361",
-                        "OR",
-                        "X-CATEGORIES:CATEGORY_THREE",
-                        "OR",
-                        "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    ")",
-                    "AND",
-                    "(",
-                        "X-CLASS:CONFIDENTIAL",
-                        "OR",
-                         "X-LOCATION-TYPE:HALL",
-                    ")",
+                "(",
+                "X-GEO;DIST=10.5KM:51.454481838260214;-2.588329192623361",
+                "OR",
+                "X-CATEGORIES:CATEGORY_THREE",
+                "OR",
+                "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                ")",
+                "AND",
+                "(",
+                "X-CLASS:CONFIDENTIAL",
+                "OR",
+                "X-LOCATION-TYPE:HALL",
+                ")",
                 ")",
                 "X-LIMIT:50",
                 "X-OFFSET:0",
                 "X-TZID:Europe/Vilnius",
                 "X-ORDER-BY:DTSTART-GEO-DIST;51.55577390;-1.77971760",
             ],
-            [
+            [[
                 [
-                    [
-                        "DTSTART;TZID=Europe/Vilnius:20201231T203000",
-                        "X-GEO-DIST:43.390803KM",
-                    ],
-                    [
-                        "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
-                        "CLASS:PUBLIC",
-                        "DTEND;TZID=Europe/Vilnius:20201231T210000",
-                        "DTSTART;TZID=Europe/Vilnius:20201231T203000",
-                        "GEO:51.89936851432488;-2.078357552295971",
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "LOCATION-TYPE:HALL",
-                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                        "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                        "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
-                        "UID:EVENT_IN_CHELTENHAM_TUE_THU",
-                    ],
+                    "DTSTART;TZID=Europe/Vilnius:20201231T203000",
+                    "X-GEO-DIST:43.390803KM",
                 ],
-            ],
+                [
+                    "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
+                    "CLASS:PUBLIC",
+                    "DTEND;TZID=Europe/Vilnius:20201231T210000",
+                    "DTSTART;TZID=Europe/Vilnius:20201231T203000",
+                    "GEO:51.89936851432488;-2.078357552295971",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:HALL",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                    "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
+                    "UID:EVENT_IN_CHELTENHAM_TUE_THU",
+                ],
+            ],],
         );
 
         // Throw another event into the mix
@@ -2246,7 +2501,7 @@ mod integration {
             "TEST_CALENDAR_UID",
             [
                 "(",
-                    "X-UID:EVENT_IN_CHELTENHAM_TUE_THU,EVENT_IN_READING_TUE_THU",
+                "X-UID:EVENT_IN_CHELTENHAM_TUE_THU,EVENT_IN_READING_TUE_THU",
                 ")",
                 "X-LIMIT:50",
                 "X-OFFSET:0",
@@ -2297,9 +2552,9 @@ mod integration {
             "TEST_CALENDAR_UID",
             [
                 "(",
-                    "X-UID:ONLINE_EVENT_MON_WED",
-                    "AND",
-                    "X-UID:EVENT_IN_OXFORD_MON_WED",
+                "X-UID:ONLINE_EVENT_MON_WED",
+                "AND",
+                "X-UID:EVENT_IN_OXFORD_MON_WED",
                 ")", // Impossible condition - returns nothing because an event cannot have multiple UIDs.
                 "X-LIMIT:50",
                 "X-OFFSET:0",
@@ -2324,7 +2579,8 @@ mod integration {
             .query::<()>(connection)
             .with_context(|| {
                 format!(
-                    "failed to cleanup with FLUSHDB after running integration test function: {}", stringify!($test_function),
+                    "failed to cleanup with FLUSHDB after running integration test function: {}",
+                    stringify!($test_function),
                 )
             })?;
 
@@ -2333,10 +2589,11 @@ mod integration {
         // Start another redis instance on a different port which will restore the test_dump.rdb
         // file and allow us to test save and load.
         let port: u16 = 6481; // Running redis port + 1
-        let _guards = utils::start_redis_server_with_module("redical", port).with_context(|| "failed to start rdb dump test redis server")?;
+        let _guards = utils::start_redis_server_with_module("redical", port)
+            .with_context(|| "failed to start rdb dump test redis server")?;
 
-        let mut new_connection =
-            utils::get_redis_connection(port).with_context(|| "failed to connect to rdb dump test redis server")?;
+        let mut new_connection = utils::get_redis_connection(port)
+            .with_context(|| "failed to connect to rdb dump test redis server")?;
 
         assert_calendar_present!(&mut new_connection, "TEST_CALENDAR_UID");
 
@@ -2344,181 +2601,162 @@ mod integration {
         query_calendar_and_assert_matching_events!(
             &mut new_connection,
             "TEST_CALENDAR_UID",
-            [
-                "X-CATEGORIES:CATEGORY_ONE"
-            ],
-            [
+            ["X-CATEGORIES:CATEGORY_ONE"],
+            [[
+                // NOTE: the original timezones are stripped out here
+                ["DTSTART:20201231T183000Z",],
                 [
-                    // NOTE: the original timezones are stripped out here
-                    [
-                        "DTSTART:20201231T183000Z",
-                    ],
-                    [
-                        "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
-                        "CLASS:PUBLIC",
-                        "DTEND:20201231T190000Z",
-                        "DTSTART:20201231T183000Z",
-                        "GEO:51.89936851432488;-2.078357552295971",
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "LOCATION-TYPE:HALL",
-                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                        "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                        "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
-                        "UID:EVENT_IN_CHELTENHAM_TUE_THU",
-                    ],
+                    "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
+                    "CLASS:PUBLIC",
+                    "DTEND:20201231T190000Z",
+                    "DTSTART:20201231T183000Z",
+                    "GEO:51.89936851432488;-2.078357552295971",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:HALL",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                    "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
+                    "UID:EVENT_IN_CHELTENHAM_TUE_THU",
                 ],
-            ],
+            ],],
         );
 
         // Assert related-to indexes are rebuilt:
         query_calendar_and_assert_matching_events!(
             &mut new_connection,
             "TEST_CALENDAR_UID",
-            [
-                "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-            ],
-            [
+            ["X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",],
+            [[
+                ["DTSTART:20201231T183000Z",],
                 [
-                    [
-                        "DTSTART:20201231T183000Z",
-                    ],
-                    [
-                        "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
-                        "CLASS:PUBLIC",
-                        "DTEND:20201231T190000Z",
-                        "DTSTART:20201231T183000Z",
-                        "GEO:51.89936851432488;-2.078357552295971",
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "LOCATION-TYPE:HALL",
-                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                        "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                        "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
-                        "UID:EVENT_IN_CHELTENHAM_TUE_THU",
-                    ],
+                    "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
+                    "CLASS:PUBLIC",
+                    "DTEND:20201231T190000Z",
+                    "DTSTART:20201231T183000Z",
+                    "GEO:51.89936851432488;-2.078357552295971",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:HALL",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                    "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
+                    "UID:EVENT_IN_CHELTENHAM_TUE_THU",
                 ],
-            ],
+            ],],
         );
 
         // Assert location-type indexes are rebuilt:
         query_calendar_and_assert_matching_events!(
             &mut new_connection,
             "TEST_CALENDAR_UID",
-            [
-                "X-LOCATION-TYPE:HALL",
-            ],
-            [
+            ["X-LOCATION-TYPE:HALL",],
+            [[
+                ["DTSTART:20201231T183000Z",],
                 [
-                    [
-                        "DTSTART:20201231T183000Z",
-                    ],
-                    [
-                        "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
-                        "CLASS:PUBLIC",
-                        "DTEND:20201231T190000Z",
-                        "DTSTART:20201231T183000Z",
-                        "GEO:51.89936851432488;-2.078357552295971",
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "LOCATION-TYPE:HALL",
-                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                        "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                        "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
-                        "UID:EVENT_IN_CHELTENHAM_TUE_THU",
-                    ],
+                    "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
+                    "CLASS:PUBLIC",
+                    "DTEND:20201231T190000Z",
+                    "DTSTART:20201231T183000Z",
+                    "GEO:51.89936851432488;-2.078357552295971",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:HALL",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                    "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
+                    "UID:EVENT_IN_CHELTENHAM_TUE_THU",
                 ],
-            ],
+            ],],
         );
 
         // Assert class indexes are rebuilt:
         query_calendar_and_assert_matching_events!(
             &mut new_connection,
             "TEST_CALENDAR_UID",
-            [
-                "X-CLASS:PUBLIC",
-            ],
-            [
+            ["X-CLASS:PUBLIC",],
+            [[
+                ["DTSTART:20201231T183000Z",],
                 [
-                    [
-                        "DTSTART:20201231T183000Z",
-                    ],
-                    [
-                        "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
-                        "CLASS:PUBLIC",
-                        "DTEND:20201231T190000Z",
-                        "DTSTART:20201231T183000Z",
-                        "GEO:51.89936851432488;-2.078357552295971",
-                        "LAST-MODIFIED:20210501T090000Z",
-                        "LOCATION-TYPE:HALL",
-                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                        "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                        "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
-                        "UID:EVENT_IN_CHELTENHAM_TUE_THU",
-                    ],
+                    "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
+                    "CLASS:PUBLIC",
+                    "DTEND:20201231T190000Z",
+                    "DTSTART:20201231T183000Z",
+                    "GEO:51.89936851432488;-2.078357552295971",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:HALL",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                    "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
+                    "UID:EVENT_IN_CHELTENHAM_TUE_THU",
                 ],
-            ],
+            ],],
         );
 
         Ok(())
     }
 
     fn test_calendar_index_disable_rebuild(connection: &mut Connection) -> Result<()> {
-        listen_for_keyspace_events(6480, |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
-            set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+        listen_for_keyspace_events(
+            6480,
+            |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
+                set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_set", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_set",
+                    "TEST_CALENDAR_UID"
+                );
 
-            // Assert blank results when no events exist
-            query_calendar_and_assert_matching_event_instances!(
-                connection,
-                "TEST_CALENDAR_UID",
-                [],
-                [],
-            );
+                // Assert blank results when no events exist
+                query_calendar_and_assert_matching_event_instances!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    [],
+                    [],
+                );
 
-            set_and_assert_event!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "EVENT_IN_OXFORD_MON_WED",
-                [
-                    "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
-                    "RRULE:BYDAY=MO,WE;COUNT=2;FREQ=WEEKLY;INTERVAL=1",
-                    "DTSTART:20201231T170000Z",
-                    "DTEND:20201231T173000Z",
-                    "LAST-MODIFIED:20210501T090000Z",
-                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                    "GEO:51.751365550307604;-1.2601196837753945",
-                ],
-            );
-
-            assert_keyspace_events_published!(message_queue, "rdcl.evt_set:EVENT_IN_OXFORD_MON_WED LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
-
-            set_and_assert_event_override!(
-                connection,
-                "TEST_CALENDAR_UID",
-                "EVENT_IN_OXFORD_MON_WED",
-                "20210104T170000Z",
-                [
-                    "LAST-MODIFIED:20210501T090000Z",
-                    "SUMMARY:Overridden event in Oxford summary text",
-                    "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID",
-                    "CATEGORIES:OVERRIDDEN_CATEGORY",
-                ],
-            );
-
-            assert_keyspace_events_published!(message_queue, "rdcl.evo_set:EVENT_IN_OXFORD_MON_WED:20210104T170000Z LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
-
-            // Assert Calendar indexes working with query to strip out overridden event occurrence.
-            query_calendar_and_assert_matching_event_instances!(
-                connection,
-                "TEST_CALENDAR_UID",
-                [
-                    "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                ],
-                [
+                set_and_assert_event!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
                     [
-                        [
-                            "DTSTART:20210106T170000Z",
-                        ],
+                        "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
+                        "RRULE:BYDAY=MO,WE;COUNT=2;FREQ=WEEKLY;INTERVAL=1",
+                        "DTSTART:20201231T170000Z",
+                        "DTEND:20201231T173000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                        "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                        "GEO:51.751365550307604;-1.2601196837753945",
+                    ],
+                );
+
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.evt_set:EVENT_IN_OXFORD_MON_WED LAST-MODIFIED:20210501T090000Z",
+                    "TEST_CALENDAR_UID"
+                );
+
+                set_and_assert_event_override!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    "EVENT_IN_OXFORD_MON_WED",
+                    "20210104T170000Z",
+                    [
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "SUMMARY:Overridden event in Oxford summary text",
+                        "RELATED-TO;RELTYPE=PARENT:OVERRIDDEN_PARENT_UID",
+                        "CATEGORIES:OVERRIDDEN_CATEGORY",
+                    ],
+                );
+
+                assert_keyspace_events_published!(message_queue, "rdcl.evo_set:EVENT_IN_OXFORD_MON_WED:20210104T170000Z LAST-MODIFIED:20210501T090000Z", "TEST_CALENDAR_UID");
+
+                // Assert Calendar indexes working with query to strip out overridden event occurrence.
+                query_calendar_and_assert_matching_event_instances!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    ["X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",],
+                    [[
+                        ["DTSTART:20210106T170000Z",],
                         [
                             "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
                             "DTEND:20210106T173000Z",
@@ -2530,49 +2768,51 @@ mod integration {
                             "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
                             "UID:EVENT_IN_OXFORD_MON_WED",
                         ],
-                    ],
-                ]
-            );
+                    ],]
+                );
 
-            disable_calendar_indexes!(connection, "TEST_CALENDAR_UID", 1);
+                disable_calendar_indexes!(connection, "TEST_CALENDAR_UID", 1);
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_idx_disable", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_idx_disable",
+                    "TEST_CALENDAR_UID"
+                );
 
-            disable_calendar_indexes!(connection, "TEST_CALENDAR_UID", 0);
+                disable_calendar_indexes!(connection, "TEST_CALENDAR_UID", 0);
 
-            assert_keyspace_events_published!(message_queue, []);
+                assert_keyspace_events_published!(message_queue, []);
 
-            // Assert error reporting Calendar querying disabled
-            let disabled_query_result: Result<Vec<String>, String> =
-                redis::cmd("rdcl.evi_query")
-                    .arg("TEST_CALENDAR_UID")
-                    .arg("X-RELATED-TO;RELTYPE=PARENT:PARENT_UID")
-                    .query(connection)
-                    .map_err(|error| utils::redis_error_message(&error));
+                // Assert error reporting Calendar querying disabled
+                let disabled_query_result: Result<Vec<String>, String> =
+                    redis::cmd("rdcl.evi_query")
+                        .arg("TEST_CALENDAR_UID")
+                        .arg("X-RELATED-TO;RELTYPE=PARENT:PARENT_UID")
+                        .query(connection)
+                        .map_err(|error| utils::redis_error_message(&error));
 
-            assert_eq!(
+                assert_eq!(
                 disabled_query_result,
                 Err(
                     String::from("rdcl.evi_query:: Queries disabled on Calendar: TEST_CALENDAR_UID because it's indexes have been disabled."),
                 ),
             );
 
-            rebuild_calendar_indexes!(connection, "TEST_CALENDAR_UID");
+                rebuild_calendar_indexes!(connection, "TEST_CALENDAR_UID");
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_idx_rebuild", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_idx_rebuild",
+                    "TEST_CALENDAR_UID"
+                );
 
-            // Test that querying is re-enabled and indexes work again.
-            query_calendar_and_assert_matching_event_instances!(
-                connection,
-                "TEST_CALENDAR_UID",
-                [
-                    "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                ],
-                [
-                    [
-                        [
-                            "DTSTART:20210106T170000Z",
-                        ],
+                // Test that querying is re-enabled and indexes work again.
+                query_calendar_and_assert_matching_event_instances!(
+                    connection,
+                    "TEST_CALENDAR_UID",
+                    ["X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",],
+                    [[
+                        ["DTSTART:20210106T170000Z",],
                         [
                             "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
                             "DTEND:20210106T173000Z",
@@ -2584,12 +2824,12 @@ mod integration {
                             "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
                             "UID:EVENT_IN_OXFORD_MON_WED",
                         ],
-                    ],
-                ]
-            );
+                    ],]
+                );
 
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     fn test_rdb_save_load(connection: &mut Connection) -> Result<()> {
@@ -2659,27 +2899,19 @@ mod integration {
             "TEST_CALENDAR_UID",
             1,
             5,
-            [
-                [
-                    "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
-                    "RRULE:BYDAY=MO,WE;FREQ=WEEKLY;INTERVAL=1;UNTIL=20211231T170000Z",
-                    "DTSTART:20201231T160000Z",
-                    "DTEND:20201231T170000Z",
-                    "LAST-MODIFIED:20210501T090000Z",
-                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                    "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                    "UID:ONLINE_EVENT_MON_WED",
-                ],
-            ],
+            [[
+                "SUMMARY:Online Event on Mondays and Wednesdays at 4:00PM",
+                "RRULE:BYDAY=MO,WE;FREQ=WEEKLY;INTERVAL=1;UNTIL=20211231T170000Z",
+                "DTSTART:20201231T160000Z",
+                "DTEND:20201231T170000Z",
+                "LAST-MODIFIED:20210501T090000Z",
+                "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                "UID:ONLINE_EVENT_MON_WED",
+            ],],
         );
 
-        list_and_assert_matching_events!(
-            connection,
-            "TEST_CALENDAR_UID",
-            5,
-            20,
-            [],
-        );
+        list_and_assert_matching_events!(connection, "TEST_CALENDAR_UID", 5, 20, [],);
 
         set_and_assert_event_override!(
             connection,
@@ -2727,10 +2959,7 @@ mod integration {
             ],
         );
 
-        assert_eq!(
-            redis::cmd("SAVE").query(connection),
-            Ok(String::from("OK")),
-        );
+        assert_eq!(redis::cmd("SAVE").query(connection), Ok(String::from("OK")),);
 
         // std::thread::sleep(std::time::Duration::from_secs(5));
 
@@ -2738,7 +2967,8 @@ mod integration {
             .query::<()>(connection)
             .with_context(|| {
                 format!(
-                    "failed to cleanup with FLUSHDB after running integration test function: {}", stringify!($test_function),
+                    "failed to cleanup with FLUSHDB after running integration test function: {}",
+                    stringify!($test_function),
                 )
             })?;
 
@@ -2747,10 +2977,11 @@ mod integration {
         // Start another redis instance on a different port which will restore the test_dump.rdb
         // file and allow us to test save and load.
         let port: u16 = 6481; // Running redis port + 1
-        let _guards = utils::start_redis_server_with_module("redical", port).with_context(|| "failed to start rdb dump test redis server")?;
+        let _guards = utils::start_redis_server_with_module("redical", port)
+            .with_context(|| "failed to start rdb dump test redis server")?;
 
-        let mut new_connection =
-            utils::get_redis_connection(port).with_context(|| "failed to connect to rdb dump test redis server")?;
+        let mut new_connection = utils::get_redis_connection(port)
+            .with_context(|| "failed to connect to rdb dump test redis server")?;
 
         assert_calendar_present!(&mut new_connection, "TEST_CALENDAR_UID");
 
@@ -2807,68 +3038,73 @@ mod integration {
     }
 
     fn test_key_expire_eviction_keyspace_events(connection: &mut Connection) -> Result<()> {
-        listen_for_keyspace_events(6480, |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
-            set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+        listen_for_keyspace_events(
+            6480,
+            |message_queue: &mut Arc<Mutex<VecDeque<redis::Msg>>>| {
+                set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_set", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_set",
+                    "TEST_CALENDAR_UID"
+                );
 
-            redis::cmd("EXPIRE")
-                .arg("TEST_CALENDAR_UID")
-                .arg(0)
-                .exec(connection)?;
+                redis::cmd("EXPIRE")
+                    .arg("TEST_CALENDAR_UID")
+                    .arg(0)
+                    .exec(connection)?;
 
-            assert_calendar_nil!(connection, "TEST_CALENDAR_UID");
+                assert_calendar_nil!(connection, "TEST_CALENDAR_UID");
 
-            assert_keyspace_events_published!(
-                message_queue,
-                [
-                    ("rdcl.cal_del", "TEST_CALENDAR_UID"),
-                    ("del",          "TEST_CALENDAR_UID"),
-                ],
-            );
+                assert_keyspace_events_published!(
+                    message_queue,
+                    [
+                        ("rdcl.cal_del", "TEST_CALENDAR_UID"),
+                        ("del", "TEST_CALENDAR_UID"),
+                    ],
+                );
 
-            set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+                set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
-            assert_keyspace_events_published!(message_queue, "rdcl.cal_set", "TEST_CALENDAR_UID");
+                assert_keyspace_events_published!(
+                    message_queue,
+                    "rdcl.cal_set",
+                    "TEST_CALENDAR_UID"
+                );
 
-            // Update Redis config to evict key at random if max memory exceeded.
-            redis::cmd("CONFIG")
-                .arg("SET")
-                .arg(b"maxmemory-policy")
-                .arg("allkeys-random")
-                .exec(connection)?;
+                // Update Redis config to evict key at random if max memory exceeded.
+                redis::cmd("CONFIG")
+                    .arg("SET")
+                    .arg(b"maxmemory-policy")
+                    .arg("allkeys-random")
+                    .exec(connection)?;
 
-            // Update Redis configured max memory to an absurdly low amount to force key eviction.
-            redis::cmd("CONFIG")
-                .arg("SET")
-                .arg(b"maxmemory")
-                .arg("1kb")
-                .exec(connection)?;
+                // Update Redis configured max memory to an absurdly low amount to force key eviction.
+                redis::cmd("CONFIG")
+                    .arg("SET")
+                    .arg(b"maxmemory")
+                    .arg("1kb")
+                    .exec(connection)?;
 
-            assert_keyspace_events_published!(
-                message_queue,
-                [
-                    (
-                        "rdcl.cal_del",
-                        "TEST_CALENDAR_UID",
-                    ),
-                    (
-                        "evicted",
-                        "TEST_CALENDAR_UID",
-                    ),
-                ],
-            );
+                assert_keyspace_events_published!(
+                    message_queue,
+                    [
+                        ("rdcl.cal_del", "TEST_CALENDAR_UID",),
+                        ("evicted", "TEST_CALENDAR_UID",),
+                    ],
+                );
 
-            // Revert Redis configured max memory back to unlimited to allow subsequent tests to be
-            // uneffected by this test case.
-            redis::cmd("CONFIG")
-                .arg("SET")
-                .arg(b"maxmemory")
-                .arg("0")
-                .exec(connection)?;
+                // Revert Redis configured max memory back to unlimited to allow subsequent tests to be
+                // uneffected by this test case.
+                redis::cmd("CONFIG")
+                    .arg("SET")
+                    .arg(b"maxmemory")
+                    .arg("0")
+                    .exec(connection)?;
 
-            Ok(())
-        })
+                Ok(())
+            },
+        )
     }
 
     fn test_redical_ical_parser_timeout_ms_config(connection: &mut Connection) -> Result<()> {
@@ -2892,7 +3128,6 @@ mod integration {
             ],
         );
 
-
         // Update Redis RediCal config to specify iCal parser timeout after 1ms.
         redis::cmd("CONFIG")
             .arg("SET")
@@ -2914,36 +3149,39 @@ mod integration {
         {
             // Nonsense iCal added to this to add to the burden of the iCal parser.
             // This ensures the parsing takes longer than 1ms even on speedy machines.
-            let event_set_result: Result<Vec<String>, String> =
-                redis::cmd("rdcl.evt_set")
-                    .arg("TEST_CALENDAR_UID")
-                    .arg("EVENT_IN_OXFORD_MON_WED")
-                    .arg(
-                        [
-                            "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
-                            "RRULE:BYDAY=MO,WE;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
-                            "DTSTART:20201231T170000Z",
-                            "DTEND:20201231T173000Z",
-                            "LAST-MODIFIED:20210501T090000Z",
-                            "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                            "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
-                            "GEO:51.751365550307604;-1.2601196837753945",
-                            "X-SPACES-BOOKED:12",
-                            "X-FOO:FOO",
-                            "X-BAR:BAR",
-                            "X-BAZ:BAZ",
-                            "X-BOO:BOO",
-                            "X-FAR:FAR",
-                            "X-FAZ:FAZ",
-                            &ical_padding,
-                        ].join(" ").to_string()
-                    )
-                    .query(connection)
-                    .map_err(|redis_error| utils::redis_error_message(&redis_error));
+            let event_set_result: Result<Vec<String>, String> = redis::cmd("rdcl.evt_set")
+                .arg("TEST_CALENDAR_UID")
+                .arg("EVENT_IN_OXFORD_MON_WED")
+                .arg(
+                    [
+                        "SUMMARY:Event in Oxford on Mondays and Wednesdays at 5:00PM",
+                        "RRULE:BYDAY=MO,WE;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                        "DTSTART:20201231T170000Z",
+                        "DTEND:20201231T173000Z",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                        "CATEGORIES:CATEGORY TWO,CATEGORY_ONE",
+                        "GEO:51.751365550307604;-1.2601196837753945",
+                        "X-SPACES-BOOKED:12",
+                        "X-FOO:FOO",
+                        "X-BAR:BAR",
+                        "X-BAZ:BAZ",
+                        "X-BOO:BOO",
+                        "X-FAR:FAR",
+                        "X-FAZ:FAZ",
+                        &ical_padding,
+                    ]
+                    .join(" ")
+                    .to_string(),
+                )
+                .query(connection)
+                .map_err(|redis_error| utils::redis_error_message(&redis_error));
 
             assert_eq!(
                 event_set_result,
-                Err(String::from("rdcl.evt_set:: event iCal parser exceeded timeout")),
+                Err(String::from(
+                    "rdcl.evt_set:: event iCal parser exceeded timeout"
+                )),
             );
         }
 
@@ -2969,34 +3207,39 @@ mod integration {
 
             assert_eq!(
                 event_occurrence_override_set_result,
-                Err(String::from("rdcl.evo_set:: event occurrence override iCal parser exceeded timeout")),
+                Err(String::from(
+                    "rdcl.evo_set:: event occurrence override iCal parser exceeded timeout"
+                )),
             );
         }
 
         {
-            let calendar_query_result: Result<Vec<String>, String> =
-                redis::cmd("rdcl.evi_query")
-                    .arg("TEST_CALENDAR_UID")
-                    .arg(
-                        [
-                            "X-FROM;PROP=DTSTART;OP=GT;TZID=Europe/London:20210105T180000Z",
-                            "X-UNTIL;PROP=DTSTART;OP=LTE;TZID=UTC:20210630T180000Z",
-                            "X-GEO;DIST=105.5KM:51.55577390;-1.77971760",
-                            "X-CATEGORIES:CATEGORY_ONE",
-                            "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
-                            "(",
-                            "X-CATEGORIES:CATEGORY_TWO",
-                            "X-RELATED-TO;RELTYPE=CHILD:CHILD_UID",
-                            ")",
-                            &query_padding,
-                        ].join(" ").to_string()
-                    )
-                    .query(connection)
-                    .map_err(|redis_error| utils::redis_error_message(&redis_error));
+            let calendar_query_result: Result<Vec<String>, String> = redis::cmd("rdcl.evi_query")
+                .arg("TEST_CALENDAR_UID")
+                .arg(
+                    [
+                        "X-FROM;PROP=DTSTART;OP=GT;TZID=Europe/London:20210105T180000Z",
+                        "X-UNTIL;PROP=DTSTART;OP=LTE;TZID=UTC:20210630T180000Z",
+                        "X-GEO;DIST=105.5KM:51.55577390;-1.77971760",
+                        "X-CATEGORIES:CATEGORY_ONE",
+                        "X-RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                        "(",
+                        "X-CATEGORIES:CATEGORY_TWO",
+                        "X-RELATED-TO;RELTYPE=CHILD:CHILD_UID",
+                        ")",
+                        &query_padding,
+                    ]
+                    .join(" ")
+                    .to_string(),
+                )
+                .query(connection)
+                .map_err(|redis_error| utils::redis_error_message(&redis_error));
 
             assert_eq!(
                 calendar_query_result,
-                Err(String::from("rdcl.evi_query:: query iCal parser exceeded timeout")),
+                Err(String::from(
+                    "rdcl.evi_query:: query iCal parser exceeded timeout"
+                )),
             );
         }
 

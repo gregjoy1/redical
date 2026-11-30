@@ -1,10 +1,13 @@
-use nom::error::context;
 use nom::branch::alt;
 use nom::combinator::map;
+use nom::error::context;
 
 use crate::grammar::tag;
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 // OP = "OR" / "AND"
 //
@@ -31,8 +34,8 @@ impl ICalendarEntity for WhereOperator {
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
         match self {
-           Self::Or => String::from("OR"),
-           Self::And => String::from("AND"),
+            Self::Or => String::from("OR"),
+            Self::And => String::from("AND"),
         }
     }
 }
@@ -43,7 +46,7 @@ impl_icalendar_entity_traits!(WhereOperator);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical_error() {
@@ -61,18 +64,12 @@ mod tests {
     fn parse_ical() {
         assert_parser_output!(
             WhereOperator::parse_ical("AND DESCRIPTION:Description text".into()),
-            (
-                " DESCRIPTION:Description text",
-                WhereOperator::And,
-            ),
+            (" DESCRIPTION:Description text", WhereOperator::And,),
         );
 
         assert_parser_output!(
             WhereOperator::parse_ical("OR DESCRIPTION:Description text".into()),
-            (
-                " DESCRIPTION:Description text",
-                WhereOperator::Or,
-            ),
+            (" DESCRIPTION:Description text", WhereOperator::Or,),
         );
 
         assert!(WhereOperator::parse_ical(":".into()).is_err());
@@ -81,14 +78,8 @@ mod tests {
 
     #[test]
     fn render_ical() {
-        assert_eq!(
-            WhereOperator::And.render_ical(),
-            String::from("AND"),
-        );
+        assert_eq!(WhereOperator::And.render_ical(), String::from("AND"),);
 
-        assert_eq!(
-            WhereOperator::Or.render_ical(),
-            String::from("OR"),
-        );
+        assert_eq!(WhereOperator::Or.render_ical(), String::from("OR"),);
     }
 }

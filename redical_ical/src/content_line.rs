@@ -1,41 +1,35 @@
-use nom::error::context;
-use nom::sequence::{preceded, tuple};
-use nom::multi::many0;
 use nom::combinator::{cut, map};
+use nom::error::context;
+use nom::multi::many0;
+use nom::sequence::{preceded, tuple};
 
-use crate::grammar::{tag, colon, semicolon, x_name, name, param, value};
+use crate::grammar::{colon, name, param, semicolon, tag, value, x_name};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, terminated_lookahead};
+use crate::{
+    impl_icalendar_entity_traits, terminated_lookahead, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 #[derive(Debug, Clone, Eq, PartialEq, Default, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct ContentLineParam(pub String, pub String);
 
 impl<'a> From<(ParserInput<'a>, ParserInput<'a>)> for ContentLineParam {
     fn from(param: (ParserInput<'a>, ParserInput<'a>)) -> Self {
-        ContentLineParam(
-            param.0.to_string(),
-            param.1.to_string(),
-        )
+        ContentLineParam(param.0.to_string(), param.1.to_string())
     }
 }
 
 impl From<(String, String)> for ContentLineParam {
     fn from(param: (String, String)) -> Self {
-        ContentLineParam(
-            param.0,
-            param.1,
-        )
+        ContentLineParam(param.0, param.1)
     }
 }
 
 impl From<(&str, &str)> for ContentLineParam {
     fn from(param: (&str, &str)) -> Self {
-        ContentLineParam(
-            param.0.to_string(),
-            param.1.to_string(),
-        )
+        ContentLineParam(param.0.to_string(), param.1.to_string())
     }
 }
 
@@ -62,33 +56,20 @@ impl From<Vec<ContentLineParam>> for ContentLineParams {
 
 impl From<Vec<(String, String)>> for ContentLineParams {
     fn from(params: Vec<(String, String)>) -> Self {
-        ContentLineParams(
-            params.into_iter()
-                  .map(ContentLineParam::from)
-                  .collect()
-        )
+        ContentLineParams(params.into_iter().map(ContentLineParam::from).collect())
     }
 }
 
 impl From<Vec<(&str, &str)>> for ContentLineParams {
     fn from(params: Vec<(&str, &str)>) -> Self {
-        ContentLineParams(
-            params.into_iter()
-                  .map(ContentLineParam::from)
-                  .collect()
-        )
+        ContentLineParams(params.into_iter().map(ContentLineParam::from).collect())
     }
 }
 
 impl ICalendarEntity for ContentLineParams {
     fn parse_ical(input: ParserInput) -> ParserResult<Self> {
         map(
-            many0(
-                preceded(
-                    semicolon,
-                    cut(ContentLineParam::parse_ical),
-                )
-            ),
+            many0(preceded(semicolon, cut(ContentLineParam::parse_ical))),
             ContentLineParams::from,
         )(input)
     }
@@ -110,9 +91,7 @@ impl ContentLineParams {
     }
 
     pub fn insert(&mut self, key: String, value: String) {
-        self.0.push(
-            ContentLineParam(key, value)
-        );
+        self.0.push(ContentLineParam(key, value));
     }
 }
 
@@ -123,11 +102,7 @@ pub struct ContentLine(pub String, pub ContentLineParams, pub String);
 
 impl<'a> From<(ParserInput<'a>, ContentLineParams, ParserInput<'a>)> for ContentLine {
     fn from((name, params, value): (ParserInput, ContentLineParams, ParserInput)) -> Self {
-        ContentLine(
-            name.to_string(),
-            params,
-            value.to_string(),
-        )
+        ContentLine(name.to_string(), params, value.to_string())
     }
 }
 
@@ -151,11 +126,7 @@ impl From<(String, Vec<(String, String)>, String)> for ContentLine {
 
 impl From<(&str, Vec<(&str, &str)>, &str)> for ContentLine {
     fn from((name, params, value): (&str, Vec<(&str, &str)>, &str)) -> Self {
-        ContentLine(
-            name.to_string(),
-            params.into(),
-            value.to_string(),
-        )
+        ContentLine(name.to_string(), params.into(), value.to_string())
     }
 }
 
@@ -164,21 +135,16 @@ impl ICalendarEntity for ContentLine {
         context(
             "CONTENTLINE",
             map(
-                tuple(
-                    (
-                        name,
-                        ContentLineParams::parse_ical,
-                        preceded(
-                            colon,
-                            terminated_lookahead(
-                                value,
-                                input.extra.terminating_property_lookahead(),
-                            ),
-                        )
-                    )
-                ),
+                tuple((
+                    name,
+                    ContentLineParams::parse_ical,
+                    preceded(
+                        colon,
+                        terminated_lookahead(value, input.extra.terminating_property_lookahead()),
+                    ),
+                )),
                 ContentLine::from,
-            )
+            ),
         )(input)
     }
 
@@ -194,59 +160,55 @@ impl ICalendarEntity for ContentLine {
 impl ContentLine {
     pub fn parse_ical_for_x_property() -> impl FnMut(ParserInput) -> ParserResult<Self> {
         move |input: ParserInput| {
-            let (remaining, value) =
+            let (remaining, value) = context(
+                "X",
                 context(
-                    "X",
-                    context(
-                        "CONTENTLINE",
-                        map(
-                            tuple(
-                                (
-                                    x_name,
-                                    ContentLineParams::parse_ical,
-                                    preceded(
-                                        colon,
-                                        terminated_lookahead(
-                                            value,
-                                            input.extra.terminating_property_lookahead(),
-                                        ),
-                                    )
-                                )
+                    "CONTENTLINE",
+                    map(
+                        tuple((
+                            x_name,
+                            ContentLineParams::parse_ical,
+                            preceded(
+                                colon,
+                                terminated_lookahead(
+                                    value,
+                                    input.extra.terminating_property_lookahead(),
+                                ),
                             ),
-                            ContentLine::from,
-                        )
-                    )
-                )(input)?;
+                        )),
+                        ContentLine::from,
+                    ),
+                ),
+            )(input)?;
 
             Ok((remaining, value))
         }
     }
 
-    pub fn parse_ical_for_property(property_name: &'static str) -> impl FnMut(ParserInput) -> ParserResult<Self> {
+    pub fn parse_ical_for_property(
+        property_name: &'static str,
+    ) -> impl FnMut(ParserInput) -> ParserResult<Self> {
         move |input: ParserInput| {
-            let (remaining, value) =
+            let (remaining, value) = context(
+                property_name,
                 context(
-                    property_name,
-                    context(
-                        "CONTENTLINE",
-                        map(
-                            tuple(
-                                (
-                                    tag(property_name),
-                                    ContentLineParams::parse_ical,
-                                    preceded(
-                                        colon,
-                                        terminated_lookahead(
-                                            value,
-                                            input.extra.terminating_property_lookahead(),
-                                        ),
-                                    )
-                                )
+                    "CONTENTLINE",
+                    map(
+                        tuple((
+                            tag(property_name),
+                            ContentLineParams::parse_ical,
+                            preceded(
+                                colon,
+                                terminated_lookahead(
+                                    value,
+                                    input.extra.terminating_property_lookahead(),
+                                ),
                             ),
-                            ContentLine::from,
-                        )
-                    )
-                )(input)?;
+                        )),
+                        ContentLine::from,
+                    ),
+                ),
+            )(input)?;
 
             Ok((remaining, value))
         }
@@ -269,8 +231,8 @@ impl_icalendar_entity_traits!(ContentLine);
 mod tests {
     use super::*;
 
-    use nom::multi::separated_list1;
     use crate::grammar::wsp;
+    use nom::multi::separated_list1;
 
     use crate::tests::assert_parser_output;
 
@@ -437,85 +399,74 @@ mod tests {
         );
 
         assert_parser_output!(
-            ContentLine::parse_ical(r#"DURATION;X-TEST-KEY-ONE=VALUE_ONE,VALUE_TWO;X-TEST-KEY-TWO=KEY -🎄- TWO:PT25S"#.into()),
+            ContentLine::parse_ical(
+                r#"DURATION;X-TEST-KEY-ONE=VALUE_ONE,VALUE_TWO;X-TEST-KEY-TWO=KEY -🎄- TWO:PT25S"#
+                    .into()
+            ),
             (
                 "",
-                ContentLine::from(
-                    (
-                        "DURATION",
-                        vec![
-                            ("X-TEST-KEY-ONE", "VALUE_ONE,VALUE_TWO"),
-                            ("X-TEST-KEY-TWO", "KEY -🎄- TWO"),
-                        ],
-                        "PT25S",
-                    )
-                ),
+                ContentLine::from((
+                    "DURATION",
+                    vec![
+                        ("X-TEST-KEY-ONE", "VALUE_ONE,VALUE_TWO"),
+                        ("X-TEST-KEY-TWO", "KEY -🎄- TWO"),
+                    ],
+                    "PT25S",
+                )),
             )
         );
     }
 
     #[test]
     fn parse_ical_context_terminated_property_lookahead() {
-        let categories_property =
-            ContentLine::from(
-                (
-                    "CATEGORIES",
-                    vec![
-                        ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
-                        ("LANGUAGE", "ENGLISH"),
-                        ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
-                    ],
-                    r#"  APPOINTMENT ,EDUCATION,"QUOTED, + 🎄 STRING", TESTING\nESCAPED\,CHARS:OK"#,
-                )
-            );
+        let categories_property = ContentLine::from((
+            "CATEGORIES",
+            vec![
+                ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
+                ("LANGUAGE", "ENGLISH"),
+                ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
+            ],
+            r#"  APPOINTMENT ,EDUCATION,"QUOTED, + 🎄 STRING", TESTING\nESCAPED\,CHARS:OK"#,
+        ));
 
-        let related_property =
-            ContentLine::from(
-                (
-                    "RELATED-TO",
-                    vec![
-                        ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
-                        ("RELTYPE", "X-CUSTOM-RELTYPE"),
-                        ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
-                    ],
-                    "  UID",
-                )
-            );
+        let related_property = ContentLine::from((
+            "RELATED-TO",
+            vec![
+                ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
+                ("RELTYPE", "X-CUSTOM-RELTYPE"),
+                ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
+            ],
+            "  UID",
+        ));
 
-        let x_property =
-            ContentLine::from(
-                (
-                    "X-PROPERTY",
-                    vec![
-                        ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
-                        ("LANGUAGE", "ENGLISH"),
-                        ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
-                    ],
-                    "Experimental property text.",
-                )
-            );
+        let x_property = ContentLine::from((
+            "X-PROPERTY",
+            vec![
+                ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
+                ("LANGUAGE", "ENGLISH"),
+                ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
+            ],
+            "Experimental property text.",
+        ));
 
-        let resources_property =
-            ContentLine::from(
-                (
-                    "RESOURCES",
-                    vec![
-                        ("ALTREP", r#""http://xyzcorp.com/conf-rooms/f123.vcf""#),
-                        ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
-                        ("LANGUAGE", "ENGLISH"),
-                        ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
-                    ],
-                    r#"  APPOINTMENT ,EDUCATION,"QUOTED, + 🎄 STRING", TESTING\nESCAPED\,CHARS:OK"#,
-                )
-            );
+        let resources_property = ContentLine::from((
+            "RESOURCES",
+            vec![
+                ("ALTREP", r#""http://xyzcorp.com/conf-rooms/f123.vcf""#),
+                ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
+                ("LANGUAGE", "ENGLISH"),
+                ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
+            ],
+            r#"  APPOINTMENT ,EDUCATION,"QUOTED, + 🎄 STRING", TESTING\nESCAPED\,CHARS:OK"#,
+        ));
 
-        let joined_ical =
-            [
-                categories_property.render_ical(),
-                related_property.render_ical(),
-                x_property.render_ical(),
-                resources_property.render_ical(),
-            ].join(" ");
+        let joined_ical = [
+            categories_property.render_ical(),
+            related_property.render_ical(),
+            x_property.render_ical(),
+            resources_property.render_ical(),
+        ]
+        .join(" ");
 
         assert_parser_output!(
             separated_list1(wsp, ContentLine::parse_ical)(ParserInput::from(joined_ical.as_str())),
@@ -533,88 +484,64 @@ mod tests {
 
     #[test]
     fn parse_ical_for_x_property_context_terminated_property_lookahead() {
-        let x_property =
-            ContentLine::from(
-                (
-                    "X-PROPERTY",
-                    vec![
-                        ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
-                        ("LANGUAGE", "ENGLISH"),
-                        ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
-                    ],
-                    "Experimental property text.",
-                )
-            );
+        let x_property = ContentLine::from((
+            "X-PROPERTY",
+            vec![
+                ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
+                ("LANGUAGE", "ENGLISH"),
+                ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
+            ],
+            "Experimental property text.",
+        ));
 
-        let resources_property =
-            ContentLine::from(
-                (
-                    "RESOURCES",
-                    vec![
-                        ("ALTREP", r#""http://xyzcorp.com/conf-rooms/f123.vcf""#),
-                        ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
-                        ("LANGUAGE", "ENGLISH"),
-                        ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
-                    ],
-                    r#"  APPOINTMENT ,EDUCATION,"QUOTED, + 🎄 STRING", TESTING\nESCAPED\,CHARS:OK"#,
-                )
-            );
+        let resources_property = ContentLine::from((
+            "RESOURCES",
+            vec![
+                ("ALTREP", r#""http://xyzcorp.com/conf-rooms/f123.vcf""#),
+                ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
+                ("LANGUAGE", "ENGLISH"),
+                ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
+            ],
+            r#"  APPOINTMENT ,EDUCATION,"QUOTED, + 🎄 STRING", TESTING\nESCAPED\,CHARS:OK"#,
+        ));
 
-        let joined_ical =
-            [
-                x_property.render_ical(),
-                resources_property.render_ical(),
-            ].join(" ");
+        let joined_ical = [x_property.render_ical(), resources_property.render_ical()].join(" ");
 
         assert_parser_output!(
             ContentLine::parse_ical_for_x_property()(ParserInput::from(joined_ical.as_str())),
-            (
-                format!(" {}", resources_property.render_ical()),
-                x_property,
-            )
+            (format!(" {}", resources_property.render_ical()), x_property,)
         );
     }
 
     #[test]
     fn parse_ical_for_property_context_terminated_property_lookahead() {
-        let related_property =
-            ContentLine::from(
-                (
-                    "RELATED-TO",
-                    vec![
-                        ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
-                        ("RELTYPE", "X-CUSTOM-RELTYPE"),
-                        ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
-                    ],
-                    "  UID",
-                )
-            );
+        let related_property = ContentLine::from((
+            "RELATED-TO",
+            vec![
+                ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
+                ("RELTYPE", "X-CUSTOM-RELTYPE"),
+                ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
+            ],
+            "  UID",
+        ));
 
-        let x_property =
-            ContentLine::from(
-                (
-                    "X-PROPERTY",
-                    vec![
-                        ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
-                        ("LANGUAGE", "ENGLISH"),
-                        ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
-                    ],
-                    "Experimental property text.",
-                )
-            );
+        let x_property = ContentLine::from((
+            "X-PROPERTY",
+            vec![
+                ("X-TEST-KEY-ONE", r#"VALUE_ONE,"VALUE_TWO""#),
+                ("LANGUAGE", "ENGLISH"),
+                ("X-TEST-KEY-TWO", r#""KEY -🎄- TWO""#),
+            ],
+            "Experimental property text.",
+        ));
 
-        let joined_ical =
-            [
-                related_property.render_ical(),
-                x_property.render_ical(),
-            ].join(" ");
+        let joined_ical = [related_property.render_ical(), x_property.render_ical()].join(" ");
 
         assert_parser_output!(
-            ContentLine::parse_ical_for_property("RELATED-TO")(ParserInput::from(joined_ical.as_str())),
-            (
-                format!(" {}", x_property.render_ical()),
-                related_property,
-            )
+            ContentLine::parse_ical_for_property("RELATED-TO")(ParserInput::from(
+                joined_ical.as_str()
+            )),
+            (format!(" {}", x_property.render_ical()), related_property,)
         );
     }
 }

@@ -2,8 +2,8 @@ use redis_module::{Context, NextArg, RedisError, RedisResult, RedisString, Redis
 
 use crate::datatype::CALENDAR_DATA_TYPE;
 
-use redical_ical::ICalendarComponent;
 use redical_core::{Calendar, EventInstanceIterator};
+use redical_ical::ICalendarComponent;
 
 pub fn redical_event_instance_list(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
     if args.len() < 2 {
@@ -38,20 +38,19 @@ pub fn redical_event_instance_list(ctx: &Context, args: Vec<RedisString>) -> Red
 
     match event_instance_iterator {
         Ok(event_instance_iterator) => {
-            let event_instances =
-                event_instance_iterator
-                    .skip(offset)
-                    .take(count)
-                    .map(|event_instance| {
-                        RedisValue::Array(
-                            event_instance
-                                .to_rendered_content_lines()
-                                .iter()
-                                .map(|ical_part| RedisValue::SimpleString(ical_part.to_owned()))
-                                .collect(),
-                        )
-                    })
-                    .collect();
+            let event_instances = event_instance_iterator
+                .skip(offset)
+                .take(count)
+                .map(|event_instance| {
+                    RedisValue::Array(
+                        event_instance
+                            .to_rendered_content_lines()
+                            .iter()
+                            .map(|ical_part| RedisValue::SimpleString(ical_part.to_owned()))
+                            .collect(),
+                    )
+                })
+                .collect();
 
             Ok(RedisValue::Array(event_instances))
         }

@@ -1,23 +1,23 @@
-mod uid;
-mod recurrence_id;
 mod last_modified;
+mod recurrence_id;
+mod uid;
 
-pub mod event;
 pub mod calendar;
+pub mod event;
 pub mod query;
 
-pub use uid::*;
-pub use recurrence_id::*;
 pub use last_modified::*;
+pub use recurrence_id::*;
+pub use uid::*;
 
-pub use event::*;
 pub use calendar::*;
+pub use event::*;
 pub use query::*;
 
 use crate::{ICalendarEntity, RenderingContext};
 
-use crate::values::tzid::Tzid;
 use crate::values::date_time::{DateTime, ValueType};
+use crate::values::tzid::Tzid;
 
 use crate::content_line::{ContentLine, ContentLineParams};
 
@@ -26,7 +26,10 @@ pub trait ICalendarPropertyParams {
         self.to_content_line_params_with_context(None)
     }
 
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams;
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams;
 }
 
 impl<P> From<&P> for ContentLineParams
@@ -93,11 +96,7 @@ pub trait ICalendarDateTimeProperty {
     where
         Self: Sized,
     {
-        Self::new(
-            None,
-            None,
-            &DateTime::from(utc_timestamp.to_owned()),
-        )
+        Self::new(None, None, &DateTime::from(utc_timestamp.to_owned()))
     }
 
     fn new(value_type: Option<&ValueType>, tzid: Option<&Tzid>, date_time: &DateTime) -> Self;
@@ -109,8 +108,7 @@ pub trait ICalendarDateTimeProperty {
     }
 
     fn get_utc_timestamp(&self) -> i64 {
-        self.get_date_time()
-            .get_utc_timestamp(self.get_tz())
+        self.get_date_time().get_utc_timestamp(self.get_tz())
     }
 
     fn get_value_type(&self) -> Option<&ValueType>;

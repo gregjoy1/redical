@@ -1,27 +1,21 @@
 use std::string::ToString;
 
-use nom::combinator::{recognize, map};
-use nom::multi::many0;
 use nom::branch::alt;
 use nom::bytes::complete::{tag, take_while_m_n};
+use nom::combinator::{map, recognize};
+use nom::multi::many0;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, terminated_lookahead};
 use crate::grammar::{colon, dquote, is_safe_char};
+use crate::{
+    impl_icalendar_entity_traits, terminated_lookahead, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 // text       = *(TSAFE-CHAR / ":" / DQUOTE / ESCAPED-CHAR)
 pub fn text(input: ParserInput) -> ParserResult<ParserInput> {
-    recognize(
-        many0(
-            alt((
-                tsafe_char,
-                colon,
-                dquote,
-                escaped_char,
-            ))
-        ),
-    )(input)
+    recognize(many0(alt((tsafe_char, colon, dquote, escaped_char))))(input)
 }
 
 //
@@ -29,15 +23,13 @@ pub fn text(input: ParserInput) -> ParserResult<ParserInput> {
 //    ; \\ encodes \, \N or \n encodes newline
 //    ; \; encodes ;, \, encodes ,
 pub fn escaped_char(input: ParserInput) -> ParserResult<ParserInput> {
-    recognize(
-        alt((
-            tag("\\\\"),
-            tag("\\;"),
-            tag("\\,"),
-            tag("\\N"),
-            tag("\\n"),
-        ))
-    )(input)
+    recognize(alt((
+        tag("\\\\"),
+        tag("\\;"),
+        tag("\\,"),
+        tag("\\N"),
+        tag("\\n"),
+    )))(input)
 }
 
 // TSAFE-CHAR = WSP / %x21 / %x23-2B / %x2D-39 / %x3C-5B /
@@ -87,16 +79,13 @@ pub struct Text(pub String);
 impl ICalendarEntity for Text {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         map(
             // Prevent greedily over consuming the text including following properties by looking
             // ahead for properties relevant to the parsing context and terminating where they
             // begin.
-            terminated_lookahead(
-                text,
-                input.extra.terminating_property_lookahead(),
-            ),
+            terminated_lookahead(text, input.extra.terminating_property_lookahead()),
             |value| Self(value.to_string()),
         )(input)
     }
@@ -156,12 +145,10 @@ mod tests {
         );
 
         assert_parser_output!(
-            Text::parse_ical(
-                ParserInput::new_extra(
-                    "((TESTING)) SOMETHING X-CATEGORIES:Categories text",
-                    ParserContext::Query
-                )
-            ),
+            Text::parse_ical(ParserInput::new_extra(
+                "((TESTING)) SOMETHING X-CATEGORIES:Categories text",
+                ParserContext::Query
+            )),
             (
                 " X-CATEGORIES:Categories text",
                 Text(String::from("((TESTING)) SOMETHING")),

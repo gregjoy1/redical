@@ -1,12 +1,12 @@
 use nom::branch::alt;
-use nom::combinator::{map, all_consuming};
+use nom::combinator::{all_consuming, map};
 
 use crate::content_line::{ContentLine, ContentLineParams};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserContext};
 use crate::properties::ICalendarProperty;
+use crate::{ICalendarEntity, ParserContext, ParserInput, ParserResult, RenderingContext};
 
 #[derive(Debug, Eq, PartialEq, Clone, Ord, PartialOrd, Serialize, Deserialize)]
 pub enum PassiveProperty {
@@ -77,9 +77,9 @@ impl ICalendarEntity for PassiveProperty {
             ($enum_key:ident, $property_name:expr) => {
                 map(
                     ContentLine::parse_ical_for_property($property_name),
-                    |content_line| PassiveProperty::$enum_key(content_line.1, content_line.2)
+                    |content_line| PassiveProperty::$enum_key(content_line.1, content_line.2),
                 )
-            }
+            };
         }
 
         alt((
@@ -161,58 +161,142 @@ impl ICalendarProperty for PassiveProperty {
     /// `RenderingContext`.
     fn to_content_line_with_context(&self, _context: Option<&RenderingContext>) -> ContentLine {
         match self.to_owned() {
-            PassiveProperty::Calscale(params, value)          => ContentLine::from(("CALSCALE", (params, value))),
-            PassiveProperty::Method(params, value)            => ContentLine::from(("METHOD", (params, value))),
-            PassiveProperty::Prodid(params, value)            => ContentLine::from(("PRODID", (params, value))),
-            PassiveProperty::Version(params, value)           => ContentLine::from(("VERSION", (params, value))),
-            PassiveProperty::Attach(params, value)            => ContentLine::from(("ATTACH", (params, value))),
-            PassiveProperty::Comment(params, value)           => ContentLine::from(("COMMENT", (params, value))),
-            PassiveProperty::PercentComplete(params, value)   => ContentLine::from(("PERCENT-COMPLETE", (params, value))),
-            PassiveProperty::Priority(params, value)          => ContentLine::from(("PRIORITY", (params, value))),
-            PassiveProperty::Status(params, value)            => ContentLine::from(("STATUS", (params, value))),
-            PassiveProperty::Completed(params, value)         => ContentLine::from(("COMPLETED", (params, value))),
-            PassiveProperty::Due(params, value)               => ContentLine::from(("DUE", (params, value))),
-            PassiveProperty::Freebusy(params, value)          => ContentLine::from(("FREEBUSY", (params, value))),
-            PassiveProperty::Transp(params, value)            => ContentLine::from(("TRANSP", (params, value))),
-            PassiveProperty::Tzid(params, value)              => ContentLine::from(("TZID", (params, value))),
-            PassiveProperty::Tzname(params, value)            => ContentLine::from(("TZNAME", (params, value))),
-            PassiveProperty::Tzoffsetfrom(params, value)      => ContentLine::from(("TZOFFSETFROM", (params, value))),
-            PassiveProperty::Tzoffsetto(params, value)        => ContentLine::from(("TZOFFSETTO", (params, value))),
-            PassiveProperty::Tzurl(params, value)             => ContentLine::from(("TZURL", (params, value))),
-            PassiveProperty::Attendee(params, value)          => ContentLine::from(("ATTENDEE", (params, value))),
-            PassiveProperty::Contact(params, value)           => ContentLine::from(("CONTACT", (params, value))),
-            PassiveProperty::Organizer(params, value)         => ContentLine::from(("ORGANIZER", (params, value))),
-            PassiveProperty::Url(params, value)               => ContentLine::from(("URL", (params, value))),
-            PassiveProperty::Action(params, value)            => ContentLine::from(("ACTION", (params, value))),
-            PassiveProperty::Repeat(params, value)            => ContentLine::from(("REPEAT", (params, value))),
-            PassiveProperty::Trigger(params, value)           => ContentLine::from(("TRIGGER", (params, value))),
-            PassiveProperty::Created(params, value)           => ContentLine::from(("CREATED", (params, value))),
-            PassiveProperty::Dtstamp(params, value)           => ContentLine::from(("DTSTAMP", (params, value))),
-            PassiveProperty::Sequence(params, value)          => ContentLine::from(("SEQUENCE", (params, value))),
-            PassiveProperty::RequestStatus(params, value)     => ContentLine::from(("REQUEST-STATUS", (params, value))),
-            PassiveProperty::Xml(params, value)               => ContentLine::from(("XML", (params, value))),
-            PassiveProperty::Tzuntil(params, value)           => ContentLine::from(("TZUNTIL", (params, value))),
-            PassiveProperty::TzidAliasOf(params, value)       => ContentLine::from(("TZID-ALIAS-OF", (params, value))),
-            PassiveProperty::Busytype(params, value)          => ContentLine::from(("BUSYTYPE", (params, value))),
-            PassiveProperty::Name(params, value)              => ContentLine::from(("NAME", (params, value))),
-            PassiveProperty::RefreshInterval(params, value)   => ContentLine::from(("REFRESH-INTERVAL", (params, value))),
-            PassiveProperty::Source(params, value)            => ContentLine::from(("SOURCE", (params, value))),
-            PassiveProperty::Color(params, value)             => ContentLine::from(("COLOR", (params, value))),
-            PassiveProperty::Image(params, value)             => ContentLine::from(("IMAGE", (params, value))),
-            PassiveProperty::Conference(params, value)        => ContentLine::from(("CONFERENCE", (params, value))),
-            PassiveProperty::CalendarAddress(params, value)   => ContentLine::from(("CALENDAR-ADDRESS", (params, value))),
-            PassiveProperty::ParticipantType(params, value)   => ContentLine::from(("PARTICIPANT-TYPE", (params, value))),
-            PassiveProperty::ResourceType(params, value)      => ContentLine::from(("RESOURCE-TYPE", (params, value))),
-            PassiveProperty::StructuredData(params, value)    => ContentLine::from(("STRUCTURED-DATA", (params, value))),
-            PassiveProperty::StyledDescription(params, value) => ContentLine::from(("STYLED-DESCRIPTION", (params, value))),
-            PassiveProperty::Acknowledged(params, value)      => ContentLine::from(("ACKNOWLEDGED", (params, value))),
-            PassiveProperty::Proximity(params, value)         => ContentLine::from(("PROXIMITY", (params, value))),
-            PassiveProperty::Concept(params, value)           => ContentLine::from(("CONCEPT", (params, value))),
-            PassiveProperty::Link(params, value)              => ContentLine::from(("LINK", (params, value))),
-            PassiveProperty::Refid(params, value)             => ContentLine::from(("REFID", (params, value))),
-            PassiveProperty::Description(params, value)       => ContentLine::from(("DESCRIPTION", (params, value))),
-            PassiveProperty::Summary(params, value)           => ContentLine::from(("SUMMARY", (params, value))),
-            PassiveProperty::Location(params, value)          => ContentLine::from(("LOCATION", (params, value))),
+            PassiveProperty::Calscale(params, value) => {
+                ContentLine::from(("CALSCALE", (params, value)))
+            }
+            PassiveProperty::Method(params, value) => {
+                ContentLine::from(("METHOD", (params, value)))
+            }
+            PassiveProperty::Prodid(params, value) => {
+                ContentLine::from(("PRODID", (params, value)))
+            }
+            PassiveProperty::Version(params, value) => {
+                ContentLine::from(("VERSION", (params, value)))
+            }
+            PassiveProperty::Attach(params, value) => {
+                ContentLine::from(("ATTACH", (params, value)))
+            }
+            PassiveProperty::Comment(params, value) => {
+                ContentLine::from(("COMMENT", (params, value)))
+            }
+            PassiveProperty::PercentComplete(params, value) => {
+                ContentLine::from(("PERCENT-COMPLETE", (params, value)))
+            }
+            PassiveProperty::Priority(params, value) => {
+                ContentLine::from(("PRIORITY", (params, value)))
+            }
+            PassiveProperty::Status(params, value) => {
+                ContentLine::from(("STATUS", (params, value)))
+            }
+            PassiveProperty::Completed(params, value) => {
+                ContentLine::from(("COMPLETED", (params, value)))
+            }
+            PassiveProperty::Due(params, value) => ContentLine::from(("DUE", (params, value))),
+            PassiveProperty::Freebusy(params, value) => {
+                ContentLine::from(("FREEBUSY", (params, value)))
+            }
+            PassiveProperty::Transp(params, value) => {
+                ContentLine::from(("TRANSP", (params, value)))
+            }
+            PassiveProperty::Tzid(params, value) => ContentLine::from(("TZID", (params, value))),
+            PassiveProperty::Tzname(params, value) => {
+                ContentLine::from(("TZNAME", (params, value)))
+            }
+            PassiveProperty::Tzoffsetfrom(params, value) => {
+                ContentLine::from(("TZOFFSETFROM", (params, value)))
+            }
+            PassiveProperty::Tzoffsetto(params, value) => {
+                ContentLine::from(("TZOFFSETTO", (params, value)))
+            }
+            PassiveProperty::Tzurl(params, value) => ContentLine::from(("TZURL", (params, value))),
+            PassiveProperty::Attendee(params, value) => {
+                ContentLine::from(("ATTENDEE", (params, value)))
+            }
+            PassiveProperty::Contact(params, value) => {
+                ContentLine::from(("CONTACT", (params, value)))
+            }
+            PassiveProperty::Organizer(params, value) => {
+                ContentLine::from(("ORGANIZER", (params, value)))
+            }
+            PassiveProperty::Url(params, value) => ContentLine::from(("URL", (params, value))),
+            PassiveProperty::Action(params, value) => {
+                ContentLine::from(("ACTION", (params, value)))
+            }
+            PassiveProperty::Repeat(params, value) => {
+                ContentLine::from(("REPEAT", (params, value)))
+            }
+            PassiveProperty::Trigger(params, value) => {
+                ContentLine::from(("TRIGGER", (params, value)))
+            }
+            PassiveProperty::Created(params, value) => {
+                ContentLine::from(("CREATED", (params, value)))
+            }
+            PassiveProperty::Dtstamp(params, value) => {
+                ContentLine::from(("DTSTAMP", (params, value)))
+            }
+            PassiveProperty::Sequence(params, value) => {
+                ContentLine::from(("SEQUENCE", (params, value)))
+            }
+            PassiveProperty::RequestStatus(params, value) => {
+                ContentLine::from(("REQUEST-STATUS", (params, value)))
+            }
+            PassiveProperty::Xml(params, value) => ContentLine::from(("XML", (params, value))),
+            PassiveProperty::Tzuntil(params, value) => {
+                ContentLine::from(("TZUNTIL", (params, value)))
+            }
+            PassiveProperty::TzidAliasOf(params, value) => {
+                ContentLine::from(("TZID-ALIAS-OF", (params, value)))
+            }
+            PassiveProperty::Busytype(params, value) => {
+                ContentLine::from(("BUSYTYPE", (params, value)))
+            }
+            PassiveProperty::Name(params, value) => ContentLine::from(("NAME", (params, value))),
+            PassiveProperty::RefreshInterval(params, value) => {
+                ContentLine::from(("REFRESH-INTERVAL", (params, value)))
+            }
+            PassiveProperty::Source(params, value) => {
+                ContentLine::from(("SOURCE", (params, value)))
+            }
+            PassiveProperty::Color(params, value) => ContentLine::from(("COLOR", (params, value))),
+            PassiveProperty::Image(params, value) => ContentLine::from(("IMAGE", (params, value))),
+            PassiveProperty::Conference(params, value) => {
+                ContentLine::from(("CONFERENCE", (params, value)))
+            }
+            PassiveProperty::CalendarAddress(params, value) => {
+                ContentLine::from(("CALENDAR-ADDRESS", (params, value)))
+            }
+            PassiveProperty::ParticipantType(params, value) => {
+                ContentLine::from(("PARTICIPANT-TYPE", (params, value)))
+            }
+            PassiveProperty::ResourceType(params, value) => {
+                ContentLine::from(("RESOURCE-TYPE", (params, value)))
+            }
+            PassiveProperty::StructuredData(params, value) => {
+                ContentLine::from(("STRUCTURED-DATA", (params, value)))
+            }
+            PassiveProperty::StyledDescription(params, value) => {
+                ContentLine::from(("STYLED-DESCRIPTION", (params, value)))
+            }
+            PassiveProperty::Acknowledged(params, value) => {
+                ContentLine::from(("ACKNOWLEDGED", (params, value)))
+            }
+            PassiveProperty::Proximity(params, value) => {
+                ContentLine::from(("PROXIMITY", (params, value)))
+            }
+            PassiveProperty::Concept(params, value) => {
+                ContentLine::from(("CONCEPT", (params, value)))
+            }
+            PassiveProperty::Link(params, value) => ContentLine::from(("LINK", (params, value))),
+            PassiveProperty::Refid(params, value) => ContentLine::from(("REFID", (params, value))),
+            PassiveProperty::Description(params, value) => {
+                ContentLine::from(("DESCRIPTION", (params, value)))
+            }
+            PassiveProperty::Summary(params, value) => {
+                ContentLine::from(("SUMMARY", (params, value)))
+            }
+            PassiveProperty::Location(params, value) => {
+                ContentLine::from(("LOCATION", (params, value)))
+            }
 
             PassiveProperty::X(content_line) => content_line,
         }
@@ -229,7 +313,8 @@ impl std::str::FromStr for PassiveProperty {
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parser_result = all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Event));
+        let parser_result =
+            all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Event));
 
         match parser_result {
             Ok((_remaining, value)) => Ok(value),
@@ -262,13 +347,18 @@ mod tests {
         macro_rules! assert_passive_property_parse_ical {
             ($enum_key:ident, $property_name:expr) => {
                 assert_parser_output!(
-                    PassiveProperty::parse_ical(concat!($property_name, ";X-KEY=X-VALUE;KEY=VALUE:VALUE").into()),
+                    PassiveProperty::parse_ical(
+                        concat!($property_name, ";X-KEY=X-VALUE;KEY=VALUE:VALUE").into()
+                    ),
                     (
                         "",
-                        PassiveProperty::$enum_key(ContentLineParams::from(vec![("X-KEY", "X-VALUE"), ("KEY", "VALUE")]), String::from("VALUE"))
+                        PassiveProperty::$enum_key(
+                            ContentLineParams::from(vec![("X-KEY", "X-VALUE"), ("KEY", "VALUE")]),
+                            String::from("VALUE")
+                        )
                     )
                 );
-            }
+            };
         }
 
         assert_passive_property_parse_ical!(Calscale, "CALSCALE");
@@ -328,9 +418,11 @@ mod tests {
             PassiveProperty::parse_ical("X-PROPERTY;X-KEY=X-VALUE;KEY=VALUE:VALUE".into()),
             (
                 "",
-                PassiveProperty::X(
-                    ContentLine::from(("X-PROPERTY", vec![("X-KEY", "X-VALUE"), ("KEY", "VALUE")], "VALUE"))
-                )
+                PassiveProperty::X(ContentLine::from((
+                    "X-PROPERTY",
+                    vec![("X-KEY", "X-VALUE"), ("KEY", "VALUE")],
+                    "VALUE"
+                )))
             )
         );
     }

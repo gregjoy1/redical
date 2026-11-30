@@ -1,4 +1,6 @@
-use redis_module::{Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, Status, RedisValue};
+use redis_module::{
+    Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
+};
 
 use crate::core::{Calendar, CalendarIndexUpdater, InvertedEventIndex};
 use crate::datatype::CALENDAR_DATA_TYPE;
@@ -47,15 +49,11 @@ pub fn redical_event_del(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
             None,
         );
 
-        let updated_event_geo_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event.indexed_geo.as_ref(),
-            None,
-        );
+        let updated_event_geo_diff =
+            InvertedEventIndex::diff_indexed_terms(existing_event.indexed_geo.as_ref(), None);
 
-        let updated_event_class_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event.indexed_class.as_ref(),
-            None,
-        );
+        let updated_event_class_diff =
+            InvertedEventIndex::diff_indexed_terms(existing_event.indexed_class.as_ref(), None);
 
         let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid, calendar);
 
@@ -90,15 +88,20 @@ pub fn redical_event_del(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
     Ok(RedisValue::Bool(true))
 }
 
-fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString, event_uid: &String) -> Result<(), RedisError> {
+fn notify_keyspace_event(
+    ctx: &Context,
+    calendar_uid: &RedisString,
+    event_uid: &String,
+) -> Result<(), RedisError> {
     let event_message = format!("rdcl.evt_del:{event_uid}");
 
-    if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid) == Status::Err {
-        return Err(
-            RedisError::String(
-                format!("Notify keyspace event \"rdcl.evo_set\" for calendar: \"{}\" event: \"{}\"", calendar_uid, event_uid)
-            )
-        );
+    if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message.as_str(), calendar_uid)
+        == Status::Err
+    {
+        return Err(RedisError::String(format!(
+            "Notify keyspace event \"rdcl.evo_set\" for calendar: \"{}\" event: \"{}\"",
+            calendar_uid, event_uid
+        )));
     }
 
     Ok(())

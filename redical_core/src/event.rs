@@ -1,51 +1,32 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::str::FromStr;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 use rrule::{RRuleError, RRuleSet};
 
 use redical_ical::{
-    ICalendarComponent,
-    ICalendarEntity,
-    RenderingContext,
     content_line::ContentLine,
     properties::{
-        ICalendarGeoProperty,
-        ICalendarProperty,
-        ICalendarDateTimeProperty,
-        EventProperty,
-        EventProperties,
+        CategoriesProperty, ClassProperty, DTEndProperty, DTStartProperty, DurationProperty,
+        EventProperties, EventProperty, ExDateProperty, ExRuleProperty, GeoProperty,
+        ICalendarDateTimeProperty, ICalendarGeoProperty, ICalendarProperty, LastModifiedProperty,
+        LocationTypeProperty, PassiveProperty, RDateProperty, RRuleProperty, RelatedToProperty,
         UIDProperty,
-        LastModifiedProperty,
-        RRuleProperty,
-        ExRuleProperty,
-        RDateProperty,
-        ExDateProperty,
-        DTStartProperty,
-        DTEndProperty,
-        DurationProperty,
-        CategoriesProperty,
-        LocationTypeProperty,
-        RelatedToProperty,
-        ClassProperty,
-        GeoProperty,
-        PassiveProperty,
     },
+    ICalendarComponent, ICalendarEntity, RenderingContext,
 };
 
 use crate::event_occurrence_override::EventOccurrenceOverride;
 
 use crate::event_occurrence_iterator::{
-    EventOccurrenceIterator,
-    LowerBoundFilterCondition,
-    FilterProperty
+    EventOccurrenceIterator, FilterProperty, LowerBoundFilterCondition,
 };
 
 use crate::inverted_index::InvertedEventIndex;
 
 use crate::queries::results::QueryableEntity;
-use crate::queries::results_ordering::{QueryResultOrdering, OrderingCondition};
+use crate::queries::results_ordering::{OrderingCondition, QueryResultOrdering};
 
 use crate::geo_index::GeoPoint;
 
@@ -207,7 +188,10 @@ impl ScheduleProperties {
             //
             // "RRule parsing error: Missing date generation property. There needs to be at least
             // one `RRULE` or `RDATE` to generate occurrences."
-            if self.rrule.is_none() && (self.rdates.is_none() || self.rdates.as_ref().is_some_and(|rdates| rdates.is_empty())) {
+            if self.rrule.is_none()
+                && (self.rdates.is_none()
+                    || self.rdates.as_ref().is_some_and(|rdates| rdates.is_empty()))
+            {
                 ical_parts.push(RDateProperty::new_from(dtstart).render_ical());
             }
         }
@@ -222,9 +206,7 @@ impl ScheduleProperties {
     }
 
     pub fn get_dtend_timestamp(&self) -> Option<i64> {
-        self.dtend
-            .as_ref()
-            .map(|dtend| dtend.get_utc_timestamp())
+        self.dtend.as_ref().map(|dtend| dtend.get_utc_timestamp())
     }
 
     pub fn get_duration_in_seconds(&self) -> Option<i64> {
@@ -328,11 +310,7 @@ impl IndexedProperties {
     pub fn extract_geo_point(&self) -> Option<GeoPoint> {
         self.geo
             .as_ref()
-            .and_then(
-                |geo_property| {
-                    GeoPoint::try_from(geo_property.get_lat_long_pair()).ok()
-                }
-            )
+            .and_then(|geo_property| GeoPoint::try_from(geo_property.get_lat_long_pair()).ok())
     }
 
     pub fn extract_class(&self) -> Option<String> {
@@ -410,7 +388,9 @@ impl PassiveProperties {
         for passive_property in &self.properties {
             passive_properties
                 .entry(passive_property.get_property_name())
-                .and_modify(|grouped_properties| grouped_properties.push(passive_property.to_owned()))
+                .and_modify(|grouped_properties| {
+                    grouped_properties.push(passive_property.to_owned())
+                })
                 .or_insert(vec![passive_property.to_owned()]);
         }
 
@@ -507,8 +487,7 @@ impl Event {
     }
 
     pub fn validate(&mut self) -> Result<bool, String> {
-        self
-            .schedule_properties
+        self.schedule_properties
             .build_parsed_rrule_set()
             .map_err(|error| error.to_string())?;
 
@@ -543,15 +522,16 @@ impl Event {
         match property {
             EventProperty::UID(property) => {
                 if self.uid != property {
-                    return Err(
-                        format!("Inserted event UID: {} does not match existing UID: {}", property.uid, self.uid.uid)
-                    );
+                    return Err(format!(
+                        "Inserted event UID: {} does not match existing UID: {}",
+                        property.uid, self.uid.uid
+                    ));
                 }
-            },
+            }
 
             EventProperty::LastModified(property) => {
                 self.last_modified = property;
-            },
+            }
 
             EventProperty::Class(_)
             | EventProperty::Geo(_)
@@ -588,9 +568,9 @@ impl Event {
     }
 
     pub fn rebuild_indexed_location_type(&mut self) -> Result<&mut Self, String> {
-        self.indexed_location_type = Some(InvertedEventIndex::<String>::new_from_event_location_type(
-            self,
-        ));
+        self.indexed_location_type = Some(
+            InvertedEventIndex::<String>::new_from_event_location_type(self),
+        );
 
         Ok(self)
     }
@@ -622,7 +602,9 @@ impl Event {
         update_indexes: bool,
     ) -> Result<bool, String> {
         let Some(timestamp) = event_occurrence_override.get_dtstart_timestamp() else {
-            return Err(String::from("Expected event occurrence override to have dtstart defined."));
+            return Err(String::from(
+                "Expected event occurrence override to have dtstart defined.",
+            ));
         };
 
         self.overrides
@@ -669,9 +651,15 @@ impl Event {
         if let Some(ref mut indexed_geo) = self.indexed_geo {
             // Allow events with GEO defined to be overridden to make GEO blank (specific events online only).
             if event_occurrence_override.indexed_properties.geo.is_some() {
-                if let Some(overridden_geo_point) = &event_occurrence_override.indexed_properties.extract_geo_point() {
+                if let Some(overridden_geo_point) = &event_occurrence_override
+                    .indexed_properties
+                    .extract_geo_point()
+                {
                     // If a non-blank GEO property defined override is present, insert this.
-                    indexed_geo.insert_override(timestamp, &HashSet::from([overridden_geo_point.to_owned()]));
+                    indexed_geo.insert_override(
+                        timestamp,
+                        &HashSet::from([overridden_geo_point.to_owned()]),
+                    );
                 } else {
                     // If a blank GEO property defined override is present, insert the blank.
                     indexed_geo.insert_override(timestamp, &HashSet::from([]));
@@ -695,7 +683,11 @@ impl Event {
         Ok(true)
     }
 
-    pub fn remove_occurrence_override(&mut self, timestamp: i64, update_indexes: bool) -> Result<Option<EventOccurrenceOverride>, String> {
+    pub fn remove_occurrence_override(
+        &mut self,
+        timestamp: i64,
+        update_indexes: bool,
+    ) -> Result<Option<EventOccurrenceOverride>, String> {
         let override_removed = self.overrides.remove(&timestamp);
 
         // Only proceed with updating the indexes of the event if required.
@@ -729,43 +721,52 @@ impl Event {
         if let Some(ref mut indexed_geo) = self.indexed_geo {
             indexed_geo.remove_override(timestamp);
         } else {
-            self.indexed_geo =
-                Some(InvertedEventIndex::<GeoPoint>::new_from_event_geo(&*self));
+            self.indexed_geo = Some(InvertedEventIndex::<GeoPoint>::new_from_event_geo(&*self));
         }
 
         if let Some(ref mut indexed_class) = self.indexed_class {
             indexed_class.remove_override(timestamp);
         } else {
-            self.indexed_class =
-                Some(InvertedEventIndex::<String>::new_from_event_class(&*self));
+            self.indexed_class = Some(InvertedEventIndex::<String>::new_from_event_class(&*self));
         }
 
         Ok(override_removed)
     }
 
-    pub fn prune_event_overrides(&mut self, from_timestamp: i64, until_timestamp: i64) -> Result<Vec<(i64, EventOccurrenceOverride)>, String> {
+    pub fn prune_event_overrides(
+        &mut self,
+        from_timestamp: i64,
+        until_timestamp: i64,
+    ) -> Result<Vec<(i64, EventOccurrenceOverride)>, String> {
         if from_timestamp > until_timestamp {
             return Err(format!("Lower bound value: {from_timestamp} cannot be greater than upper bound value: {until_timestamp}"));
         }
 
-        let mut removed_event_occurrence_overrides: Vec<(i64, EventOccurrenceOverride)> = Vec::new();
+        let mut removed_event_occurrence_overrides: Vec<(i64, EventOccurrenceOverride)> =
+            Vec::new();
 
-        let timestamps_to_remove: Vec<i64> =
-            self.overrides
-                .range((std::ops::Bound::Included(from_timestamp), std::ops::Bound::Included(until_timestamp)))
-                .map(|(timestamp, _)| timestamp.to_owned())
-                .collect();
+        let timestamps_to_remove: Vec<i64> = self
+            .overrides
+            .range((
+                std::ops::Bound::Included(from_timestamp),
+                std::ops::Bound::Included(until_timestamp),
+            ))
+            .map(|(timestamp, _)| timestamp.to_owned())
+            .collect();
 
         for timestamp_to_remove in timestamps_to_remove {
-            if let Some(removed_event_occurrence_override) = self.remove_occurrence_override(timestamp_to_remove, true)? {
-                removed_event_occurrence_overrides.push((timestamp_to_remove, removed_event_occurrence_override));
+            if let Some(removed_event_occurrence_override) =
+                self.remove_occurrence_override(timestamp_to_remove, true)?
+            {
+                removed_event_occurrence_overrides
+                    .push((timestamp_to_remove, removed_event_occurrence_override));
             }
         }
 
         Ok(removed_event_occurrence_overrides)
     }
 
-    pub fn is_last_occurrence_between(&self, lower: i64, upper: i64,) -> Result<bool, String> {
+    pub fn is_last_occurrence_between(&self, lower: i64, upper: i64) -> Result<bool, String> {
         if lower > upper {
             let message = format!(
                 "Lower bound value: {lower} cannot be greater than upper bound value: {upper}"
@@ -780,7 +781,9 @@ impl Event {
             &self.schedule_properties,
             &self.overrides,
             None,
-            Some(LowerBoundFilterCondition::GreaterEqualThan(FilterProperty::DtEnd(lower))),
+            Some(LowerBoundFilterCondition::GreaterEqualThan(
+                FilterProperty::DtEnd(lower),
+            )),
             None,
             None,
         )?;
@@ -812,7 +815,10 @@ impl QueryableEntity for Event {
 }
 
 impl ICalendarComponent for Event {
-    fn to_content_line_set_with_context(&self, context: Option<&RenderingContext>) -> BTreeSet<ContentLine> {
+    fn to_content_line_set_with_context(
+        &self,
+        context: Option<&RenderingContext>,
+    ) -> BTreeSet<ContentLine> {
         let mut serializable_properties: BTreeSet<ContentLine> = BTreeSet::new();
 
         serializable_properties.insert(self.uid.to_content_line_with_context(context));
@@ -828,13 +834,15 @@ impl ICalendarComponent for Event {
 
         if let Some(rdates_properties) = &self.schedule_properties.rdates {
             for rdate_property in rdates_properties {
-                serializable_properties.insert(rdate_property.to_content_line_with_context(context));
+                serializable_properties
+                    .insert(rdate_property.to_content_line_with_context(context));
             }
         }
 
         if let Some(exdates_properties) = &self.schedule_properties.exdates {
             for exdate_property in exdates_properties {
-                serializable_properties.insert(exdate_property.to_content_line_with_context(context));
+                serializable_properties
+                    .insert(exdate_property.to_content_line_with_context(context));
             }
         }
 
@@ -855,7 +863,8 @@ impl ICalendarComponent for Event {
         }
 
         if let Some(location_type_property) = &self.indexed_properties.location_type {
-            serializable_properties.insert(location_type_property.to_content_line_with_context(context));
+            serializable_properties
+                .insert(location_type_property.to_content_line_with_context(context));
         }
 
         if let Some(class_property) = &self.indexed_properties.class {
@@ -864,13 +873,15 @@ impl ICalendarComponent for Event {
 
         if let Some(related_to_properties) = &self.indexed_properties.related_to {
             for related_to_property in related_to_properties {
-                serializable_properties.insert(related_to_property.to_content_line_with_context(context));
+                serializable_properties
+                    .insert(related_to_property.to_content_line_with_context(context));
             }
         }
 
         if let Some(categories_properties) = &self.indexed_properties.categories {
             for categories_property in categories_properties {
-                serializable_properties.insert(categories_property.to_content_line_with_context(context));
+                serializable_properties
+                    .insert(categories_property.to_content_line_with_context(context));
             }
         }
 
@@ -890,14 +901,11 @@ mod test {
 
     use crate::testing::macros::build_property_from_ical;
 
-    use std::collections::{HashSet, BTreeMap, BTreeSet};
+    use std::collections::{BTreeMap, BTreeSet, HashSet};
 
     use std::str::FromStr;
 
-    use redical_ical::properties::{
-        LastModifiedProperty,
-        CategoriesProperty,
-    };
+    use redical_ical::properties::{CategoriesProperty, LastModifiedProperty};
 
     use crate::{IndexedProperties, PassiveProperties, ScheduleProperties};
 
@@ -909,7 +917,10 @@ mod test {
     fn test_indexed_categories() {
         let event = Event {
             uid: String::from("event_UID").into(),
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
 
             schedule_properties: ScheduleProperties {
                 rrule: None,
@@ -942,7 +953,10 @@ mod test {
                 (
                     100,
                     EventOccurrenceOverride {
-                        last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+                        last_modified: build_property_from_ical!(
+                            LastModifiedProperty,
+                            "LAST-MODIFIED:20201230T173000Z"
+                        ),
                         indexed_properties: IndexedProperties {
                             geo: None,
                             related_to: None,
@@ -963,7 +977,10 @@ mod test {
                 (
                     200,
                     EventOccurrenceOverride {
-                        last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+                        last_modified: build_property_from_ical!(
+                            LastModifiedProperty,
+                            "LAST-MODIFIED:20201230T173000Z"
+                        ),
                         indexed_properties: IndexedProperties {
                             geo: None,
                             related_to: None,
@@ -984,7 +1001,10 @@ mod test {
                 (
                     300,
                     EventOccurrenceOverride {
-                        last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+                        last_modified: build_property_from_ical!(
+                            LastModifiedProperty,
+                            "LAST-MODIFIED:20201230T173000Z"
+                        ),
                         indexed_properties: IndexedProperties::new(),
                         passive_properties: PassiveProperties::new(),
                         dtstart: None,
@@ -996,7 +1016,10 @@ mod test {
                 (
                     400,
                     EventOccurrenceOverride {
-                        last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+                        last_modified: build_property_from_ical!(
+                            LastModifiedProperty,
+                            "LAST-MODIFIED:20201230T173000Z"
+                        ),
                         indexed_properties: IndexedProperties {
                             geo: None,
                             related_to: None,
@@ -1014,7 +1037,10 @@ mod test {
                 (
                     500,
                     EventOccurrenceOverride {
-                        last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+                        last_modified: build_property_from_ical!(
+                            LastModifiedProperty,
+                            "LAST-MODIFIED:20201230T173000Z"
+                        ),
                         indexed_properties: IndexedProperties {
                             geo: None,
                             related_to: None,
@@ -1209,7 +1235,10 @@ mod test {
             parsed_event,
             Event {
                 uid: String::from("event_UID").into(),
-                last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+                last_modified: build_property_from_ical!(
+                    LastModifiedProperty,
+                    "LAST-MODIFIED:20201230T173000Z"
+                ),
 
                 schedule_properties: ScheduleProperties {
                     rrule: Some(build_property_from_ical!(
@@ -1254,7 +1283,10 @@ mod test {
             parsed_event,
             Event {
                 uid: String::from("event_UID").into(),
-                last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+                last_modified: build_property_from_ical!(
+                    LastModifiedProperty,
+                    "LAST-MODIFIED:20201230T173000Z"
+                ),
 
                 schedule_properties: ScheduleProperties {
                     rrule: Some(build_property_from_ical!(
@@ -1315,9 +1347,7 @@ mod test {
 
         assert_eq!(
             parsed_event.override_occurrence(&event_occurrence_override, true),
-            Ok(
-                true,
-            )
+            Ok(true,)
         );
 
         assert_eq!(
@@ -1433,7 +1463,10 @@ mod test {
             parsed_event,
             Event {
                 uid: String::from("event_UID").into(),
-                last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+                last_modified: build_property_from_ical!(
+                    LastModifiedProperty,
+                    "LAST-MODIFIED:20201230T173000Z"
+                ),
 
                 schedule_properties: ScheduleProperties {
                     rrule: Some(build_property_from_ical!(
@@ -1486,7 +1519,10 @@ mod test {
             parsed_event,
             Event {
                 uid: String::from("event_UID").into(),
-                last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+                last_modified: build_property_from_ical!(
+                    LastModifiedProperty,
+                    "LAST-MODIFIED:20201230T173000Z"
+                ),
 
                 schedule_properties: ScheduleProperties {
                     rrule: None,
@@ -1540,7 +1576,10 @@ mod test {
     // Override 100 has all event categories plus CATEGORY_FOUR
     fn build_event_occurrence_override_100() -> EventOccurrenceOverride {
         EventOccurrenceOverride {
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
             indexed_properties: IndexedProperties {
                 geo: None,
                 related_to: None,
@@ -1561,7 +1600,10 @@ mod test {
     // Override 200 has only some event categories (missing CATEGORY_THREE)
     fn build_event_occurrence_override_200() -> EventOccurrenceOverride {
         EventOccurrenceOverride {
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
             indexed_properties: IndexedProperties {
                 geo: None,
                 related_to: None,
@@ -1582,7 +1624,10 @@ mod test {
     // Override 300 has no overridden categories
     fn build_event_occurrence_override_300() -> EventOccurrenceOverride {
         EventOccurrenceOverride {
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
             indexed_properties: IndexedProperties::new(),
             passive_properties: PassiveProperties::new(),
             dtstart: None,
@@ -1594,7 +1639,10 @@ mod test {
     // Override 400 has removed all categories
     fn build_event_occurrence_override_400() -> EventOccurrenceOverride {
         EventOccurrenceOverride {
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
             indexed_properties: IndexedProperties {
                 geo: None,
                 related_to: None,
@@ -1612,7 +1660,10 @@ mod test {
     // Override 500 has no base event categories, but does have CATEGORY_FOUR
     fn build_event_occurrence_override_500() -> EventOccurrenceOverride {
         EventOccurrenceOverride {
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
             indexed_properties: IndexedProperties {
                 geo: None,
                 related_to: None,
@@ -1633,7 +1684,10 @@ mod test {
     fn build_event() -> Event {
         Event {
             uid: String::from("event_UID").into(),
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
 
             schedule_properties: ScheduleProperties {
                 rrule: None,
@@ -1682,13 +1736,11 @@ mod test {
 
         assert_eq!(
             event.prune_event_overrides(125, 400),
-            Ok(
-                vec![
-                    (200, build_event_occurrence_override_200()), // Override 200 has only some event categories (missing CATEGORY_THREE)
-                    (300, build_event_occurrence_override_300()), // Override 300 has no overridden categories
-                    (400, build_event_occurrence_override_400()), // Override 400 has removed all categories
-                ]
-            ),
+            Ok(vec![
+                (200, build_event_occurrence_override_200()), // Override 200 has only some event categories (missing CATEGORY_THREE)
+                (300, build_event_occurrence_override_300()), // Override 300 has no overridden categories
+                (400, build_event_occurrence_override_400()), // Override 400 has removed all categories
+            ]),
         );
 
         assert_eq!(
@@ -1709,13 +1761,15 @@ mod test {
 
         assert_eq!(
             event.prune_event_overrides(125, 120),
-            Err(String::from("Lower bound value: 125 cannot be greater than upper bound value: 120")),
+            Err(String::from(
+                "Lower bound value: 125 cannot be greater than upper bound value: 120"
+            )),
         );
     }
 
     #[test]
     fn test_passive_properties_extract_properties_grouped_by_name() {
-        let passive_properties = PassiveProperties { 
+        let passive_properties = PassiveProperties {
             properties: BTreeSet::from([
                 build_property_from_ical!(PassiveProperty, "DESCRIPTION:Description text."),
                 build_property_from_ical!(PassiveProperty, "SUMMARY:Summary text."),
@@ -1724,7 +1778,7 @@ mod test {
                 build_property_from_ical!(PassiveProperty, "X-SINGLE-PROP:X single prop text."),
                 build_property_from_ical!(PassiveProperty, "X-MULTI-PROP:X multi prop one text."),
                 build_property_from_ical!(PassiveProperty, "X-MULTI-PROP:X multi prop two text."),
-            ])
+            ]),
         };
 
         assert_eq!(
@@ -1732,15 +1786,17 @@ mod test {
             HashMap::from([
                 (
                     String::from("DESCRIPTION"),
-                    vec![
-                        build_property_from_ical!(PassiveProperty, "DESCRIPTION:Description text."),
-                    ],
+                    vec![build_property_from_ical!(
+                        PassiveProperty,
+                        "DESCRIPTION:Description text."
+                    ),],
                 ),
                 (
                     String::from("SUMMARY"),
-                    vec![
-                        build_property_from_ical!(PassiveProperty, "SUMMARY:Summary text."),
-                    ],
+                    vec![build_property_from_ical!(
+                        PassiveProperty,
+                        "SUMMARY:Summary text."
+                    ),],
                 ),
                 (
                     String::from("IMAGE"),
@@ -1751,15 +1807,22 @@ mod test {
                 ),
                 (
                     String::from("X-SINGLE-PROP"),
-                    vec![
-                        build_property_from_ical!(PassiveProperty, "X-SINGLE-PROP:X single prop text."),
-                    ],
+                    vec![build_property_from_ical!(
+                        PassiveProperty,
+                        "X-SINGLE-PROP:X single prop text."
+                    ),],
                 ),
                 (
                     String::from("X-MULTI-PROP"),
                     vec![
-                        build_property_from_ical!(PassiveProperty, "X-MULTI-PROP:X multi prop one text."),
-                        build_property_from_ical!(PassiveProperty, "X-MULTI-PROP:X multi prop two text."),
+                        build_property_from_ical!(
+                            PassiveProperty,
+                            "X-MULTI-PROP:X multi prop one text."
+                        ),
+                        build_property_from_ical!(
+                            PassiveProperty,
+                            "X-MULTI-PROP:X multi prop two text."
+                        ),
                     ],
                 ),
             ]),
@@ -1775,83 +1838,116 @@ mod test {
 
         assert_eq!(
             event.is_last_occurrence_between(125, 120),
-            Err(String::from("Lower bound value: 125 cannot be greater than upper bound value: 120")),
+            Err(String::from(
+                "Lower bound value: 125 cannot be greater than upper bound value: 120"
+            )),
         );
     }
 
     #[test]
     fn test_is_last_occurrence_between_with_no_rrule() {
-        let lower = DateTime::parse_from_rfc2822("1 Jan 2025 09:00:00 +0000").unwrap().timestamp();
-        let upper = DateTime::parse_from_rfc2822("2 Jan 2025 09:00:00 +0000").unwrap().timestamp();
+        let lower = DateTime::parse_from_rfc2822("1 Jan 2025 09:00:00 +0000")
+            .unwrap()
+            .timestamp();
+        let upper = DateTime::parse_from_rfc2822("2 Jan 2025 09:00:00 +0000")
+            .unwrap()
+            .timestamp();
 
         // When no RRULE is set, then a single RDATE is added to the RRULE_SET via
         // ScheduleProperties::parse_rrule()
         let mut event = Event::new(String::from("EVENT_UID"));
 
         // When the RDATE is before `lower`
-        let rrule_set = "DTSTART:20241225T090000Z\nRDATE:20241225T090000Z".parse().unwrap();
+        let rrule_set = "DTSTART:20241225T090000Z\nRDATE:20241225T090000Z"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
 
         // When the RDATE is after `upper`
-        let rrule_set = "DTSTART:20250103T090000Z\nRDATE:20250103T090000Z".parse().unwrap();
+        let rrule_set = "DTSTART:20250103T090000Z\nRDATE:20250103T090000Z"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
 
         // When the RDATE is between `lower` and `upper`
-        let rrule_set = "DTSTART:20250101T093000Z\nRDATE:20250101T093000Z".parse().unwrap();
+        let rrule_set = "DTSTART:20250101T093000Z\nRDATE:20250101T093000Z"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(event.is_last_occurrence_between(lower, upper).unwrap());
     }
 
     #[test]
     fn test_is_last_occurrence_between_with_rrule() {
-        let lower = DateTime::parse_from_rfc2822("1 Jan 2025 09:00:00 +0000").unwrap().timestamp();
-        let upper = DateTime::parse_from_rfc2822("2 Jan 2025 09:00:00 +0000").unwrap().timestamp();
+        let lower = DateTime::parse_from_rfc2822("1 Jan 2025 09:00:00 +0000")
+            .unwrap()
+            .timestamp();
+        let upper = DateTime::parse_from_rfc2822("2 Jan 2025 09:00:00 +0000")
+            .unwrap()
+            .timestamp();
 
         let mut event = Event::new(String::from("EVENT_UID"));
 
         // And last extrapolated date can't be calculated
-        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY".parse().unwrap();
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
 
         // USING COUNT
 
         // And last extrapolated date is before `lower`
-        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=7".parse().unwrap();
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=7"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
 
         // And last extrapolated date is after `upper`
-        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=50".parse().unwrap();
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=50"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
 
         // And last extrapolated date is between `lower` and `upper`
-        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=8".parse().unwrap();
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=8"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(event.is_last_occurrence_between(lower, upper).unwrap());
 
         // And last extrapolated date is between `lower` and `upper` but excluded
-        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=8\nEXDATE:20250101T090000Z".parse().unwrap();
+        let rrule_set =
+            "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=8\nEXDATE:20250101T090000Z"
+                .parse()
+                .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
 
         // USING UNTIL
 
         // And last extrapolated date is before `lower`
-        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;UNTIL=20241231T130000Z".parse().unwrap();
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;UNTIL=20241231T130000Z"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
 
         // And last extrapolated date is after `upper`
-        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;UNTIL=20250103T090000Z".parse().unwrap();
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;UNTIL=20250103T090000Z"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
 
         // And last extrapolated date is between `lower` and `upper`
-        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;UNTIL=20250101T140000Z".parse().unwrap();
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;UNTIL=20250101T140000Z"
+            .parse()
+            .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(event.is_last_occurrence_between(lower, upper).unwrap());
 

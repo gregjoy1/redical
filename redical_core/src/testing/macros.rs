@@ -4,8 +4,11 @@ macro_rules! build_property_from_ical {
         match $property_struct::from_str($property_ical) {
             Ok(property) => property,
             Err(error) => {
-                panic!("Error building property with ical: '{}' error: '{}'", $property_ical, error);
-            },
+                panic!(
+                    "Error building property with ical: '{}' error: '{}'",
+                    $property_ical, error
+                );
+            }
         }
     };
 }

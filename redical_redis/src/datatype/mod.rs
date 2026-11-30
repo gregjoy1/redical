@@ -1,8 +1,7 @@
 use redical_core::Calendar;
 
 use redis_module::{
-    logging,
-    native_types::RedisType, raw, RedisModuleIO, RedisModuleString, RedisModuleTypeMethods,
+    logging, native_types::RedisType, raw, RedisModuleIO, RedisModuleString, RedisModuleTypeMethods,
 };
 
 use std::{
@@ -82,31 +81,25 @@ pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
 /// first attempting the envelope format, then falling back to a bare logical
 /// dump for backward compatibility.
 pub extern "C" fn rdb_load(rdb: *mut raw::RedisModuleIO, _encver: c_int) -> *mut c_void {
-    let Ok(buffer) =
-        raw::load_string_buffer(rdb) else {
-            log::warning("RDB load: failed to read string buffer from RDB");
+    let Ok(buffer) = raw::load_string_buffer(rdb) else {
+        log::warning("RDB load: failed to read string buffer from RDB");
 
-            return null_mut();
-        };
+        return null_mut();
+    };
 
     let bytes: &[u8] = buffer.as_ref();
 
-    let calendar =
-        match bincode::deserialize::<RDBCalendarEnvelope>(bytes) {
-            Ok(envelope) => {
-                load_from_envelope(envelope)
-            },
+    let calendar = match bincode::deserialize::<RDBCalendarEnvelope>(bytes) {
+        Ok(envelope) => load_from_envelope(envelope),
 
-            Err(_) => {
-                log::notice("RDB calendar load: not envelope format, trying logical dump");
+        Err(_) => {
+            log::notice("RDB calendar load: not envelope format, trying logical dump");
 
-                load_from_legacy_logical_dump(bytes)
-            },
-        };
+            load_from_legacy_logical_dump(bytes)
+        }
+    };
 
-    Box::into_raw(
-        Box::new(calendar)
-    ).cast::<c_void>()
+    Box::into_raw(Box::new(calendar)).cast::<c_void>()
 }
 
 /// Restore a Calendar from a versioned envelope. When the build version
@@ -119,63 +112,57 @@ pub(crate) fn load_from_envelope(envelope: RDBCalendarEnvelope) -> Calendar {
     );
 
     if !version_match {
-        let saved   = envelope.version.as_deref().unwrap_or("None");
+        let saved = envelope.version.as_deref().unwrap_or("None");
         let current = BUILD_VERSION.unwrap_or("None");
 
-        log::warning(
-            &format!("RDB load: fast path skipped (version build digest mismatch: {saved} vs {current})")
-        );
+        log::warning(&format!(
+            "RDB load: fast path skipped (version build digest mismatch: {saved} vs {current})"
+        ));
     } else {
-        let result =
-            catch_unwind(
-                AssertUnwindSafe(|| -> Result<Calendar, String> {
-                    let mut calendar = bincode::deserialize::<Calendar>(&envelope.raw_dump)
-                        .map_err(|error| format!("{error}"))?;
+        let result = catch_unwind(AssertUnwindSafe(|| -> Result<Calendar, String> {
+            let mut calendar = bincode::deserialize::<Calendar>(&envelope.raw_dump)
+                .map_err(|error| format!("{error}"))?;
 
-                    calendar.validate_and_rebuild_indexes()
-                        .map_err(|error| error.to_string())?;
+            calendar
+                .validate_and_rebuild_indexes()
+                .map_err(|error| error.to_string())?;
 
-                    Ok(calendar)
-                })
-            );
+            Ok(calendar)
+        }));
 
         match result {
-            Ok(
-                Ok(calendar)
-            ) => {
+            Ok(Ok(calendar)) => {
                 log::debug("RDB load: fast path OK");
 
                 return calendar;
-            },
+            }
 
-            Ok(
-                Err(error)
-            ) => {
-                log::warning(
-                    &format!("RDB load: fast path failed ({error}), using logical dump fallback")
-                );
-            },
+            Ok(Err(error)) => {
+                log::warning(&format!(
+                    "RDB load: fast path failed ({error}), using logical dump fallback"
+                ));
+            }
 
             Err(panic_payload) => {
-                let message =
-                    if let Some(panic_error_message) = panic_payload.downcast_ref::<&str>() {
-                        (*panic_error_message).to_string()
-                    } else if let Some(panic_error_message) = panic_payload.downcast_ref::<String>() {
-                        panic_error_message.clone()
-                    } else {
-                        String::from("unknown panic")
-                    };
+                let message = if let Some(panic_error_message) =
+                    panic_payload.downcast_ref::<&str>()
+                {
+                    (*panic_error_message).to_string()
+                } else if let Some(panic_error_message) = panic_payload.downcast_ref::<String>() {
+                    panic_error_message.clone()
+                } else {
+                    String::from("unknown panic")
+                };
 
                 log::warning(
                     &format!("RDB load: fast path panicked (payload: '{message}'), using logical dump fallback")
                 );
-            },
+            }
         }
     }
 
-    Calendar::try_from(&envelope.logical_dump).unwrap_or_else(|error| {
-        panic!("RDB load: logical dump fallback failed: {error}")
-    })
+    Calendar::try_from(&envelope.logical_dump)
+        .unwrap_or_else(|error| panic!("RDB load: logical dump fallback failed: {error}"))
 }
 
 /// Restore a Calendar from a bare logical dump (portable iCal representation)
@@ -199,17 +186,15 @@ pub unsafe extern "C" fn rdb_save(rdb: *mut raw::RedisModuleIO, value: *mut c_vo
 
     let raw_dump = bincode::serialize(calendar).unwrap();
 
-    let rdb_calendar =
-        RDBCalendar::try_from(calendar).unwrap_or_else(|error| {
-            panic!("rdb_save failed for Calendar with error: {error:#?}");
-        });
+    let rdb_calendar = RDBCalendar::try_from(calendar).unwrap_or_else(|error| {
+        panic!("rdb_save failed for Calendar with error: {error:#?}");
+    });
 
-    let envelope =
-        RDBCalendarEnvelope {
-            version:      BUILD_VERSION.map(String::from),
-            raw_dump,
-            logical_dump: rdb_calendar,
-        };
+    let envelope = RDBCalendarEnvelope {
+        version: BUILD_VERSION.map(String::from),
+        raw_dump,
+        logical_dump: rdb_calendar,
+    };
 
     let bytes = bincode::serialize(&envelope).unwrap();
 
@@ -273,12 +258,12 @@ mod load_tests {
 
     #[test]
     fn load_from_envelope_with_none_version_uses_logical_dump_fallback() {
-        let calendar     = build_test_calendar();
+        let calendar = build_test_calendar();
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
-        let raw_dump     = bincode::serialize(&calendar).unwrap();
+        let raw_dump = bincode::serialize(&calendar).unwrap();
 
         let envelope = RDBCalendarEnvelope {
-            version:      None,
+            version: None,
             raw_dump,
             logical_dump: rdb_calendar,
         };
@@ -290,9 +275,9 @@ mod load_tests {
 
     #[test]
     fn load_from_legacy_logical_dump_produces_correct_calendar() {
-        let calendar     = build_test_calendar();
+        let calendar = build_test_calendar();
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
-        let bytes        = bincode::serialize(&rdb_calendar).unwrap();
+        let bytes = bincode::serialize(&rdb_calendar).unwrap();
 
         let result = load_from_legacy_logical_dump(&bytes);
 
@@ -301,15 +286,15 @@ mod load_tests {
 
     #[test]
     fn load_from_envelope_with_corrupted_raw_dump_falls_back_to_logical_dump() {
-        let calendar     = build_test_calendar();
+        let calendar = build_test_calendar();
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
 
         // BUILD_VERSION is None in tests, so we can't trigger the fast path directly.
         // Instead, test the logical dump fallback: even with garbage raw_dump, the
         // envelope's logical_dump produces the correct Calendar.
         let envelope = RDBCalendarEnvelope {
-            version:      None,
-            raw_dump:     vec![0xFF, 0xFF, 0xFF],
+            version: None,
+            raw_dump: vec![0xFF, 0xFF, 0xFF],
             logical_dump: rdb_calendar,
         };
 
@@ -340,17 +325,17 @@ mod load_tests {
 
     #[test]
     fn envelope_round_trip_produces_correct_calendar() {
-        let calendar     = build_test_calendar();
+        let calendar = build_test_calendar();
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
-        let raw_dump     = bincode::serialize(&calendar).unwrap();
+        let raw_dump = bincode::serialize(&calendar).unwrap();
 
         let envelope = RDBCalendarEnvelope {
-            version:      BUILD_VERSION.map(String::from),
+            version: BUILD_VERSION.map(String::from),
             raw_dump,
             logical_dump: rdb_calendar,
         };
 
-        let bytes        = bincode::serialize(&envelope).unwrap();
+        let bytes = bincode::serialize(&envelope).unwrap();
         let deserialized = bincode::deserialize::<RDBCalendarEnvelope>(&bytes).unwrap();
 
         let result = load_from_envelope(deserialized);
