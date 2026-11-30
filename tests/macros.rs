@@ -1115,7 +1115,7 @@ macro_rules! assert_error_returned {
             panic!("Expected returned error: {}", $expected_error);
         }
 
-        assert_eq!(expected_error_result.unwrap_err().to_string(), $expected_error);
+        assert_eq!(utils::redis_error_message(&expected_error_result.unwrap_err()), $expected_error);
     }
 }
 

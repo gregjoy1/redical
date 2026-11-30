@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 
-use redis::Connection;
+use redis::{Connection, RedisError};
 use std::fs;
 use std::thread;
 use std::path::PathBuf;
@@ -101,6 +101,15 @@ pub fn delete_existing_test_rdb_dump() -> Result<()> {
     Ok(())
 }
 
+// redis 1.x quotes the error code when displaying a server error, e.g. `"Error": detail`.
+// Rebuild the unquoted `code: detail` format that the test assertions expect.
+pub fn redis_error_message(error: &RedisError) -> String {
+    match (error.code(), error.detail()) {
+        (Some(code), Some(detail)) => format!("{code}: {detail}"),
+        _ => error.to_string(),
+    }
+}
+
 // Get connection to Redis
 pub fn get_redis_connection(port: u16) -> Result<Connection> {
     let client = redis::Client::open(format!("redis://127.0.0.1:{port}/"))?;
@@ -140,7 +149,7 @@ pub fn listen_for_keyspace_events(port: u16, mut handler: impl FnMut(&mut Arc<Mu
         .arg("SET")
         .arg(b"notify-keyspace-events")
         .arg("Kegd")
-        .execute(&mut connection);
+        .exec(&mut connection)?;
 
     let join_handle = thread::spawn(move || {
         let mut pub_sub = connection.as_pubsub();

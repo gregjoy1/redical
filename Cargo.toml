@@ -21,7 +21,7 @@ pretty_assertions_sorted = "1.2.3"
 anyhow = "1"
 redis-module-macros = "2.0.4"
 redis-module = "2.0.4"
-redis = "0.23"
+redis = "1.8.3"
 itertools = "0.12.1"
 lazy_static = "1.4.0"
 

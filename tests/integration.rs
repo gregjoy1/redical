@@ -2548,7 +2548,7 @@ mod integration {
                     .arg("TEST_CALENDAR_UID")
                     .arg("X-RELATED-TO;RELTYPE=PARENT:PARENT_UID")
                     .query(connection)
-                    .map_err(|error| error.to_string());
+                    .map_err(|error| utils::redis_error_message(&error));
 
             assert_eq!(
                 disabled_query_result,
@@ -2815,7 +2815,7 @@ mod integration {
             redis::cmd("EXPIRE")
                 .arg("TEST_CALENDAR_UID")
                 .arg(0)
-                .execute(connection);
+                .exec(connection)?;
 
             assert_calendar_nil!(connection, "TEST_CALENDAR_UID");
 
@@ -2836,14 +2836,14 @@ mod integration {
                 .arg("SET")
                 .arg(b"maxmemory-policy")
                 .arg("allkeys-random")
-                .execute(connection);
+                .exec(connection)?;
 
             // Update Redis configured max memory to an absurdly low amount to force key eviction.
             redis::cmd("CONFIG")
                 .arg("SET")
                 .arg(b"maxmemory")
                 .arg("1kb")
-                .execute(connection);
+                .exec(connection)?;
 
             assert_keyspace_events_published!(
                 message_queue,
@@ -2865,7 +2865,7 @@ mod integration {
                 .arg("SET")
                 .arg(b"maxmemory")
                 .arg("0")
-                .execute(connection);
+                .exec(connection)?;
 
             Ok(())
         })
@@ -2898,7 +2898,7 @@ mod integration {
             .arg("SET")
             .arg(b"REDICAL.ICAL-PARSER-TIMEOUT-MS")
             .arg("1")
-            .execute(connection);
+            .exec(connection)?;
 
         {
             // Nonsense iCal added to this to add to the burden of the iCal parser.
@@ -2927,7 +2927,7 @@ mod integration {
                         ].join(" ").to_string()
                     )
                     .query(connection)
-                    .map_err(|redis_error| redis_error.to_string());
+                    .map_err(|redis_error| utils::redis_error_message(&redis_error));
 
             assert_eq!(
                 event_set_result,
@@ -2952,7 +2952,7 @@ mod integration {
                         ].join(" ").to_string()
                     )
                     .query(connection)
-                    .map_err(|redis_error| redis_error.to_string());
+                    .map_err(|redis_error| utils::redis_error_message(&redis_error));
 
             assert_eq!(
                 event_occurrence_override_set_result,
@@ -2978,7 +2978,7 @@ mod integration {
                         ].join(" ").to_string()
                     )
                     .query(connection)
-                    .map_err(|redis_error| redis_error.to_string());
+                    .map_err(|redis_error| utils::redis_error_message(&redis_error));
 
             assert_eq!(
                 calendar_query_result,
@@ -2991,7 +2991,7 @@ mod integration {
             .arg("SET")
             .arg(b"REDICAL.ICAL-PARSER-TIMEOUT-MS")
             .arg("1")
-            .execute(connection);
+            .exec(connection)?;
 
         Ok(())
     }
