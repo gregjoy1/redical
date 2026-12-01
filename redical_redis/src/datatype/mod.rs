@@ -339,6 +339,19 @@ mod load_tests {
         }
     }
 
+    // If this fails, the raw bincode layout of Calendar changed. Bump RAW_FORMAT_VERSION and add a
+    // fixture for the new version, so dumps saved with the old layout skip the fast path.
+    #[test]
+    fn raw_dump_matches_pinned_fixture_bytes() {
+        let fixture = fixture_path(&format!("rdb_calendar_raw_dump_{RAW_FORMAT_VERSION}.bin"));
+
+        let bytes = std::fs::read(&fixture).unwrap_or_else(|error| {
+            panic!("no raw dump fixture for {RAW_FORMAT_VERSION} at {fixture:?}: {error}")
+        });
+
+        assert_eq!(rdb_codec::encode(&build_test_calendar()).unwrap(), bytes);
+    }
+
     // The raw and logical dumps hold different Calendars, so the result shows which path ran.
     #[test]
     fn load_from_envelope_with_current_raw_format_version_uses_raw_dump() {
