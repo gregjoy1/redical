@@ -139,7 +139,13 @@ impl ParserContext {
     /// Parses the head of the property that ends a free-text value: whitespace (or a `)` in a
     /// Query Group), a known property name, any params, and `:`. It never parses the value, so
     /// each check stays short (ADR 0002).
-    fn property_head_lookahead(self, input: ParserInput) -> ParserResult<()> {
+    ///
+    /// `brackets_balanced` says whether the `(` and `)` in the value so far are balanced.
+    fn property_head_lookahead(
+        self,
+        input: ParserInput,
+        brackets_balanced: bool,
+    ) -> ParserResult<()> {
         use grammar::{iana_token, wsp, wsp_1_1};
         use nom::combinator::value;
         use nom::sequence::preceded;
@@ -149,7 +155,7 @@ impl ParserContext {
         match self {
             ParserContext::Event => preceded(wsp_1_1, EventProperty::parse_head).parse(input),
 
-            ParserContext::Query => QueryProperty::boundary_lookahead(input),
+            ParserContext::Query => QueryProperty::boundary_lookahead(input, brackets_balanced),
 
             ParserContext::None => {
                 value((), preceded(wsp, content_line::property_head(iana_token))).parse(input)
@@ -293,22 +299,32 @@ where
     let mut stretch = input;
     let mut stretch_start = 0;
 
-    let candidates = input
-        .wrapped_grapheme_indices(true)
-        .filter(|(_, grapheme)| grapheme.starts_with(|char| context.is_boundary_char(char)));
+    // Counted as the scan goes, so the balance check never re-reads the value.
+    let mut open_brackets: usize = 0;
 
-    for (candidate, _) in candidates {
-        match value_parser.parse(stretch.take(candidate - stretch_start)) {
-            Ok((unparsed, _)) if unparsed.is_empty() => {}
-            Ok((unparsed, _)) => return candidate - unparsed.len(),
-            Err(_) => return stretch_start,
+    for (candidate, grapheme) in input.wrapped_grapheme_indices(true) {
+        if grapheme.starts_with(|char| context.is_boundary_char(char)) {
+            match value_parser.parse(stretch.take(candidate - stretch_start)) {
+                Ok((unparsed, _)) if unparsed.is_empty() => {}
+                Ok((unparsed, _)) => return candidate - unparsed.len(),
+                Err(_) => return stretch_start,
+            }
+
+            stretch = stretch.take_from(candidate - stretch_start);
+            stretch_start = candidate;
+
+            if context
+                .property_head_lookahead(stretch, open_brackets == 0)
+                .is_ok()
+            {
+                return candidate;
+            }
         }
 
-        stretch = stretch.take_from(candidate - stretch_start);
-        stretch_start = candidate;
-
-        if context.property_head_lookahead(stretch).is_ok() {
-            return candidate;
+        match grapheme {
+            "(" => open_brackets += 1,
+            ")" => open_brackets = open_brackets.saturating_sub(1),
+            _ => {}
         }
     }
 

@@ -1,9 +1,9 @@
 use std::str::FromStr;
 
 use nom::branch::alt;
-use nom::combinator::{all_consuming, eof, map, opt, peek, recognize, value, verify};
-use nom::multi::{many0, many1, separated_list1};
-use nom::sequence::{pair, preceded};
+use nom::combinator::{all_consuming, map, opt, peek, recognize, value, verify};
+use nom::multi::{many0, separated_list1};
+use nom::sequence::preceded;
 use nom::Parser;
 
 pub mod where_properties_group;
@@ -83,28 +83,28 @@ pub(crate) const QUERY_PROPERTY_NAMES: &[&str] = &[
 
 impl QueryProperty {
     /// Checks whether a free-text value ends here, at whitespace or a `)`.
-    pub(crate) fn boundary_lookahead(input: ParserInput) -> ParserResult<()> {
-        value(
-            (),
-            alt((
-                preceded(wsp, Self::parse_head),
-                // Ends the value at closing bracket(s) inside a Query Group when they are
-                // followed by the end of the input, an operator, or a property head.
-                // Outside a Query Group, `)` is literal text (ADR 0002).
-                recognize(preceded(
-                    (opt(wsp), inside_query_group),
-                    pair(
-                        many1(recognize(pair(tag(")"), opt(wsp)))),
-                        alt((
-                            recognize(WhereOperator::parse_ical),
-                            recognize(property_head(iana_token)),
-                            recognize(Self::parse_head),
-                            eof,
-                        )),
-                    ),
-                )),
-            )),
-        )
+    ///
+    /// Inside a Query Group, a `)` ends the value when the value's own brackets are balanced, so
+    /// the `)` closes the group. Outside a Query Group, `)` is literal text (ADR 0002).
+    pub(crate) fn boundary_lookahead(
+        input: ParserInput,
+        brackets_balanced: bool,
+    ) -> ParserResult<()> {
+        let closes_query_group = |input| {
+            if !brackets_balanced {
+                return Err(nom::Err::Error(ParserError::new(
+                    String::from("brackets in the value are not balanced"),
+                    input,
+                )));
+            }
+
+            value((), (opt(wsp), inside_query_group, tag(")"))).parse(input)
+        };
+
+        alt((
+            value((), preceded(wsp, Self::parse_head)),
+            closes_query_group,
+        ))
         .parse(input)
     }
 
@@ -482,7 +482,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "issue 07: OR ( ends the category before the bracketed text"]
     fn query_properties_from_str_with_operator_and_brackets_inside_a_category() {
         assert_eq!(
             QueryProperties::from_str("X-CATEGORIES:A OR (B) X-CLASS:PUBLIC"),
@@ -494,7 +493,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "issue 07: a balanced closing bracket inside a Query Group ends the group"]
     fn query_properties_from_str_with_balanced_brackets_inside_a_query_group() {
         assert_eq!(
             QueryProperties::from_str("(X-CATEGORIES:Fun (for kids))"),
@@ -506,6 +504,17 @@ mod tests {
                     )],
                 }
             )])),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_balanced_brackets_in_each_category_inside_a_query_group() {
+        assert_eq!(
+            QueryProperties::from_str("(X-CATEGORIES:Fun (for kids),Art (paint))")
+                .map(|query| query.render_ical()),
+            Ok(String::from(
+                "(X-CATEGORIES;OP=AND:Art (paint),Fun (for kids))"
+            )),
         );
     }
 
