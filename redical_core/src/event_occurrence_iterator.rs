@@ -318,11 +318,11 @@ impl<'a> Iterator for EventOccurrenceIterator<'a> {
                     }
                 }
 
-                let event_occurrenece_override =
+                let event_occurrence_override =
                     self.event_occurrence_overrides.get(&dtstart_timestamp);
 
-                if let Some(event_occurrenece_override) = event_occurrenece_override {
-                    duration = match event_occurrenece_override.get_duration_in_seconds() {
+                if let Some(event_occurrence_override) = event_occurrence_override {
+                    duration = match event_occurrence_override.get_duration_in_seconds() {
                         Some(duration) => duration,
                         _ => self.base_duration,
                     };
@@ -345,7 +345,7 @@ impl<'a> Iterator for EventOccurrenceIterator<'a> {
                 return Some((
                     dtstart_timestamp,
                     dtstart_timestamp + duration,
-                    event_occurrenece_override,
+                    event_occurrence_override,
                 ));
             } else {
                 self.is_ended = true;
