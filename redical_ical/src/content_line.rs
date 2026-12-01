@@ -1,4 +1,4 @@
-use nom::combinator::{cut, map};
+use nom::combinator::{cut, map, recognize};
 use nom::error::context;
 use nom::multi::many0;
 use nom::sequence::preceded;
@@ -9,8 +9,8 @@ use crate::grammar::{colon, name, param, semicolon, tag, value, x_name};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    impl_icalendar_entity_traits, terminated_lookahead, ICalendarEntity, ParserError, ParserInput,
-    ParserResult, RenderingContext,
+    impl_icalendar_entity_traits, terminated_at_property_head, ICalendarEntity, ParserError,
+    ParserInput, ParserResult, RenderingContext,
 };
 
 #[derive(Debug, Clone, Eq, PartialEq, Default, Ord, PartialOrd, Serialize, Deserialize)]
@@ -174,16 +174,24 @@ impl ContentLine {
                 (
                     name_parser,
                     ContentLineParams::parse_ical,
-                    preceded(
-                        colon,
-                        terminated_lookahead(value, input.extra.terminating_property_lookahead()),
-                    ),
+                    preceded(colon, terminated_at_property_head(value)),
                 ),
                 ContentLine::from,
             ),
         )
         .parse(input)
     }
+}
+
+/// Parses a property head: a name from `name_parser`, any params, and `:`. A head never
+/// includes the value.
+pub(crate) fn property_head<'a, N>(
+    name_parser: N,
+) -> impl Parser<ParserInput<'a>, Output = ParserInput<'a>, Error = ParserError<'a>>
+where
+    N: Parser<ParserInput<'a>, Output = ParserInput<'a>, Error = ParserError<'a>>,
+{
+    recognize((name_parser, ContentLineParams::parse_ical, colon))
 }
 
 impl ContentLine {

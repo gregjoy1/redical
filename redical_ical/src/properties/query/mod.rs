@@ -1,9 +1,8 @@
 use std::str::FromStr;
 
 use nom::branch::alt;
-use nom::combinator::{all_consuming, eof, map, opt, recognize};
-use nom::error::context;
-use nom::multi::{many1, separated_list1};
+use nom::combinator::{all_consuming, eof, map, opt, peek, recognize, value, verify};
+use nom::multi::{many0, many1, separated_list1};
 use nom::sequence::{pair, preceded};
 use nom::Parser;
 
@@ -22,7 +21,8 @@ pub mod x_tzid;
 pub mod x_uid;
 pub mod x_until;
 
-use crate::grammar::{contentline, tag, wsp, wsp_1_1};
+use crate::content_line::property_head;
+use crate::grammar::{iana_token, tag, wsp};
 
 pub use where_properties_group::{GroupedWhereProperty, WherePropertiesGroup};
 pub use x_categories::{XCategoriesProperty, XCategoriesPropertyParams};
@@ -65,7 +65,6 @@ pub enum QueryProperty {
 
 /// The property names that `QueryProperty::parse_ical` and `GroupedWhereProperty::parse_ical`
 /// accept. The `-NOT` forms are left out, so a head parser must match them separately.
-#[allow(dead_code)]
 pub(crate) const QUERY_PROPERTY_NAMES: &[&str] = &[
     "X-OFFSET",
     "X-LIMIT",
@@ -83,55 +82,48 @@ pub(crate) const QUERY_PROPERTY_NAMES: &[&str] = &[
 ];
 
 impl QueryProperty {
-    pub fn parser_context_property_lookahead(input: ParserInput) -> ParserResult<ParserInput> {
-        context(
-            "QUERY PARSER CONTEXT",
-            recognize(preceded(
-                opt(wsp_1_1),
-                alt((
-                    // Terminate on operator and opening bracket (grouped where property)
-                    // e.g. `OR (` or `AND (`
-                    recognize((WhereOperator::parse_ical, opt(wsp), tag("("))),
-                    // Terminate on multiple opening brackets (grouped where property)
-                    // e.g. `( ((`
-                    recognize((
-                        opt(wsp),
-                        tag("("),
-                        opt(wsp),
-                        GroupedWhereProperty::parse_ical,
-                    )),
-                    // Terminate on closing bracket(s) found followed by:
-                    // * End of line
-                    // * Content line
-                    // * Opening bracket (grouped where property)
-                    //
-                    // Outside a Query Group, `)` is literal text (ADR 0002).
-                    recognize(preceded(
-                        inside_query_group,
-                        pair(
-                            many1(recognize(pair(tag(")"), opt(wsp)))),
-                            alt((
-                                recognize(preceded(
-                                    opt(wsp),
-                                    alt((
-                                        recognize(WhereOperator::parse_ical),
-                                        recognize(contentline),
-                                        recognize(GroupedWhereProperty::parse_ical),
-                                    )),
-                                )),
-                                eof,
-                            )),
-                        ),
-                    )),
-                    // Terminate on grouped where property
-                    // e.g. `(X-CATEGORY:ONE)`
-                    recognize(GroupedWhereProperty::parse_ical),
-                    // Terminate on query property
-                    // e.g. `X-CATEGORY:ONE`
-                    recognize(QueryProperty::parse_ical),
+    /// Checks whether a free-text value ends here, at whitespace or a `)`.
+    pub(crate) fn boundary_lookahead(input: ParserInput) -> ParserResult<()> {
+        value(
+            (),
+            alt((
+                preceded(wsp, Self::parse_head),
+                // Ends the value at closing bracket(s) inside a Query Group when they are
+                // followed by the end of the input, an operator, or a property head.
+                // Outside a Query Group, `)` is literal text (ADR 0002).
+                recognize(preceded(
+                    (opt(wsp), inside_query_group),
+                    pair(
+                        many1(recognize(pair(tag(")"), opt(wsp)))),
+                        alt((
+                            recognize(WhereOperator::parse_ical),
+                            recognize(property_head(iana_token)),
+                            recognize(Self::parse_head),
+                            eof,
+                        )),
+                    ),
                 )),
             )),
         )
+        .parse(input)
+    }
+
+    /// Parses the head of a query property: an optional `AND` or `OR`, any number of `(`, a
+    /// name from `QUERY_PROPERTY_NAMES` with an optional `-NOT`, any params, and `:`.
+    fn parse_head(input: ParserInput) -> ParserResult<ParserInput> {
+        let is_query_property_name = |name: &ParserInput| {
+            let name = name.fragment();
+            let name = name.strip_suffix("-NOT").unwrap_or(name);
+
+            QUERY_PROPERTY_NAMES.contains(&name)
+        };
+
+        recognize((
+            opt((WhereOperator::parse_ical, alt((wsp, peek(tag("(")))))),
+            many0((opt(wsp), tag("("))),
+            opt(wsp),
+            property_head(verify(iana_token, is_query_property_name)),
+        ))
         .parse(input)
     }
 }
@@ -451,7 +443,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "issue 06: the lookahead matches a property name inside a word"]
     fn query_properties_from_str_with_property_name_inside_a_category() {
         assert_eq!(
             QueryProperties::from_str("X-CATEGORIES:MAX-LIMIT:5"),
@@ -469,7 +460,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "issue 06: a malformed next property is read as part of the category"]
     fn query_properties_from_str_with_malformed_property_after_a_category() {
         let result = QueryProperties::from_str("X-CATEGORIES:foo X-LIMIT:abc");
 

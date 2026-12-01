@@ -102,7 +102,7 @@ use nom::sequence::{pair, preceded};
 
 **Doc comments (`///`):**
 - Used for public utility functions and trait methods where behaviour needs elaboration: `/// Converts the DateTime to the provided timezone.`
-- Includes doc-test examples in `///` blocks for public parser utilities (`map_err`, `terminated_lookahead`)
+- Includes doc-test examples in `///` blocks for public parser utilities (`map_err`)
 - `// TODO:` comments mark known incomplete work (see CONCERNS.md)
 
 **Inline comments:** Brief explanatory notes on non-obvious logic, e.g. timezone fallback chains, match arm groupings.

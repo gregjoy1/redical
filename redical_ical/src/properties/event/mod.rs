@@ -1,10 +1,8 @@
 use std::str::FromStr;
 
 use nom::branch::alt;
-use nom::combinator::{all_consuming, map, recognize};
-use nom::error::context;
+use nom::combinator::{all_consuming, map, value, verify};
 use nom::multi::separated_list0;
-use nom::sequence::preceded;
 use nom::Parser;
 
 mod dtend;
@@ -23,7 +21,7 @@ mod related_to;
 
 mod passive;
 
-use crate::grammar::{wsp, wsp_1_1};
+use crate::grammar::{iana_token, wsp, x_name};
 
 pub use dtend::{DTEndProperty, DTEndPropertyParams};
 pub use dtstart::{DTStartProperty, DTStartPropertyParams};
@@ -39,7 +37,7 @@ pub use geo::{GeoProperty, GeoPropertyParams};
 pub use location_type::{LocationTypeProperty, LocationTypePropertyParams};
 pub use related_to::{RelatedToProperty, RelatedToPropertyParams};
 
-use crate::content_line::ContentLine;
+use crate::content_line::property_head;
 
 pub use passive::PassiveProperty;
 
@@ -73,7 +71,6 @@ pub enum EventProperty {
 
 /// The property names that `EventProperty::parse_ical` accepts, apart from X-names.
 /// Any X-name is a `PassiveProperty::X`, so a head parser must match X-names separately.
-#[allow(dead_code)]
 pub(crate) const EVENT_PROPERTY_NAMES: &[&str] = &[
     "UID",
     "LAST-MODIFIED",
@@ -145,30 +142,17 @@ pub(crate) const EVENT_PROPERTY_NAMES: &[&str] = &[
 ];
 
 impl EventProperty {
-    pub fn parser_context_property_lookahead(input: ParserInput) -> ParserResult<ParserInput> {
-        // dbg!(&input.len(), &input.extra);
-        context(
-            "EVENT PARSER CONTEXT",
-            preceded(
-                wsp_1_1,
-                alt((
-                    recognize(ContentLine::parse_ical_for_property("UID")),
-                    recognize(ContentLine::parse_ical_for_property("LAST-MODIFIED")),
-                    recognize(ContentLine::parse_ical_for_property("DTSTART")),
-                    recognize(ContentLine::parse_ical_for_property("DTEND")),
-                    recognize(ContentLine::parse_ical_for_property("EXDATE")),
-                    recognize(ContentLine::parse_ical_for_property("RDATE")),
-                    recognize(ContentLine::parse_ical_for_property("DURATION")),
-                    recognize(ContentLine::parse_ical_for_property("RRULE")),
-                    recognize(ContentLine::parse_ical_for_property("EXRULE")),
-                    recognize(ContentLine::parse_ical_for_property("CATEGORIES")),
-                    recognize(ContentLine::parse_ical_for_property("LOCATION-TYPE")),
-                    recognize(ContentLine::parse_ical_for_property("CLASS")),
-                    recognize(ContentLine::parse_ical_for_property("GEO")),
-                    recognize(ContentLine::parse_ical_for_property("RELATED-TO")),
-                    recognize(PassiveProperty::parse_ical),
-                )),
-            ),
+    /// Parses the head of an event property: a name from `EVENT_PROPERTY_NAMES` or any X-name,
+    /// any params, and `:`.
+    pub(crate) fn parse_head(input: ParserInput) -> ParserResult<()> {
+        let is_event_property_name = |name: &ParserInput| {
+            EVENT_PROPERTY_NAMES.contains(name.fragment())
+                || all_consuming(x_name).parse(*name).is_ok()
+        };
+
+        value(
+            (),
+            property_head(verify(iana_token, is_event_property_name)),
         )
         .parse(input)
     }
