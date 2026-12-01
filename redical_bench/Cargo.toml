@@ -1,0 +1,18 @@
+[package]
+name = "redical_bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+serde = { workspace = true }
+serde_json = "1.0.154"
+
+[dev-dependencies]
+redical_core = { path = "../redical_core" }
+
+[[bin]]
+name = "seeder"
+path = "src/bin/seeder.rs"
