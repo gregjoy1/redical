@@ -507,6 +507,8 @@ impl EventQuery {
                 None => point.data.to_owned(),
             };
 
+            let mut point_events: Vec<&Box<Event>> = Vec::new();
+
             for (event_uid, indexed_conclusion) in &current_inverted_index_calendar_term.events {
                 // We only care about matching base properties defined on the Event, not any
                 // occurrence specific overrides - we are querying the events not the event
@@ -528,14 +530,22 @@ impl EventQuery {
                     &lower_bound_filter_condition,
                     &upper_bound_filter_condition,
                 ) {
-                    if query_results.len() >= self.limit {
-                        break 'outer;
-                    }
-
-                    // TODO: Consider maybe reusing the distance available from iterator instead of
-                    //       wastefully re-calculating it.
-                    query_results.push(*event.to_owned());
+                    point_events.push(event);
                 }
+            }
+
+            // Every event at this point is the same distance away, so sorting them here makes the
+            // push order match the result order. X-LIMIT and X-OFFSET rely on that.
+            sort_by_dtstart_then_uid(&mut point_events);
+
+            for event in point_events {
+                if query_results.len() >= self.limit {
+                    break 'outer;
+                }
+
+                // TODO: Consider maybe reusing the distance available from iterator instead of
+                //       wastefully re-calculating it.
+                query_results.push(*event.to_owned());
             }
         }
 
@@ -1778,6 +1788,19 @@ mod test {
     fn test_limit_breaks_dtstart_geo_dist_ties_by_uid() {
         assert_query_always_returns(
             "X-CLASS:PUBLIC X-LIMIT:3 X-OFFSET:3 X-ORDER-BY:DTSTART-GEO-DIST;51.5;-0.1",
+            &["EVENT_C", "EVENT_D", "EVENT_E"],
+        );
+    }
+
+    #[test]
+    fn test_limit_breaks_geo_dist_dtstart_ties_by_uid() {
+        assert_query_always_returns(
+            "X-CLASS:PUBLIC X-LIMIT:3 X-ORDER-BY:GEO-DIST-DTSTART;51.5;-0.1",
+            &["EVENT_EARLY", "EVENT_A", "EVENT_B"],
+        );
+
+        assert_query_always_returns(
+            "X-CLASS:PUBLIC X-LIMIT:3 X-OFFSET:3 X-ORDER-BY:GEO-DIST-DTSTART;51.5;-0.1",
             &["EVENT_C", "EVENT_D", "EVENT_E"],
         );
     }
