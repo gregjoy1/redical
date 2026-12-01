@@ -1,6 +1,7 @@
 use nom::branch::alt;
 use nom::combinator::map;
 use nom::error::context;
+use nom::Parser;
 
 use crate::grammar::{iana_token, tag, x_name};
 
@@ -41,7 +42,7 @@ impl ICalendarEntity for Reltype {
                 )),
                 "expected either \"PARENT\", \"CHILD\", \"SIBLING\" or iCalendar RFC-5545 X-NAME or IANA-TOKEN chars",
             ),
-        )(input)
+        ).parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {

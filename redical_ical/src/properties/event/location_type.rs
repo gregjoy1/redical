@@ -5,6 +5,7 @@ use nom::combinator::{cut, map, opt, recognize};
 use nom::error::context;
 use nom::multi::separated_list1;
 use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
@@ -126,7 +127,8 @@ impl ICalendarEntity for LocationTypeProperty {
                     },
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

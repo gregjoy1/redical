@@ -6,14 +6,14 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [workspace.dependencies]
-serde = { version = "1.0.162", features = ["derive"] }
-chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1.0.229", features = ["derive"] }
+chrono = { version = "0.4.45", features = ["serde"] }
 chrono-tz = "0.10"
 pretty_assertions_sorted = "1.2.3"
-anyhow = "1"
+anyhow = "1.0.105"
 redis = "1.8.3"
-itertools = "0.12.1"
-lazy_static = "1.4.0"
+itertools = "0.15"
+lazy_static = "1.5.1"
 
 # For tests directory.
 [dev-dependencies]

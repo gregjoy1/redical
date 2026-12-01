@@ -145,7 +145,7 @@ macro_rules! define_property_params_ical_parser {
                 remaining = new_remaining;
 
                 $(
-                    match $parser_expr(remaining) {
+                    match nom::Parser::parse(&mut $parser_expr, remaining) {
                         Ok((new_remaining, key_value)) => {
                             remaining = new_remaining;
 

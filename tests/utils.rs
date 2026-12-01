@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 
 use redis::{Connection, RedisError};
 use std::collections::VecDeque;
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Ensure child process is killed both on normal exit and when panicking due to a failed test.
 pub struct ChildGuard {
@@ -38,6 +38,21 @@ pub fn test_port() -> u16 {
             .unwrap_or_else(|_| panic!("REDICAL_TEST_PORT is not a valid port: {port}")),
         Err(_) => DEFAULT_TEST_PORT,
     }
+}
+
+/// `LAST-MODIFIED` value the server gives a command sent straight after this call.
+///
+/// The server stamps the current time to the second. Waiting for the start of the next second
+/// stops the clock ticking over between this call and the server handling the command.
+pub fn expected_default_last_modified() -> String {
+    let millis_into_second = chrono::Utc::now().timestamp_subsec_millis();
+
+    thread::sleep(Duration::from_millis(u64::from(1_000 - millis_into_second)));
+
+    format!(
+        "LAST-MODIFIED:{}",
+        chrono::Utc::now().format("%Y%m%dT%H%M%SZ")
+    )
 }
 
 /// Temporary directory that holds the RDB dumps of the test redis servers for one test run.
@@ -77,7 +92,47 @@ fn test_dump_dir_path() -> PathBuf {
     std::env::temp_dir().join(format!("redical-test-{}", std::process::id()))
 }
 
+/// Copy a committed fixture from `tests/fixtures` into the test dump dir, so a test redis server
+/// can load it without changing the committed file. Returns the copied file name.
+pub fn copy_fixture_to_test_dump_dir(fixture_path: &str) -> Result<String> {
+    let source_path: PathBuf = [
+        std::env::current_dir()?,
+        PathBuf::from("tests/fixtures"),
+        PathBuf::from(fixture_path),
+    ]
+    .iter()
+    .collect();
+
+    let file_name = source_path
+        .file_name()
+        .with_context(|| format!("Fixture path has no file name: {}", source_path.display()))?
+        .to_string_lossy()
+        .to_string();
+
+    fs::copy(&source_path, test_dump_dir_path().join(&file_name))
+        .with_context(|| format!("Copying fixture: {}", source_path.display()))?;
+
+    Ok(file_name)
+}
+
 pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<ChildGuard> {
+    start_redis_server(module_name, port, None)
+}
+
+/// Start a test redis server that loads its RDB dump from `dbfilename` in the test dump dir.
+pub fn start_redis_server_with_module_and_dump_file(
+    module_name: &str,
+    port: u16,
+    dbfilename: &str,
+) -> Result<ChildGuard> {
+    start_redis_server(module_name, port, Some(dbfilename))
+}
+
+fn start_redis_server(
+    module_name: &str,
+    port: u16,
+    dbfilename: Option<&str>,
+) -> Result<ChildGuard> {
     let extension = if cfg!(target_os = "macos") {
         "dylib"
     } else {
@@ -125,17 +180,23 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
 
     let dump_dir = format!("{}", dump_dir.display());
 
-    let args = &[
+    let port_arg = port.to_string();
+
+    let mut args = vec![
         test_config_path.as_str(),
         "--port",
-        &port.to_string(),
+        port_arg.as_str(),
         "--loadmodule",
         module_path.as_str(),
         "--dir",
         dump_dir.as_str(),
     ];
 
-    let redis_server = Command::new("redis-server")
+    if let Some(dbfilename) = dbfilename {
+        args.extend(["--dbfilename", dbfilename]);
+    }
+
+    let mut redis_server = Command::new("redis-server")
         .args(args)
         .spawn()
         .map(|child| ChildGuard {
@@ -143,7 +204,42 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
             child,
         })?;
 
+    wait_until_ready(&mut redis_server, port)?;
+
     Ok(redis_server)
+}
+
+const SERVER_READY_TIMEOUT: Duration = Duration::from_secs(10);
+
+// Without this bound, a server that exits at startup (for example, because it cannot read its RDB
+// dump) leaves the tests retrying the connection forever.
+fn wait_until_ready(redis_server: &mut ChildGuard, port: u16) -> Result<()> {
+    let client = redis::Client::open(format!("redis://127.0.0.1:{port}/"))?;
+    let deadline = Instant::now() + SERVER_READY_TIMEOUT;
+
+    loop {
+        if let Some(status) = redis_server.child.try_wait()? {
+            bail!(
+                "redis-server on port {port} exited with {status} before it accepted connections. \
+                 Its log above shows why, for example an RDB dump it cannot read."
+            );
+        }
+
+        if let Ok(mut connection) = client.get_connection() {
+            if redis::cmd("PING").query::<String>(&mut connection).is_ok() {
+                return Ok(());
+            }
+        }
+
+        if Instant::now() >= deadline {
+            bail!(
+                "redis-server on port {port} did not answer PING within {} seconds",
+                SERVER_READY_TIMEOUT.as_secs()
+            );
+        }
+
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 // redis 1.x quotes the error code when displaying a server error, e.g. `"Error": detail`.
@@ -158,19 +254,18 @@ pub fn redis_error_message(error: &RedisError) -> String {
 // Get connection to Redis
 pub fn get_redis_connection(port: u16) -> Result<Connection> {
     let client = redis::Client::open(format!("redis://127.0.0.1:{port}/"))?;
+    let deadline = Instant::now() + SERVER_READY_TIMEOUT;
 
     loop {
-        let res = client.get_connection();
-        match res {
-            Ok(con) => return Ok(con),
-            Err(e) => {
-                if e.is_connection_refusal() {
-                    // Redis not ready yet, sleep and retry
-                    std::thread::sleep(Duration::from_millis(50));
-                } else {
-                    return Err(e.into());
-                }
+        match client.get_connection() {
+            Ok(connection) => return Ok(connection),
+
+            Err(error) if error.is_connection_refusal() && Instant::now() < deadline => {
+                // Redis not ready yet, sleep and retry
+                std::thread::sleep(Duration::from_millis(50));
             }
+
+            Err(error) => return Err(error.into()),
         }
     }
 }

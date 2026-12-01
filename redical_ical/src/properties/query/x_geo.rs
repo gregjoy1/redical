@@ -1,7 +1,8 @@
 use nom::branch::alt;
 use nom::combinator::{cut, map, opt};
 use nom::error::context;
-use nom::sequence::{pair, preceded, terminated, tuple};
+use nom::sequence::{pair, preceded, terminated};
+use nom::Parser;
 
 use crate::grammar::{colon, semicolon, tag};
 
@@ -38,7 +39,8 @@ impl ICalendarEntity for DistValue {
                 ),
                 map(terminated(Float::parse_ical, tag("MI")), DistValue::Miles),
             )),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -123,14 +125,11 @@ impl ICalendarEntity for XGeoProperty {
             preceded(
                 tag("X-GEO"),
                 cut(map(
-                    tuple((
+                    (
                         opt(tag("-NOT")),
                         opt(XGeoPropertyParams::parse_ical),
-                        preceded(
-                            colon,
-                            tuple((Float::parse_ical, semicolon, Float::parse_ical)),
-                        ),
-                    )),
+                        preceded(colon, (Float::parse_ical, semicolon, Float::parse_ical)),
+                    ),
                     |(not, params, (latitude, _, longitude))| XGeoProperty {
                         params: params.unwrap_or(XGeoPropertyParams::default()),
                         latitude,
@@ -139,7 +138,8 @@ impl ICalendarEntity for XGeoProperty {
                     },
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

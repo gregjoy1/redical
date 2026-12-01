@@ -1,3 +1,4 @@
+use nom::Parser;
 use std::collections::BTreeSet;
 
 pub mod content_line;
@@ -156,7 +157,8 @@ impl ParserContext {
                 _ => context(
                     "UNDEFINED PARSER CONTEXT",
                     recognize(preceded(wsp, contentline)),
-                )(input),
+                )
+                .parse(input),
             }
         }
     }
@@ -248,7 +250,7 @@ pub fn map_err<I, O, E, F, G>(
     mut error_handler: G,
 ) -> impl FnMut(I) -> nom::IResult<I, O, E>
 where
-    F: nom::Parser<I, O, E>,
+    F: nom::Parser<I, Output = O, Error = E>,
     G: FnMut(E) -> E,
 {
     move |input: I| match parser.parse(input) {
@@ -285,15 +287,9 @@ pub fn terminated_lookahead<I, O, O2, E, F, F2>(
 where
     O: std::fmt::Debug,
     E: std::fmt::Debug,
-    I: Clone
-        + UnicodeSegmentation
-        + nom::InputLength
-        + nom::Slice<std::ops::Range<usize>>
-        + nom::Slice<std::ops::RangeFrom<usize>>
-        + std::fmt::Debug
-        + Copy,
-    F: nom::Parser<I, O, E>,
-    F2: nom::Parser<I, O2, E>,
+    I: Clone + UnicodeSegmentation + nom::Input + std::fmt::Debug + Copy,
+    F: nom::Parser<I, Output = O, Error = E>,
+    F2: nom::Parser<I, Output = O2, Error = E>,
 {
     move |input: I| {
         let (remaining, output) = parser.parse(input)?;
@@ -310,7 +306,7 @@ where
                 break;
             }
 
-            let sliced_input = input.slice(index..max_index);
+            let sliced_input = input.take_from(index).take(max_index - index);
 
             if look_ahead_parser.parse(sliced_input).is_ok() {
                 look_ahead_max_index = index;
@@ -328,10 +324,10 @@ where
         // the input to the point the lookahead parser matches, provide that to the parser so it
         // does not overrun, then return the result and the remaining input sliced from the point
         // of the lookahead parser match.
-        let look_ahead_restricted_input = input.slice(0..look_ahead_max_index);
+        let look_ahead_restricted_input = input.take(look_ahead_max_index);
 
         let (_, refined_output) = parser.parse(look_ahead_restricted_input)?;
-        let refined_remaining = input.slice(look_ahead_max_index..);
+        let refined_remaining = input.take_from(look_ahead_max_index);
 
         Ok((refined_remaining, refined_output))
     }
@@ -415,7 +411,10 @@ macro_rules! impl_icalendar_entity_traits {
             type Err = String;
 
             fn from_str(input: &str) -> Result<Self, Self::Err> {
-                let parser_result = nom::combinator::all_consuming(Self::parse_ical)(input.into());
+                let parser_result = nom::Parser::parse(
+                    &mut nom::combinator::all_consuming(Self::parse_ical),
+                    input.into(),
+                );
 
                 match parser_result {
                     Ok((_remaining, value)) => Ok(value),

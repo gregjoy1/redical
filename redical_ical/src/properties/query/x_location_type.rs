@@ -1,6 +1,7 @@
 use nom::combinator::{cut, map_res, opt};
 use nom::error::context;
-use nom::sequence::{pair, preceded, tuple};
+use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use crate::grammar::{colon, semicolon, tag};
 
@@ -101,11 +102,11 @@ impl ICalendarEntity for XLocationTypeProperty {
             preceded(
                 tag("X-LOCATION-TYPE"),
                 cut(map_res(
-                    tuple((
+                    (
                         opt(tag("-NOT")),
                         opt(XLocationTypePropertyParams::parse_ical),
                         preceded(colon, List::parse_ical),
-                    )),
+                    ),
                     |(not, params, types)| {
                         let property = XLocationTypeProperty {
                             params: params.unwrap_or_default(),
@@ -124,7 +125,8 @@ impl ICalendarEntity for XLocationTypeProperty {
                     },
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

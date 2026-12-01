@@ -1,7 +1,10 @@
 use redical_core::Calendar;
 
 use redis_module::{
-    logging, native_types::RedisType, raw, RedisModuleIO, RedisModuleString, RedisModuleTypeMethods,
+    logging,
+    native_types::RedisType,
+    raw::{self, RedisModuleIO, RedisModuleString},
+    RedisModuleTypeMethods,
 };
 
 use std::{
@@ -10,6 +13,7 @@ use std::{
     ptr::null_mut,
 };
 
+mod rdb_codec;
 mod rdb_data;
 
 #[cfg(test)]
@@ -64,6 +68,7 @@ pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
         free: Some(free),
         aux_load: None,
         aux_save: None,
+        aux_save2: None,
         aux_save_triggers: 0,
         free_effort: None,
         unlink: None,
@@ -89,7 +94,7 @@ pub extern "C" fn rdb_load(rdb: *mut raw::RedisModuleIO, _encver: c_int) -> *mut
 
     let bytes: &[u8] = buffer.as_ref();
 
-    let calendar = match bincode::deserialize::<RDBCalendarEnvelope>(bytes) {
+    let calendar = match rdb_codec::decode::<RDBCalendarEnvelope>(bytes) {
         Ok(envelope) => load_from_envelope(envelope),
 
         Err(_) => {
@@ -120,7 +125,7 @@ pub(crate) fn load_from_envelope(envelope: RDBCalendarEnvelope) -> Calendar {
         ));
     } else {
         let result = catch_unwind(AssertUnwindSafe(|| -> Result<Calendar, String> {
-            let mut calendar = bincode::deserialize::<Calendar>(&envelope.raw_dump)
+            let mut calendar = rdb_codec::decode::<Calendar>(&envelope.raw_dump)
                 .map_err(|error| format!("{error}"))?;
 
             calendar
@@ -171,7 +176,7 @@ pub(crate) fn load_from_envelope(envelope: RDBCalendarEnvelope) -> Calendar {
 /// This caters to legacy versions of RediCal which simply dumped a logical
 /// representation of a Calendar to RDB.
 pub(crate) fn load_from_legacy_logical_dump(bytes: &[u8]) -> Calendar {
-    let rdb_calendar: RDBCalendar = bincode::deserialize(bytes).unwrap();
+    let rdb_calendar: RDBCalendar = rdb_codec::decode(bytes).unwrap();
 
     Calendar::try_from(&rdb_calendar).unwrap_or_else(|error| {
         panic!("RDB load: logical dump failed for Calendar with error: {error:#?}")
@@ -184,7 +189,7 @@ pub(crate) fn load_from_legacy_logical_dump(bytes: &[u8]) -> Calendar {
 pub unsafe extern "C" fn rdb_save(rdb: *mut raw::RedisModuleIO, value: *mut c_void) {
     let calendar = unsafe { &*(value as *mut Calendar) };
 
-    let raw_dump = bincode::serialize(calendar).unwrap();
+    let raw_dump = rdb_codec::encode(calendar).unwrap();
 
     let rdb_calendar = RDBCalendar::try_from(calendar).unwrap_or_else(|error| {
         panic!("rdb_save failed for Calendar with error: {error:#?}");
@@ -196,7 +201,7 @@ pub unsafe extern "C" fn rdb_save(rdb: *mut raw::RedisModuleIO, value: *mut c_vo
         logical_dump: rdb_calendar,
     };
 
-    let bytes = bincode::serialize(&envelope).unwrap();
+    let bytes = rdb_codec::encode(&envelope).unwrap();
 
     raw::save_slice(rdb, &bytes);
 }
@@ -260,7 +265,7 @@ mod load_tests {
     fn load_from_envelope_with_none_version_uses_logical_dump_fallback() {
         let calendar = build_test_calendar();
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
-        let raw_dump = bincode::serialize(&calendar).unwrap();
+        let raw_dump = rdb_codec::encode(&calendar).unwrap();
 
         let envelope = RDBCalendarEnvelope {
             version: None,
@@ -277,7 +282,7 @@ mod load_tests {
     fn load_from_legacy_logical_dump_produces_correct_calendar() {
         let calendar = build_test_calendar();
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
-        let bytes = bincode::serialize(&rdb_calendar).unwrap();
+        let bytes = rdb_codec::encode(&rdb_calendar).unwrap();
 
         let result = load_from_legacy_logical_dump(&bytes);
 
@@ -316,7 +321,7 @@ mod load_tests {
     fn load_mismatch_fixture_falls_back_to_logical_dump() {
         let bytes = std::fs::read(fixture_path("rdb_calendar_envelope_mismatch.bin")).unwrap();
 
-        let envelope: RDBCalendarEnvelope = bincode::deserialize(&bytes).unwrap();
+        let envelope: RDBCalendarEnvelope = rdb_codec::decode(&bytes).unwrap();
 
         let result = load_from_envelope(envelope);
 
@@ -327,7 +332,7 @@ mod load_tests {
     fn envelope_round_trip_produces_correct_calendar() {
         let calendar = build_test_calendar();
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
-        let raw_dump = bincode::serialize(&calendar).unwrap();
+        let raw_dump = rdb_codec::encode(&calendar).unwrap();
 
         let envelope = RDBCalendarEnvelope {
             version: BUILD_VERSION.map(String::from),
@@ -335,8 +340,8 @@ mod load_tests {
             logical_dump: rdb_calendar,
         };
 
-        let bytes = bincode::serialize(&envelope).unwrap();
-        let deserialized = bincode::deserialize::<RDBCalendarEnvelope>(&bytes).unwrap();
+        let bytes = rdb_codec::encode(&envelope).unwrap();
+        let deserialized = rdb_codec::decode::<RDBCalendarEnvelope>(&bytes).unwrap();
 
         let result = load_from_envelope(deserialized);
 

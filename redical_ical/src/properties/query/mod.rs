@@ -4,7 +4,8 @@ use nom::branch::alt;
 use nom::combinator::{all_consuming, eof, map, opt, recognize};
 use nom::error::context;
 use nom::multi::{many1, separated_list1};
-use nom::sequence::{pair, preceded, tuple};
+use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 pub mod where_properties_group;
 pub mod x_categories;
@@ -70,15 +71,15 @@ impl QueryProperty {
                 alt((
                     // Terminate on operator and opening bracket (grouped where property)
                     // e.g. `OR (` or `AND (`
-                    recognize(tuple((WhereOperator::parse_ical, opt(wsp), tag("(")))),
+                    recognize((WhereOperator::parse_ical, opt(wsp), tag("("))),
                     // Terminate on multiple opening brackets (grouped where property)
                     // e.g. `( ((`
-                    recognize(tuple((
+                    recognize((
                         opt(wsp),
                         tag("("),
                         opt(wsp),
                         GroupedWhereProperty::parse_ical,
-                    ))),
+                    )),
                     // Terminate on closing bracket(s) found followed by:
                     // * End of line
                     // * Content line
@@ -105,7 +106,8 @@ impl QueryProperty {
                     recognize(QueryProperty::parse_ical),
                 )),
             )),
-        )(input)
+        )
+        .parse(input)
     }
 }
 
@@ -125,7 +127,8 @@ impl ICalendarEntity for QueryProperty {
             map(XGeoProperty::parse_ical, Self::XGeo),
             map(XClassProperty::parse_ical, Self::XClass),
             map(WherePropertiesGroup::parse_ical, Self::WherePropertiesGroup),
-        ))(input)
+        ))
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -158,8 +161,8 @@ impl std::str::FromStr for QueryProperty {
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parser_result =
-            all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Query));
+        let parser_result = all_consuming(Self::parse_ical)
+            .parse(ParserInput::new_extra(input, ParserContext::Query));
 
         match parser_result {
             Ok((_remaining, value)) => Ok(value),
@@ -189,7 +192,8 @@ impl ICalendarEntity for QueryProperties {
         map(
             separated_list1(wsp, QueryProperty::parse_ical),
             QueryProperties,
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
@@ -205,8 +209,8 @@ impl FromStr for QueryProperties {
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parsed_properties =
-            all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Query));
+        let parsed_properties = all_consuming(Self::parse_ical)
+            .parse(ParserInput::new_extra(input, ParserContext::Query));
 
         match parsed_properties {
             Ok((_remaining, query_properties)) => Ok(query_properties),

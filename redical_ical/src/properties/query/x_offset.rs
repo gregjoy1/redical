@@ -1,6 +1,7 @@
 use nom::combinator::{cut, map_res};
 use nom::error::context;
 use nom::sequence::preceded;
+use nom::Parser;
 
 use crate::grammar::{colon, tag};
 
@@ -54,7 +55,8 @@ impl ICalendarEntity for XOffsetProperty {
                     Ok(XOffsetProperty { offset })
                 })),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

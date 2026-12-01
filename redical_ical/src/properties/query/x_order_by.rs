@@ -2,7 +2,8 @@ use crate::grammar::{colon, semicolon, tag};
 use nom::branch::alt;
 use nom::combinator::{cut, map};
 use nom::error::context;
-use nom::sequence::{preceded, tuple};
+use nom::sequence::preceded;
+use nom::Parser;
 
 use crate::properties::ICalendarProperty;
 use crate::values::float::Float;
@@ -42,12 +43,7 @@ impl ICalendarEntity for XOrderByProperty {
                         map(
                             preceded(
                                 tag("GEO-DIST-DTSTART"),
-                                cut(tuple((
-                                    semicolon,
-                                    Float::parse_ical,
-                                    semicolon,
-                                    Float::parse_ical,
-                                ))),
+                                cut((semicolon, Float::parse_ical, semicolon, Float::parse_ical)),
                             ),
                             |(_, latitude, _, longitude)| {
                                 XOrderByProperty::GeoDistDTStart(latitude, longitude)
@@ -56,12 +52,7 @@ impl ICalendarEntity for XOrderByProperty {
                         map(
                             preceded(
                                 tag("DTSTART-GEO-DIST"),
-                                cut(tuple((
-                                    semicolon,
-                                    Float::parse_ical,
-                                    semicolon,
-                                    Float::parse_ical,
-                                ))),
+                                cut((semicolon, Float::parse_ical, semicolon, Float::parse_ical)),
                             ),
                             |(_, latitude, _, longitude)| {
                                 XOrderByProperty::DTStartGeoDist(latitude, longitude)
@@ -71,7 +62,8 @@ impl ICalendarEntity for XOrderByProperty {
                     )),
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

@@ -2,9 +2,9 @@ use std::ops::{Deref, DerefMut};
 
 use nom::bytes::complete::take_while_m_n;
 use nom::character::complete::{digit1, one_of};
-use nom::character::is_digit;
 use nom::combinator::{map, map_res, opt, recognize};
 use nom::sequence::pair;
+use nom::Parser;
 
 use serde::{Deserialize, Serialize};
 
@@ -19,7 +19,8 @@ pub fn integer(input: ParserInput) -> ParserResult<i64> {
     map_res(
         recognize(pair(opt(one_of("+-")), digit1)),
         |value: ParserInput| value.parse::<i64>(),
-    )(input)
+    )
+    .parse(input)
 }
 
 // Value Name:  integer
@@ -39,7 +40,7 @@ impl ICalendarEntity for Integer {
     where
         Self: Sized,
     {
-        map(integer, Self)(input)
+        map(integer, Self).parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -104,7 +105,8 @@ impl Integer {
         max_value: i64,
     ) -> impl FnMut(ParserInput) -> ParserResult<Integer> {
         move |input: ParserInput| {
-            let (remaining, parsed_positive_negative) = opt(PositiveNegative::parse_ical)(input)?;
+            let (remaining, parsed_positive_negative) =
+                opt(PositiveNegative::parse_ical).parse(input)?;
             let (remaining, mut parsed_integer) =
                 Self::parse_unsigned_m_n(min_chars, max_chars, min_value, max_value)(remaining)?;
 
@@ -177,7 +179,9 @@ impl Integer {
     ) -> impl FnMut(ParserInput) -> ParserResult<Integer> {
         move |input: ParserInput| {
             let (remaining, parsed_value) =
-                take_while_m_n(min_chars, max_chars, |value| is_digit(value as u8))(input)?;
+                take_while_m_n(min_chars, max_chars, |value| (value as u8).is_ascii_digit())(
+                    input,
+                )?;
 
             let Ok(value) = parsed_value.to_string().parse::<i64>() else {
                 return Err(nom::Err::Error(ParserError::new(

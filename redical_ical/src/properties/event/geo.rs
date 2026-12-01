@@ -4,7 +4,8 @@ use nom::branch::alt;
 use nom::combinator::{cut, map, opt, recognize};
 use nom::error::context;
 use nom::multi::separated_list1;
-use nom::sequence::{pair, preceded, tuple};
+use nom::sequence::{pair, preceded};
+use nom::Parser;
 
 use crate::values::float::Float;
 
@@ -126,7 +127,7 @@ impl ICalendarEntity for GeoProperty {
                             // Parse either populated `GEO:<LAT>;<LONG>` or blank `GEO:;`.
                             alt((
                                 map(
-                                    tuple((Float::parse_ical, semicolon, Float::parse_ical)),
+                                    (Float::parse_ical, semicolon, Float::parse_ical),
                                     |(latitude, semicolon, longitude)| {
                                         (Some(latitude), semicolon, Some(longitude))
                                     },
@@ -142,7 +143,8 @@ impl ICalendarEntity for GeoProperty {
                     },
                 )),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

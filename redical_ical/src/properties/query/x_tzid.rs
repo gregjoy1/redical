@@ -3,6 +3,7 @@ use chrono_tz::Tz;
 use nom::combinator::{cut, map};
 use nom::error::context;
 use nom::sequence::preceded;
+use nom::Parser;
 
 use crate::grammar::{colon, tag};
 
@@ -37,7 +38,8 @@ impl ICalendarEntity for XTzidProperty {
                     XTzidProperty { tzid }
                 })),
             ),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {

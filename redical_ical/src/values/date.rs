@@ -1,8 +1,7 @@
 use nom::bytes::complete::take_while_m_n;
-use nom::character::is_digit;
 use nom::combinator::{map_res, recognize};
 use nom::error::context;
-use nom::sequence::tuple;
+use nom::Parser;
 
 use serde::{Deserialize, Serialize};
 
@@ -27,7 +26,7 @@ use crate::{
 ///
 /// date               = date-value
 pub fn date(input: ParserInput) -> ParserResult<ParserInput> {
-    context("DATE", recognize(date_value))(input)
+    context("DATE", recognize(date_value)).parse(input)
 }
 
 /// Parse date_value chars.
@@ -47,7 +46,7 @@ pub fn date(input: ParserInput) -> ParserResult<ParserInput> {
 /// date-value         = date-fullyear date-month date-mday
 pub fn date_value(input: ParserInput) -> ParserResult<(i32, u32, u32)> {
     map_err_message!(
-        tuple((date_fullyear, date_month, date_mday,)),
+        (date_fullyear, date_month, date_mday,),
         "expected iCalendar RFC-5545 DATE-VALUE (DATE-FULLYEAR DATE-MONTH DATE-MDAY)",
     )(input)
 }
@@ -70,7 +69,7 @@ pub fn date_value(input: ParserInput) -> ParserResult<(i32, u32, u32)> {
 ///
 /// date-fullyear      = 4DIGIT
 pub fn date_fullyear(input: ParserInput) -> ParserResult<i32> {
-    let (remaining, year) = take_while_m_n(4, 4, |value| is_digit(value as u8))(input)?;
+    let (remaining, year) = take_while_m_n(4, 4, |value| (value as u8).is_ascii_digit())(input)?;
 
     let Ok(parsed_year) = year.to_string().parse::<i32>() else {
         return Err(nom::Err::Error(ParserError::new(
@@ -101,7 +100,7 @@ pub fn date_fullyear(input: ParserInput) -> ParserResult<i32> {
 ///
 /// date-month         = 2DIGIT        ;01-12
 pub fn date_month(input: ParserInput) -> ParserResult<u32> {
-    let (remaining, month) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
+    let (remaining, month) = take_while_m_n(2, 2, |value| (value as u8).is_ascii_digit())(input)?;
 
     let Ok(parsed_month) = month.to_string().parse::<u32>() else {
         return Err(nom::Err::Error(ParserError::new(
@@ -140,7 +139,7 @@ pub fn date_month(input: ParserInput) -> ParserResult<u32> {
 /// date-mday          = 2DIGIT        ;01-28, 01-29, 01-30, 01-31
 ///                                    ;based on month/year
 pub fn date_mday(input: ParserInput) -> ParserResult<u32> {
-    let (remaining, mday) = take_while_m_n(2, 2, |value| is_digit(value as u8))(input)?;
+    let (remaining, mday) = take_while_m_n(2, 2, |value| (value as u8).is_ascii_digit())(input)?;
 
     let Ok(parsed_mday) = mday.to_string().parse::<u32>() else {
         return Err(nom::Err::Error(ParserError::new(
@@ -197,7 +196,8 @@ impl ICalendarEntity for Date {
                     Ok(date)
                 }
             }),
-        )(input)
+        )
+        .parse(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {

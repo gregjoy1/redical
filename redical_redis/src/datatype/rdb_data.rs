@@ -287,6 +287,8 @@ impl TryFrom<&RDBEventOccurrenceOverride> for EventOccurrenceOverride {
 mod test {
     use super::*;
 
+    use crate::datatype::rdb_codec;
+
     use pretty_assertions_sorted::assert_eq;
 
     #[test]
@@ -436,7 +438,7 @@ mod test {
         calendar.insert_event(event);
         calendar.validate_and_rebuild_indexes().unwrap();
 
-        let raw_dump = bincode::serialize(&calendar).unwrap();
+        let raw_dump = rdb_codec::encode(&calendar).unwrap();
 
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
 
@@ -446,8 +448,8 @@ mod test {
             logical_dump: rdb_calendar.clone(),
         };
 
-        let envelope_bytes = bincode::serialize(&envelope).unwrap();
-        let deserialized: RDBCalendarEnvelope = bincode::deserialize(&envelope_bytes).unwrap();
+        let envelope_bytes = rdb_codec::encode(&envelope).unwrap();
+        let deserialized: RDBCalendarEnvelope = rdb_codec::decode(&envelope_bytes).unwrap();
 
         assert_eq!(deserialized.version, Some(String::from("abc123")));
         assert_eq!(deserialized.raw_dump, raw_dump);
@@ -458,7 +460,7 @@ mod test {
     fn test_rdb_calendar_envelope_round_trip_with_no_version() {
         let calendar = Calendar::new(String::from("EMPTY_DUMP_UID"));
 
-        let raw_dump = bincode::serialize(&calendar).unwrap();
+        let raw_dump = rdb_codec::encode(&calendar).unwrap();
 
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
 
@@ -468,8 +470,8 @@ mod test {
             logical_dump: rdb_calendar.clone(),
         };
 
-        let envelope_bytes = bincode::serialize(&envelope).unwrap();
-        let deserialized: RDBCalendarEnvelope = bincode::deserialize(&envelope_bytes).unwrap();
+        let envelope_bytes = rdb_codec::encode(&envelope).unwrap();
+        let deserialized: RDBCalendarEnvelope = rdb_codec::decode(&envelope_bytes).unwrap();
 
         assert_eq!(deserialized.version, None);
         assert_eq!(deserialized.raw_dump, raw_dump);
@@ -519,8 +521,8 @@ mod test {
         calendar.insert_event(event);
         calendar.validate_and_rebuild_indexes().unwrap();
 
-        let bytes = bincode::serialize(&calendar).unwrap();
-        let mut deserialized: Calendar = bincode::deserialize(&bytes).unwrap();
+        let bytes = rdb_codec::encode(&calendar).unwrap();
+        let mut deserialized: Calendar = rdb_codec::decode(&bytes).unwrap();
         deserialized.validate_and_rebuild_indexes().unwrap();
 
         assert_eq!(calendar, deserialized);
@@ -530,8 +532,8 @@ mod test {
     fn test_empty_calendar_bincode_round_trip() {
         let calendar = Calendar::new(String::from("EMPTY_UID"));
 
-        let bytes = bincode::serialize(&calendar).unwrap();
-        let mut deserialized: Calendar = bincode::deserialize(&bytes).unwrap();
+        let bytes = rdb_codec::encode(&calendar).unwrap();
+        let mut deserialized: Calendar = rdb_codec::decode(&bytes).unwrap();
         deserialized.validate_and_rebuild_indexes().unwrap();
 
         assert_eq!(calendar, deserialized);
@@ -547,16 +549,16 @@ mod test {
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
 
         // Logical dump fixture: bare RDBCalendar bincode bytes
-        let logical_dump_bytes = bincode::serialize(&rdb_calendar).unwrap();
+        let logical_dump_bytes = rdb_codec::encode(&rdb_calendar).unwrap();
 
         // Mismatch fixture: RDBCalendarEnvelope with non-matching version
         let envelope = RDBCalendarEnvelope {
             version: Some(String::from("fixture_mismatch")),
-            raw_dump: bincode::serialize(&calendar).unwrap(),
+            raw_dump: rdb_codec::encode(&calendar).unwrap(),
             logical_dump: rdb_calendar,
         };
 
-        let mismatch_bytes = bincode::serialize(&envelope).unwrap();
+        let mismatch_bytes = rdb_codec::encode(&envelope).unwrap();
 
         let fixtures_dir = fixture_path("");
 
