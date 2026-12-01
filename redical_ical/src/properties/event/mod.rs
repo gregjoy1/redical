@@ -450,14 +450,14 @@ mod tests {
         let mut mapped_err_parser = crate::map_err(
             nom::bytes::complete::tag("-"),
             |mut error: crate::ParserError| {
-                error.message = Some(String::from("TESTING SOMETHING"));
+                error.set_message(String::from("TESTING SOMETHING"));
 
                 error
             },
         );
 
         if let Err(nom::Err::Error(error)) = mapped_err_parser(":".into()) {
-            assert_eq!(error.message, Some(String::from("TESTING SOMETHING")));
+            assert_eq!(error.message(), Some(String::from("TESTING SOMETHING")));
         } else {
             panic!("Expected map_err to return transformed nom::Err::Error(ParserError).");
         }
@@ -465,14 +465,14 @@ mod tests {
         let mut non_mapped_err_parser = crate::map_err(
             nom::combinator::cut(nom::bytes::complete::tag("-")),
             |mut error: crate::ParserError| {
-                error.message = Some(String::from("TESTING SOMETHING"));
+                error.set_message(String::from("TESTING SOMETHING"));
 
                 error
             },
         );
 
         if let Err(nom::Err::Failure(error)) = non_mapped_err_parser(":".into()) {
-            assert_eq!(error.message, Some(String::from("parse error Tag")));
+            assert_eq!(error.message(), Some(String::from("parse error Tag")));
         } else {
             panic!("Expected map_err to return non-transformed nom::Err::Error(ParserError).");
         }
