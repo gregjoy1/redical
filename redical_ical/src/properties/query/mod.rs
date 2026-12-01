@@ -63,6 +63,25 @@ pub enum QueryProperty {
     WherePropertiesGroup(WherePropertiesGroup),
 }
 
+/// The property names that `QueryProperty::parse_ical` and `GroupedWhereProperty::parse_ical`
+/// accept. The `-NOT` forms are left out, so a head parser must match them separately.
+#[allow(dead_code)]
+pub(crate) const QUERY_PROPERTY_NAMES: &[&str] = &[
+    "X-OFFSET",
+    "X-LIMIT",
+    "X-DISTINCT",
+    "X-FROM",
+    "X-UNTIL",
+    "X-TZID",
+    "X-ORDER-BY",
+    "X-UID",
+    "X-CATEGORIES",
+    "X-LOCATION-TYPE",
+    "X-RELATED-TO",
+    "X-GEO",
+    "X-CLASS",
+];
+
 impl QueryProperty {
     pub fn parser_context_property_lookahead(input: ParserInput) -> ParserResult<ParserInput> {
         context(
@@ -246,10 +265,11 @@ impl FromStr for QueryProperties {
 mod tests {
     use super::*;
 
-    use crate::tests::assert_parser_output;
+    use crate::tests::{assert_parser_output, missing_variants};
     use crate::values::list::List;
     use crate::values::text::Text;
 
+    use std::collections::HashSet;
     use std::str::FromStr;
 
     #[test]
@@ -511,6 +531,111 @@ mod tests {
             Ok(QueryProperties(vec![QueryProperty::XCategories(
                 x_categories("Smile :)")
             )])),
+        );
+    }
+
+    crate::tests::define_variant_names!(
+        QueryProperty,
+        QUERY_VARIANTS,
+        query_variant_of,
+        [
+            XOffset,
+            XLimit,
+            XDistinct,
+            XFrom,
+            XUntil,
+            XTzid,
+            XOrderBy,
+            XUID,
+            XCategories,
+            XLocationType,
+            XRelatedTo,
+            XGeo,
+            XClass,
+            WherePropertiesGroup,
+        ]
+    );
+
+    crate::tests::define_variant_names!(
+        GroupedWhereProperty,
+        GROUPED_VARIANTS,
+        grouped_variant_of,
+        [
+            XUID,
+            XGeo,
+            XClass,
+            XRelatedTo,
+            XCategories,
+            XLocationType,
+            WherePropertiesGroup,
+        ]
+    );
+
+    fn sample_value(property_name: &str) -> &'static str {
+        match property_name {
+            "X-OFFSET" | "X-LIMIT" => "5",
+            "X-DISTINCT" => "UID",
+            "X-FROM" | "X-UNTIL" => "19960401T150000Z",
+            "X-TZID" => "UTC",
+            "X-ORDER-BY" => "DTSTART",
+            "X-GEO" => "48.85299;2.36885",
+            "X-CLASS" => "PUBLIC",
+            _ => "value",
+        }
+    }
+
+    // Each name must parse to its own variant, and every variant must be reached, both at the top
+    // level and inside a Query Group. So a variant that `parse_ical` accepts fails this test until
+    // its name is in `QUERY_PROPERTY_NAMES`.
+    #[test]
+    fn query_property_names_cover_every_variant() {
+        let mut seen_query_variants = HashSet::new();
+        let mut seen_grouped_variants = HashSet::new();
+
+        // A Query Group has no name, so reach its variants with a nested group.
+        let nested_group = QueryProperty::from_str("(())").unwrap();
+
+        seen_query_variants.insert(query_variant_of(&nested_group));
+
+        if let QueryProperty::WherePropertiesGroup(group) = &nested_group {
+            for grouped_property in &group.properties {
+                seen_grouped_variants.insert(grouped_variant_of(grouped_property));
+            }
+        }
+
+        for name in QUERY_PROPERTY_NAMES {
+            let input = format!("{name}:{}", sample_value(name));
+
+            let property = QueryProperty::from_str(&input)
+                .unwrap_or_else(|error| panic!("{input} does not parse: {error}"));
+
+            let rendered = property.render_ical();
+
+            assert!(
+                rendered.starts_with(&format!("{name}:"))
+                    || rendered.starts_with(&format!("{name};")),
+                "{input} renders as {rendered}",
+            );
+
+            seen_query_variants.insert(query_variant_of(&property));
+
+            if let Ok(QueryProperty::WherePropertiesGroup(group)) =
+                QueryProperty::from_str(&format!("({input})"))
+            {
+                for grouped_property in &group.properties {
+                    seen_grouped_variants.insert(grouped_variant_of(grouped_property));
+                }
+            }
+        }
+
+        assert_eq!(
+            missing_variants(QUERY_VARIANTS, &seen_query_variants),
+            Vec::<&str>::new(),
+        );
+
+        assert_eq!(
+            missing_variants(GROUPED_VARIANTS, &seen_grouped_variants),
+            Vec::<&str>::new(),
         );
     }
 }

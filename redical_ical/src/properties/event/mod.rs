@@ -71,6 +71,79 @@ pub enum EventProperty {
     Passive(PassiveProperty),
 }
 
+/// The property names that `EventProperty::parse_ical` accepts, apart from X-names.
+/// Any X-name is a `PassiveProperty::X`, so a head parser must match X-names separately.
+#[allow(dead_code)]
+pub(crate) const EVENT_PROPERTY_NAMES: &[&str] = &[
+    "UID",
+    "LAST-MODIFIED",
+    "DTSTART",
+    "DTEND",
+    "EXDATE",
+    "RDATE",
+    "DURATION",
+    "RRULE",
+    "EXRULE",
+    "CATEGORIES",
+    "LOCATION-TYPE",
+    "CLASS",
+    "GEO",
+    "RELATED-TO",
+    // `PassiveProperty` names.
+    "CALSCALE",
+    "METHOD",
+    "PRODID",
+    "VERSION",
+    "ATTACH",
+    "COMMENT",
+    "PERCENT-COMPLETE",
+    "PRIORITY",
+    "STATUS",
+    "COMPLETED",
+    "DUE",
+    "FREEBUSY",
+    "TRANSP",
+    "TZID",
+    "TZNAME",
+    "TZOFFSETFROM",
+    "TZOFFSETTO",
+    "TZURL",
+    "ATTENDEE",
+    "CONTACT",
+    "ORGANIZER",
+    "URL",
+    "ACTION",
+    "REPEAT",
+    "TRIGGER",
+    "CREATED",
+    "DTSTAMP",
+    "SEQUENCE",
+    "REQUEST-STATUS",
+    "XML",
+    "TZUNTIL",
+    "TZID-ALIAS-OF",
+    "BUSYTYPE",
+    "NAME",
+    "REFRESH-INTERVAL",
+    "SOURCE",
+    "COLOR",
+    "IMAGE",
+    "CONFERENCE",
+    "CALENDAR-ADDRESS",
+    "PARTICIPANT-TYPE",
+    "RESOURCE-TYPE",
+    "STRUCTURED-DATA",
+    "STYLED-DESCRIPTION",
+    "ACKNOWLEDGED",
+    "PROXIMITY",
+    "CONCEPT",
+    "LINK",
+    "REFID",
+    "DESCRIPTION",
+    "SUMMARY",
+    "LOCATION",
+];
+
 impl EventProperty {
     pub fn parser_context_property_lookahead(input: ParserInput) -> ParserResult<ParserInput> {
         // dbg!(&input.len(), &input.extra);
@@ -203,8 +276,9 @@ impl FromStr for EventProperties {
 mod tests {
     use super::*;
 
-    use crate::tests::assert_parser_output;
+    use crate::tests::{assert_parser_output, missing_variants};
 
+    use std::collections::HashSet;
     use std::str::FromStr;
 
     #[test]
@@ -453,6 +527,138 @@ mod tests {
             Ok(EventProperties(vec![EventProperty::Passive(
                 PassiveProperty::from_str("DESCRIPTION:a CLASS;foo:bar").unwrap()
             )])),
+        );
+    }
+
+    crate::tests::define_variant_names!(
+        EventProperty,
+        EVENT_VARIANTS,
+        event_variant_of,
+        [
+            UID,
+            LastModified,
+            DTStart,
+            DTEnd,
+            ExDate,
+            RDate,
+            Duration,
+            RRule,
+            ExRule,
+            Categories,
+            LocationType,
+            Class,
+            Geo,
+            RelatedTo,
+            Passive,
+        ]
+    );
+
+    crate::tests::define_variant_names!(
+        PassiveProperty,
+        PASSIVE_VARIANTS,
+        passive_variant_of,
+        [
+            Calscale,
+            Method,
+            Prodid,
+            Version,
+            Attach,
+            Comment,
+            PercentComplete,
+            Priority,
+            Status,
+            Completed,
+            Due,
+            Freebusy,
+            Transp,
+            Tzid,
+            Tzname,
+            Tzoffsetfrom,
+            Tzoffsetto,
+            Tzurl,
+            Attendee,
+            Contact,
+            Organizer,
+            Url,
+            Action,
+            Repeat,
+            Trigger,
+            Created,
+            Dtstamp,
+            Sequence,
+            RequestStatus,
+            Xml,
+            Tzuntil,
+            TzidAliasOf,
+            Busytype,
+            Name,
+            RefreshInterval,
+            Source,
+            Color,
+            Image,
+            Conference,
+            CalendarAddress,
+            ParticipantType,
+            ResourceType,
+            StructuredData,
+            StyledDescription,
+            Acknowledged,
+            Proximity,
+            Concept,
+            Link,
+            Refid,
+            Description,
+            Summary,
+            Location,
+            X,
+        ]
+    );
+
+    fn sample_value(property_name: &str) -> &'static str {
+        match property_name {
+            "LAST-MODIFIED" | "DTSTART" | "DTEND" | "EXDATE" | "RDATE" => "19960401T150000Z",
+            "DURATION" => "PT1H",
+            "RRULE" | "EXRULE" => "FREQ=DAILY;INTERVAL=1",
+            "LOCATION-TYPE" => "HOTEL",
+            "CLASS" => "PUBLIC",
+            "GEO" => "48.85299;2.36885",
+            _ => "value",
+        }
+    }
+
+    // Each name must parse to its own variant, and every variant must be reached. So a variant
+    // that `parse_ical` accepts fails this test until its name is in `EVENT_PROPERTY_NAMES`.
+    #[test]
+    fn event_property_names_cover_every_variant() {
+        let mut seen_event_variants = HashSet::new();
+        let mut seen_passive_variants = HashSet::new();
+
+        let inputs = EVENT_PROPERTY_NAMES
+            .iter()
+            .map(|name| format!("{name}:{}", sample_value(name)))
+            .chain(std::iter::once(String::from("X-NAME:value")));
+
+        for input in inputs {
+            let property = EventProperty::from_str(&input)
+                .unwrap_or_else(|error| panic!("{input} does not parse: {error}"));
+
+            assert_eq!(property.render_ical(), input);
+
+            seen_event_variants.insert(event_variant_of(&property));
+
+            if let EventProperty::Passive(passive_property) = &property {
+                seen_passive_variants.insert(passive_variant_of(passive_property));
+            }
+        }
+
+        assert_eq!(
+            missing_variants(EVENT_VARIANTS, &seen_event_variants),
+            Vec::<&str>::new(),
+        );
+
+        assert_eq!(
+            missing_variants(PASSIVE_VARIANTS, &seen_passive_variants),
+            Vec::<&str>::new(),
         );
     }
 }

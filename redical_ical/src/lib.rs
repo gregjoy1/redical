@@ -478,6 +478,36 @@ mod tests {
 
     pub use assert_parser_output;
 
+    /// Defines `$all_variants`, the name of every variant of `$enum`, and `$variant_of`, which
+    /// returns the variant name of a value. The `match` in `$variant_of` is exhaustive, so a
+    /// new variant fails to compile until it is listed here.
+    #[macro_export]
+    macro_rules! define_variant_names {
+        ($enum:ident, $all_variants:ident, $variant_of:ident, [$($variant:ident),* $(,)?]) => {
+            const $all_variants: &[&str] = &[$(stringify!($variant)),*];
+
+            fn $variant_of(value: &$enum) -> &'static str {
+                match value {
+                    $($enum::$variant(..) => stringify!($variant),)*
+                }
+            }
+        };
+    }
+
+    pub use define_variant_names;
+
+    /// Returns the variants in `all_variants` that are not in `seen`.
+    pub fn missing_variants(
+        all_variants: &[&'static str],
+        seen: &std::collections::HashSet<&'static str>,
+    ) -> Vec<&'static str> {
+        all_variants
+            .iter()
+            .copied()
+            .filter(|variant| !seen.contains(variant))
+            .collect()
+    }
+
     #[macro_export]
     macro_rules! assert_parser_error {
         ($subject:expr, nom::Err::Error(span: $span:expr, message: $message:expr, context: [$($context:expr $(,)*)* $(,)*] $(,)*) $(,)*) => {
