@@ -75,6 +75,7 @@ server_pid() {
 }
 
 seed() {
+  mkdir -p "$BENCH_DIR"
   "$BENCH_BIN/seeder" --tier "$TIER" --seed "$BENCH_SEED" --out "$RESP_FILE" >"$BENCH_DIR/$TIER.stats.json"
   echo "bench: data stats in $BENCH_DIR/$TIER.stats.json"
 
