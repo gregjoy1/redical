@@ -32,10 +32,7 @@ pub fn redical_calendar_get(ctx: &Context, args: Vec<RedisString>) -> RedisResul
 
     calendar_key
         .get_value::<Calendar>(&CALENDAR_DATA_TYPE)?
-        .map_or(
-            Ok(RedisValue::Null),
-            |calendar| {
-                Ok(serialize_calendar(calendar))
-            },
-        )
+        .map_or(Ok(RedisValue::Null), |calendar| {
+            Ok(serialize_calendar(calendar))
+        })
 }

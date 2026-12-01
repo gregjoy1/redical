@@ -13,17 +13,19 @@ fn serialize_event_overrides(event: &Event, offset: usize, count: usize) -> Redi
             .skip(offset)
             .take(count)
             .map(serialize_event_occurrence_override)
-            .collect()
+            .collect(),
     )
 }
 
-fn serialize_event_occurrence_override(event_occurrence_override: &EventOccurrenceOverride) -> RedisValue {
+fn serialize_event_occurrence_override(
+    event_occurrence_override: &EventOccurrenceOverride,
+) -> RedisValue {
     RedisValue::Array(
         event_occurrence_override
             .to_rendered_content_lines()
             .into_iter()
             .map(RedisValue::SimpleString)
-            .collect()
+            .collect(),
     )
 }
 
@@ -45,7 +47,7 @@ pub fn redical_event_override_list(ctx: &Context, args: Vec<RedisString>) -> Red
     let calendar_key = ctx.open_key(&calendar_uid);
 
     ctx.log_debug(
-        format!("rdcl.evo_list: calendar_uid: {calendar_uid} event_uid: {event_uid}").as_str()
+        format!("rdcl.evo_list: calendar_uid: {calendar_uid} event_uid: {event_uid}").as_str(),
     );
 
     let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {

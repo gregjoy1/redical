@@ -2,24 +2,17 @@ use std::collections::BTreeSet;
 
 use std::str::FromStr;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 use crate::event::{IndexedProperties, PassiveProperties};
 
 use redical_ical::{
-    ICalendarComponent,
-    RenderingContext,
     content_line::ContentLine,
     properties::{
-        LastModifiedProperty,
-        ICalendarProperty,
-        ICalendarDateTimeProperty,
-        EventProperty,
-        EventProperties,
-        DTStartProperty,
-        DTEndProperty,
-        DurationProperty,
+        DTEndProperty, DTStartProperty, DurationProperty, EventProperties, EventProperty,
+        ICalendarDateTimeProperty, ICalendarProperty, LastModifiedProperty,
     },
+    ICalendarComponent, RenderingContext,
 };
 
 use redical_ical::values::date_time::DateTime as ICalDateTime;
@@ -55,7 +48,9 @@ impl EventOccurrenceOverride {
     }
 
     pub fn get_dtstart_timestamp(&self) -> Option<i64> {
-        self.dtstart.as_ref().map(|dtstart| dtstart.get_utc_timestamp())
+        self.dtstart
+            .as_ref()
+            .map(|dtstart| dtstart.get_utc_timestamp())
     }
 
     pub fn get_dtend_timestamp(&self) -> Option<i64> {
@@ -76,7 +71,10 @@ impl EventOccurrenceOverride {
         }
     }
 
-    pub fn parse_ical(dtstart_date_string: &str, input: &str) -> Result<EventOccurrenceOverride, String> {
+    pub fn parse_ical(
+        dtstart_date_string: &str,
+        input: &str,
+    ) -> Result<EventOccurrenceOverride, String> {
         EventProperties::from_str(input).and_then(|EventProperties(parsed_properties)| {
             let mut new_override = EventOccurrenceOverride::default();
 
@@ -100,9 +98,9 @@ impl EventOccurrenceOverride {
 
     pub fn validate(&self) -> Result<bool, String> {
         if self.dtstart.is_none() {
-            return Err(
-                String::from("Event occurrence override innvalid, expected DTSTART to be defined.")
-            );
+            return Err(String::from(
+                "Event occurrence override innvalid, expected DTSTART to be defined.",
+            ));
         }
 
         Ok(true)
@@ -112,7 +110,7 @@ impl EventOccurrenceOverride {
         match property {
             EventProperty::LastModified(property) => {
                 self.last_modified = property;
-            },
+            }
 
             EventProperty::Class(_)
             | EventProperty::Geo(_)
@@ -168,7 +166,10 @@ impl EventOccurrenceOverride {
 }
 
 impl ICalendarComponent for EventOccurrenceOverride {
-    fn to_content_line_set_with_context(&self, context: Option<&RenderingContext>) -> BTreeSet<ContentLine> {
+    fn to_content_line_set_with_context(
+        &self,
+        context: Option<&RenderingContext>,
+    ) -> BTreeSet<ContentLine> {
         let mut serializable_properties: BTreeSet<ContentLine> = BTreeSet::new();
 
         serializable_properties.insert(self.last_modified.to_content_line_with_context(context));
@@ -190,7 +191,8 @@ impl ICalendarComponent for EventOccurrenceOverride {
         }
 
         if let Some(location_type_property) = &self.indexed_properties.location_type {
-            serializable_properties.insert(location_type_property.to_content_line_with_context(context));
+            serializable_properties
+                .insert(location_type_property.to_content_line_with_context(context));
         }
 
         if let Some(class_property) = &self.indexed_properties.class {
@@ -199,13 +201,15 @@ impl ICalendarComponent for EventOccurrenceOverride {
 
         if let Some(related_to_properties) = &self.indexed_properties.related_to {
             for related_to_property in related_to_properties {
-                serializable_properties.insert(related_to_property.to_content_line_with_context(context));
+                serializable_properties
+                    .insert(related_to_property.to_content_line_with_context(context));
             }
         }
 
         if let Some(categories_properties) = &self.indexed_properties.categories {
             for categories_property in categories_properties {
-                serializable_properties.insert(categories_property.to_content_line_with_context(context));
+                serializable_properties
+                    .insert(categories_property.to_content_line_with_context(context));
             }
         }
 
@@ -224,10 +228,7 @@ mod test {
     use std::collections::{BTreeSet, HashSet};
 
     use redical_ical::properties::{
-        PassiveProperty,
-        ClassProperty,
-        CategoriesProperty,
-        LocationTypeProperty,
+        CategoriesProperty, ClassProperty, LocationTypeProperty, PassiveProperty,
     };
 
     use crate::testing::macros::build_property_from_ical;

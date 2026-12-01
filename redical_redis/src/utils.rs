@@ -1,8 +1,4 @@
-use std::{
-    sync::mpsc,
-    thread,
-    time::Duration,
-};
+use std::{sync::mpsc, thread, time::Duration};
 
 #[derive(Debug)]
 pub struct TimeoutError;

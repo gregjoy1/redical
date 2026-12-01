@@ -1,12 +1,15 @@
-use nom::error::context;
 use nom::branch::alt;
 use nom::combinator::map;
+use nom::error::context;
 
-use crate::grammar::{tag, x_name, iana_token};
+use crate::grammar::{iana_token, tag, x_name};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 // classvalue = "PUBLIC" / "PRIVATE" / "CONFIDENTIAL" / iana-token
 //            / x-name
@@ -39,11 +42,11 @@ impl ICalendarEntity for ClassValue {
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
         match self {
-           Self::Public => String::from("PUBLIC"),
-           Self::Private => String::from("PRIVATE"),
-           Self::Confidential => String::from("CONFIDENTIAL"),
-           Self::XName(name) => name.to_owned(),
-           Self::IanaToken(name) => name.to_owned(),
+            Self::Public => String::from("PUBLIC"),
+            Self::Private => String::from("PRIVATE"),
+            Self::Confidential => String::from("CONFIDENTIAL"),
+            Self::XName(name) => name.to_owned(),
+            Self::IanaToken(name) => name.to_owned(),
         }
     }
 }
@@ -54,40 +57,28 @@ impl_icalendar_entity_traits!(ClassValue);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical() {
         assert_parser_output!(
             ClassValue::parse_ical(r#"PUBLIC TESTING"#.into()),
-            (
-                " TESTING",
-                ClassValue::Public,
-            ),
+            (" TESTING", ClassValue::Public,),
         );
 
         assert_parser_output!(
             ClassValue::parse_ical(r#"PRIVATE TESTING"#.into()),
-            (
-                " TESTING",
-                ClassValue::Private,
-            ),
+            (" TESTING", ClassValue::Private,),
         );
 
         assert_parser_output!(
             ClassValue::parse_ical(r#"CONFIDENTIAL TESTING"#.into()),
-            (
-                " TESTING",
-                ClassValue::Confidential,
-            ),
+            (" TESTING", ClassValue::Confidential,),
         );
 
         assert_parser_output!(
             ClassValue::parse_ical(r#"X-TEST-NAME TESTING"#.into()),
-            (
-                " TESTING",
-                ClassValue::XName(String::from("X-TEST-NAME")),
-            ),
+            (" TESTING", ClassValue::XName(String::from("X-TEST-NAME")),),
         );
 
         assert_parser_output!(
@@ -115,15 +106,9 @@ mod tests {
 
     #[test]
     fn render_ical() {
-        assert_eq!(
-            ClassValue::Public.render_ical(),
-            String::from("PUBLIC"),
-        );
+        assert_eq!(ClassValue::Public.render_ical(), String::from("PUBLIC"),);
 
-        assert_eq!(
-            ClassValue::Private.render_ical(),
-            String::from("PRIVATE"),
-        );
+        assert_eq!(ClassValue::Private.render_ical(), String::from("PRIVATE"),);
 
         assert_eq!(
             ClassValue::Confidential.render_ical(),

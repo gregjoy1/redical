@@ -1,21 +1,27 @@
 use itertools::Itertools;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::sequence::{pair, preceded};
+use nom::combinator::{cut, map_res, opt, recognize};
+use nom::error::context;
 use nom::multi::separated_list1;
-use nom::combinator::{recognize, map_res, cut, opt};
+use nom::sequence::{pair, preceded};
 
 use crate::values::date_time::{DateTime, ValueType};
 use crate::values::tzid::Tzid;
 
-use crate::grammar::{tag, semicolon, colon, comma, x_name, iana_token, param_value};
+use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, ICalendarDateTimeProperty, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarDateTimeProperty, ICalendarProperty,
+    ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserError, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserError, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 use std::collections::HashMap;
 
@@ -32,27 +38,43 @@ impl ICalendarEntity for RecurrenceIDPropertyParams {
         RecurrenceIDPropertyParams,
         (
             pair(tag("TZID"), cut(preceded(tag("="), Tzid::parse_ical))),
-            |params: &mut RecurrenceIDPropertyParams, (_key, value): (ParserInput, Tzid)| params.tzid = Some(value),
+            |params: &mut RecurrenceIDPropertyParams, (_key, value): (ParserInput, Tzid)| params
+                .tzid =
+                Some(value),
         ),
         (
             pair(tag("VALUE"), cut(preceded(tag("="), ValueType::parse_ical))),
-            |params: &mut RecurrenceIDPropertyParams, (_key, value): (ParserInput, ValueType)| params.value_type = Some(value),
+            |params: &mut RecurrenceIDPropertyParams, (_key, value): (ParserInput, ValueType)| {
+                params.value_type = Some(value)
+            },
         ),
         (
-            pair(alt((x_name, iana_token)), cut(preceded(tag("="), recognize(separated_list1(comma, param_value))))),
-            |params: &mut RecurrenceIDPropertyParams, (key, value): (ParserInput, ParserInput)| params.other.insert(key.to_string(), value.to_string()),
+            pair(
+                alt((x_name, iana_token)),
+                cut(preceded(
+                    tag("="),
+                    recognize(separated_list1(comma, param_value))
+                ))
+            ),
+            |params: &mut RecurrenceIDPropertyParams, (key, value): (ParserInput, ParserInput)| {
+                params.other.insert(key.to_string(), value.to_string())
+            },
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for RecurrenceIDPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         for (key, value) in self.other.clone().into_iter().sorted() {
@@ -164,12 +186,11 @@ impl RecurrenceIDProperty {
 
 impl ICalendarDateTimeProperty for RecurrenceIDProperty {
     fn new(value_type: Option<&ValueType>, tzid: Option<&Tzid>, date_time: &DateTime) -> Self {
-        let params =
-            RecurrenceIDPropertyParams {
-                tzid: tzid.cloned(),
-                value_type: value_type.cloned(),
-                other: HashMap::new(),
-            };
+        let params = RecurrenceIDPropertyParams {
+            tzid: tzid.cloned(),
+            value_type: value_type.cloned(),
+            other: HashMap::new(),
+        };
 
         let mut recurrence_id_property = RecurrenceIDProperty {
             params,
@@ -216,39 +237,33 @@ impl ICalendarEntity for RecurrenceIDProperty {
             "RECURRENCE-ID",
             preceded(
                 tag("RECURRENCE-ID"),
-                cut(
-                    map_res(
-                        pair(
-                            opt(RecurrenceIDPropertyParams::parse_ical),
-                            preceded(colon, DateTime::parse_ical),
-                        ),
-                        |(params, date_time)| {
-                            let mut recurrence_id_property =
-                                RecurrenceIDProperty {
-                                    params: params.unwrap_or(RecurrenceIDPropertyParams::default()),
-                                    date_time,
-                                };
+                cut(map_res(
+                    pair(
+                        opt(RecurrenceIDPropertyParams::parse_ical),
+                        preceded(colon, DateTime::parse_ical),
+                    ),
+                    |(params, date_time)| {
+                        let mut recurrence_id_property = RecurrenceIDProperty {
+                            params: params.unwrap_or(RecurrenceIDPropertyParams::default()),
+                            date_time,
+                        };
 
-                            // Resolve DST transition gaps/ambiguities before validation.
-                            recurrence_id_property.resolve_dst_transitions()
-                                .map_err(|error| ParserError::new(error, input))?;
+                        // Resolve DST transition gaps/ambiguities before validation.
+                        recurrence_id_property
+                            .resolve_dst_transitions()
+                            .map_err(|error| ParserError::new(error, input))?;
 
-                            // Always ensure VALUE param is defined.
-                            recurrence_id_property.enforce_value_type_param();
+                        // Always ensure VALUE param is defined.
+                        recurrence_id_property.enforce_value_type_param();
 
-                            if let Err(error) = ICalendarEntity::validate(&recurrence_id_property) {
-                                return Err(
-                                    ParserError::new(error, input)
-                                );
-                            }
-
-                            Ok(
-                                recurrence_id_property
-                            )
+                        if let Err(error) = ICalendarEntity::validate(&recurrence_id_property) {
+                            return Err(ParserError::new(error, input));
                         }
-                    )
-                )
-            )
+
+                        Ok(recurrence_id_property)
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -285,9 +300,13 @@ impl ICalendarProperty for RecurrenceIDProperty {
         // [2] We get this (if provided) from the optionally provided `RenderingContext` - falling
         //     back to the earlier established current timezone.
         let current_tz = self.get_tz().unwrap_or(&chrono_tz::UTC);
-        let context_tz = context.and_then(|context| context.tz.as_ref()).unwrap_or(current_tz);
+        let context_tz = context
+            .and_then(|context| context.tz.as_ref())
+            .unwrap_or(current_tz);
 
-        let context_adjusted_date_time = recurrence_id_property.date_time.with_timezone(Some(current_tz), context_tz);
+        let context_adjusted_date_time = recurrence_id_property
+            .date_time
+            .with_timezone(Some(current_tz), context_tz);
 
         // Always ensure VALUE param is defined and present when rendering.
         recurrence_id_property.enforce_value_type_param();
@@ -295,9 +314,11 @@ impl ICalendarProperty for RecurrenceIDProperty {
         ContentLine::from((
             "RECURRENCE-ID",
             (
-                recurrence_id_property.params.to_content_line_params_with_context(context),
+                recurrence_id_property
+                    .params
+                    .to_content_line_params_with_context(context),
                 context_adjusted_date_time.render_formatted_date_time(Some(context_tz)),
-            )
+            ),
         ))
     }
 }
@@ -314,15 +335,17 @@ impl_icalendar_entity_traits!(RecurrenceIDProperty);
 mod tests {
     use super::*;
 
-    use chrono::{NaiveDate, NaiveTime, NaiveDateTime};
+    use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
     use chrono_tz::Tz;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::assert_parser_output;
 
     #[test]
     fn parse_ical() {
         assert_parser_output!(
-            RecurrenceIDProperty::parse_ical("RECURRENCE-ID:19960401T150000Z DESCRIPTION:Description text".into()),
+            RecurrenceIDProperty::parse_ical(
+                "RECURRENCE-ID:19960401T150000Z DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 RecurrenceIDProperty {
@@ -331,18 +354,18 @@ mod tests {
                         tzid: None,
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::UtcDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                            NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::UtcDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
 
         assert_parser_output!(
-            RecurrenceIDProperty::parse_ical("RECURRENCE-ID;TZID=Europe/London:19960401T150000".into()),
+            RecurrenceIDProperty::parse_ical(
+                "RECURRENCE-ID;TZID=Europe/London:19960401T150000".into()
+            ),
             (
                 "",
                 RecurrenceIDProperty {
@@ -351,18 +374,18 @@ mod tests {
                         tzid: Some(Tzid(Tz::Europe__London)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                            NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
 
         assert_parser_output!(
-            RecurrenceIDProperty::parse_ical("RECURRENCE-ID;X-TEST=X_VALUE;TEST=VALUE;VALUE=DATE:19960401".into()),
+            RecurrenceIDProperty::parse_ical(
+                "RECURRENCE-ID;X-TEST=X_VALUE;TEST=VALUE;VALUE=DATE:19960401".into()
+            ),
             (
                 "",
                 RecurrenceIDProperty {
@@ -388,7 +411,9 @@ mod tests {
     fn parse_ical_with_tz_dst_transition() {
         // Gap at exact boundary: 02:00 Auckland -> adjusted to 03:00
         assert_parser_output!(
-            RecurrenceIDProperty::parse_ical("RECURRENCE-ID;TZID=Pacific/Auckland:20240929T020000".into()),
+            RecurrenceIDProperty::parse_ical(
+                "RECURRENCE-ID;TZID=Pacific/Auckland:20240929T020000".into()
+            ),
             (
                 "",
                 RecurrenceIDProperty {
@@ -397,19 +422,19 @@ mod tests {
                         tzid: Some(Tzid(Tz::Pacific__Auckland)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
-                            NaiveTime::from_hms_opt(3_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
+                        NaiveTime::from_hms_opt(3_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
 
         // Gap with offset: 02:30 Auckland -> adjusted to 03:30
         assert_parser_output!(
-            RecurrenceIDProperty::parse_ical("RECURRENCE-ID;TZID=Pacific/Auckland:20240929T023000".into()),
+            RecurrenceIDProperty::parse_ical(
+                "RECURRENCE-ID;TZID=Pacific/Auckland:20240929T023000".into()
+            ),
             (
                 "",
                 RecurrenceIDProperty {
@@ -418,19 +443,19 @@ mod tests {
                         tzid: Some(Tzid(Tz::Pacific__Auckland)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
-                            NaiveTime::from_hms_opt(3_u32, 30_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
+                        NaiveTime::from_hms_opt(3_u32, 30_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
 
         // Ambiguous fall-back: 01:15 London Oct 25 2026 — accepted as-is
         assert_parser_output!(
-            RecurrenceIDProperty::parse_ical("RECURRENCE-ID;TZID=Europe/London:20261025T011500".into()),
+            RecurrenceIDProperty::parse_ical(
+                "RECURRENCE-ID;TZID=Europe/London:20261025T011500".into()
+            ),
             (
                 "",
                 RecurrenceIDProperty {
@@ -439,19 +464,19 @@ mod tests {
                         tzid: Some(Tzid(Tz::Europe__London)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2026_i32, 10_u32, 25_u32).unwrap(),
-                            NaiveTime::from_hms_opt(1_u32, 15_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2026_i32, 10_u32, 25_u32).unwrap(),
+                        NaiveTime::from_hms_opt(1_u32, 15_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
 
         // Non-transition times still work
         assert_parser_output!(
-            RecurrenceIDProperty::parse_ical("RECURRENCE-ID;TZID=Pacific/Auckland:20240929T010000".into()),
+            RecurrenceIDProperty::parse_ical(
+                "RECURRENCE-ID;TZID=Pacific/Auckland:20240929T010000".into()
+            ),
             (
                 "",
                 RecurrenceIDProperty {
@@ -460,18 +485,18 @@ mod tests {
                         tzid: Some(Tzid(Tz::Pacific__Auckland)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
-                            NaiveTime::from_hms_opt(1_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
+                        NaiveTime::from_hms_opt(1_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
 
         assert_parser_output!(
-            RecurrenceIDProperty::parse_ical("RECURRENCE-ID;TZID=Pacific/Auckland:20240929T030000".into()),
+            RecurrenceIDProperty::parse_ical(
+                "RECURRENCE-ID;TZID=Pacific/Auckland:20240929T030000".into()
+            ),
             (
                 "",
                 RecurrenceIDProperty {
@@ -480,12 +505,10 @@ mod tests {
                         tzid: Some(Tzid(Tz::Pacific__Auckland)),
                         other: HashMap::new(),
                     },
-                    date_time: DateTime::LocalDateTime(
-                        NaiveDateTime::new(
-                            NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
-                            NaiveTime::from_hms_opt(3_u32, 0_u32, 0_u32).unwrap(),
-                        )
-                    ),
+                    date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                        NaiveDate::from_ymd_opt(2024_i32, 9_u32, 29_u32).unwrap(),
+                        NaiveTime::from_hms_opt(3_u32, 0_u32, 0_u32).unwrap(),
+                    )),
                 },
             ),
         );
@@ -495,18 +518,17 @@ mod tests {
     fn render_ical() {
         assert_eq!(
             RecurrenceIDProperty {
-                    params: RecurrenceIDPropertyParams {
-                        value_type: Some(ValueType::DateTime),
-                        tzid: None,
-                        other: HashMap::new(),
-                    },
-                date_time: DateTime::UtcDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical(),
+                params: RecurrenceIDPropertyParams {
+                    value_type: Some(ValueType::DateTime),
+                    tzid: None,
+                    other: HashMap::new(),
+                },
+                date_time: DateTime::UtcDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical(),
             String::from("RECURRENCE-ID;VALUE=DATE-TIME:19960401T150000Z"),
         );
 
@@ -517,13 +539,12 @@ mod tests {
                     tzid: Some(Tzid(Tz::Europe__London)),
                     other: HashMap::new(),
                 },
-                date_time: DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical(),
+                date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical(),
             String::from("RECURRENCE-ID;VALUE=DATE-TIME;TZID=Europe/London:19960401T150000"),
         );
 
@@ -540,7 +561,8 @@ mod tests {
                 date_time: DateTime::LocalDate(
                     NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap()
                 ),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("RECURRENCE-ID;TEST=VALUE;X-TEST=X_VALUE;VALUE=DATE:19960401"),
         );
     }
@@ -551,13 +573,15 @@ mod tests {
         assert_eq!(
             RecurrenceIDProperty {
                 params: RecurrenceIDPropertyParams::default(),
-                date_time: DateTime::UtcDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::Europe__Warsaw), distance_unit: None })),
+                date_time: DateTime::UtcDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::Europe__Warsaw),
+                distance_unit: None
+            })),
             String::from("RECURRENCE-ID;VALUE=DATE-TIME;TZID=Europe/Warsaw:19960401T170000"),
         );
 
@@ -569,13 +593,15 @@ mod tests {
                     tzid: Some(Tzid(Tz::Europe__London)),
                     other: HashMap::new(),
                 },
-                date_time: DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::America__Phoenix), distance_unit: None })),
+                date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::America__Phoenix),
+                distance_unit: None
+            })),
             String::from("RECURRENCE-ID;VALUE=DATE-TIME;TZID=America/Phoenix:19960401T070000"),
         );
 
@@ -587,13 +613,15 @@ mod tests {
                     tzid: Some(Tzid(Tz::Europe__London)),
                     other: HashMap::new(),
                 },
-                date_time: DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
-                        NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::UTC), distance_unit: None })),
+                date_time: DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap(),
+                    NaiveTime::from_hms_opt(15_u32, 0_u32, 0_u32).unwrap(),
+                )),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::UTC),
+                distance_unit: None
+            })),
             String::from("RECURRENCE-ID;VALUE=DATE-TIME:19960401T140000Z"),
         );
 
@@ -612,8 +640,14 @@ mod tests {
                 date_time: DateTime::LocalDate(
                     NaiveDate::from_ymd_opt(1996_i32, 4_u32, 1_u32).unwrap()
                 ),
-            }.render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::America__Phoenix), distance_unit: None })),
-            String::from("RECURRENCE-ID;TEST=VALUE;X-TEST=X_VALUE;VALUE=DATE;TZID=America/Phoenix:19960331"),
+            }
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::America__Phoenix),
+                distance_unit: None
+            })),
+            String::from(
+                "RECURRENCE-ID;TEST=VALUE;X-TEST=X_VALUE;VALUE=DATE;TZID=America/Phoenix:19960331"
+            ),
         );
     }
 }

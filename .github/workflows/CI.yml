@@ -7,42 +7,17 @@ jobs:
     name: Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7
+      # Installs the toolchain and components from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
         with:
-          toolchain: stable
-      - uses: actions-rs/cargo@v1
-        with:
-          command: check
+          tool: cargo-machete
+      - run: make check
 
-  clippy:
-    name: Clippy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-          components: clippy
-      - uses: actions-rs/cargo@v1
-        with:
-          command: clippy
-          args: "-- -D warnings"
-
-  unit_test:
-    name: Unit Test Suite
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-      - uses: actions-rs/cargo@v1
-        with:
-          command: test
-
-  integration_test:
-    name: Integration Test Suite
+  integration:
+    name: Integration
     runs-on: ubuntu-latest
     steps:
       - name: Setup Redis Server for running E2E integration tests on.
@@ -57,14 +32,8 @@ jobs:
           sudo add-apt-repository ppa:redislabs/redis
           sudo apt-get install -y redis-tools redis-server
 
-      - uses: actions/checkout@v3
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-      - uses: actions-rs/cargo@v1
-        with:
-          command: build
-      - uses: actions-rs/cargo@v1
-        with:
-          command: test
-          args:  "--all integration"
+      - uses: actions/checkout@v7
+      # Installs the toolchain and components from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: make check-integration

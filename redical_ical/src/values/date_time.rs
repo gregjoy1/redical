@@ -1,16 +1,19 @@
 use chrono::prelude::TimeZone;
-use chrono::{NaiveDate, NaiveTime, NaiveDateTime, LocalResult};
+use chrono::{LocalResult, NaiveDate, NaiveDateTime, NaiveTime};
 use chrono_tz::Tz;
 
 use nom::branch::alt;
 use nom::bytes::complete::tag;
-use nom::sequence::{pair, preceded};
+use nom::combinator::{cut, map, map_res, opt, recognize};
 use nom::error::context;
-use nom::combinator::{recognize, map, map_res, opt, cut};
+use nom::sequence::{pair, preceded};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 use crate::grammar::latin_capital_letter_t;
 
@@ -51,10 +54,12 @@ impl ICalendarEntity for ValueType {
 impl ValueType {
     pub fn validate_against_date_time(&self, date_time: &DateTime) -> Result<(), String> {
         match (self, date_time) {
-            (ValueType::DateTime, DateTime::UtcDateTime(_))   => Ok(()),
+            (ValueType::DateTime, DateTime::UtcDateTime(_)) => Ok(()),
             (ValueType::DateTime, DateTime::LocalDateTime(_)) => Ok(()),
-            (ValueType::Date,     DateTime::LocalDate(_))     => Ok(()),
-            _ => Err(String::from("VALUE incompatible with parsed DATE-TIME/DATE value")),
+            (ValueType::Date, DateTime::LocalDate(_)) => Ok(()),
+            _ => Err(String::from(
+                "VALUE incompatible with parsed DATE-TIME/DATE value",
+            )),
         }
     }
 
@@ -91,17 +96,7 @@ impl_icalendar_entity_traits!(ValueType);
 pub fn date_time(input: ParserInput) -> ParserResult<ParserInput> {
     context(
         "DATE-TIME",
-        recognize(
-            pair(
-                date,
-                opt(
-                    preceded(
-                        latin_capital_letter_t,
-                        cut(time),
-                    )
-                ),
-            )
-        )
+        recognize(pair(date, opt(preceded(latin_capital_letter_t, cut(time))))),
     )(input)
 }
 
@@ -125,50 +120,35 @@ pub enum DateTime {
 impl ICalendarEntity for DateTime {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         context(
             "DATE-TIME",
             map_res(
                 pair(
                     Date::parse_ical,
-                    opt(
-                        preceded(
-                            latin_capital_letter_t,
-                            cut(Time::parse_ical),
-                        )
-                    ),
+                    opt(preceded(latin_capital_letter_t, cut(Time::parse_ical))),
                 ),
                 |(date, time): (Date, Option<Time>)| -> Result<Self, String> {
                     let date = NaiveDate::try_from(date)?;
 
                     if let Some(time) = time {
                         if time.is_utc {
-                            Ok(
-                                Self::UtcDateTime(
-                                    NaiveDateTime::new(
-                                        date,
-                                        NaiveTime::try_from(time)?,
-                                    )
-                                )
-                            )
+                            Ok(Self::UtcDateTime(NaiveDateTime::new(
+                                date,
+                                NaiveTime::try_from(time)?,
+                            )))
                         } else {
-                            Ok(
-                                Self::LocalDateTime(
-                                    NaiveDateTime::new(
-                                        date,
-                                        NaiveTime::try_from(time)?,
-                                    )
-                                )
-                            )
+                            Ok(Self::LocalDateTime(NaiveDateTime::new(
+                                date,
+                                NaiveTime::try_from(time)?,
+                            )))
                         }
                     } else {
-                        Ok(
-                            Self::LocalDate(date)
-                        )
+                        Ok(Self::LocalDate(date))
                     }
                 },
-            )
+            ),
         )(input)
     }
 
@@ -190,29 +170,53 @@ impl DateTime {
         match self {
             Self::LocalDate(date) => {
                 let date_time: NaiveDateTime = date.to_owned().into();
-                let utc_timestamp = current_tz.from_local_datetime(&date_time).earliest().unwrap().timestamp();
-                let tz_adjusted_naive_date_time = new_tz.timestamp_opt(utc_timestamp, 0_u32).earliest().unwrap().naive_local();
+                let utc_timestamp = current_tz
+                    .from_local_datetime(&date_time)
+                    .earliest()
+                    .unwrap()
+                    .timestamp();
+                let tz_adjusted_naive_date_time = new_tz
+                    .timestamp_opt(utc_timestamp, 0_u32)
+                    .earliest()
+                    .unwrap()
+                    .naive_local();
 
                 Self::LocalDate(tz_adjusted_naive_date_time.into())
-            },
+            }
 
             Self::LocalDateTime(date_time) => {
-                let utc_timestamp = current_tz.from_local_datetime(date_time).earliest().unwrap().timestamp();
-                let tz_adjusted_naive_date_time = new_tz.timestamp_opt(utc_timestamp, 0_u32).earliest().unwrap().naive_local();
+                let utc_timestamp = current_tz
+                    .from_local_datetime(date_time)
+                    .earliest()
+                    .unwrap()
+                    .timestamp();
+                let tz_adjusted_naive_date_time = new_tz
+                    .timestamp_opt(utc_timestamp, 0_u32)
+                    .earliest()
+                    .unwrap()
+                    .naive_local();
 
                 Self::LocalDateTime(tz_adjusted_naive_date_time)
-            },
+            }
 
             Self::UtcDateTime(date_time) => {
                 if new_tz == &Tz::UTC {
                     self.clone()
                 } else {
-                    let utc_timestamp = Tz::UTC.from_local_datetime(date_time).earliest().unwrap().timestamp();
-                    let tz_adjusted_naive_date_time = new_tz.timestamp_opt(utc_timestamp, 0_u32).earliest().unwrap().naive_local();
+                    let utc_timestamp = Tz::UTC
+                        .from_local_datetime(date_time)
+                        .earliest()
+                        .unwrap()
+                        .timestamp();
+                    let tz_adjusted_naive_date_time = new_tz
+                        .timestamp_opt(utc_timestamp, 0_u32)
+                        .earliest()
+                        .unwrap()
+                        .naive_local();
 
                     Self::LocalDateTime(tz_adjusted_naive_date_time)
                 }
-            },
+            }
         }
     }
 
@@ -223,46 +227,37 @@ impl DateTime {
     pub fn get_utc_timestamp(&self, current_tz: Option<&Tz>) -> i64 {
         let current_tz = current_tz.cloned().unwrap_or(Tz::UTC);
 
-        let date_time_result =
-            match self {
-                Self::LocalDate(date) => {
-                    let date_time: NaiveDateTime = date.to_owned().into();
+        let date_time_result = match self {
+            Self::LocalDate(date) => {
+                let date_time: NaiveDateTime = date.to_owned().into();
 
-                    current_tz.from_local_datetime(&date_time)
-                },
+                current_tz.from_local_datetime(&date_time)
+            }
 
-                Self::LocalDateTime(date_time) => {
-                    current_tz.from_local_datetime(date_time)
-                },
+            Self::LocalDateTime(date_time) => current_tz.from_local_datetime(date_time),
 
-                Self::UtcDateTime(date_time) => {
-                    Tz::UTC.from_local_datetime(date_time)
-                },
-            };
+            Self::UtcDateTime(date_time) => Tz::UTC.from_local_datetime(date_time),
+        };
 
-        date_time_result.earliest().unwrap()
-                        .timestamp()
+        date_time_result.earliest().unwrap().timestamp()
     }
 
     pub fn render_formatted_date_time(&self, tz: Option<&Tz>) -> String {
         let tz = tz.cloned().unwrap_or(Tz::UTC);
 
         match self {
-            Self::LocalDate(date) => {
-                Self::serialize_date(date, &tz)
-            },
+            Self::LocalDate(date) => Self::serialize_date(date, &tz),
 
-            Self::LocalDateTime(date_time) => {
-                Self::serialize_date_time(date_time, &tz)
-            },
+            Self::LocalDateTime(date_time) => Self::serialize_date_time(date_time, &tz),
 
             Self::UtcDateTime(date_time) => {
                 if tz == Tz::UTC {
                     Self::serialize_date_time(date_time, &tz)
                 } else {
-                    self.with_timezone(Some(&Tz::UTC), &tz).render_formatted_date_time(Some(&tz))
+                    self.with_timezone(Some(&Tz::UTC), &tz)
+                        .render_formatted_date_time(Some(&tz))
                 }
-            },
+            }
         }
     }
 
@@ -280,28 +275,21 @@ impl DateTime {
         let naive_date_time = NaiveDateTime::new(naive_date.to_owned(), NaiveTime::default());
 
         tz.from_local_datetime(&naive_date_time)
-          .earliest()
-          .unwrap()
-          .format("%Y%m%d")
-          .to_string()
+            .earliest()
+            .unwrap()
+            .format("%Y%m%d")
+            .to_string()
     }
-
 }
 
 impl From<&DateTime> for NaiveDateTime {
     fn from(date_time: &DateTime) -> Self {
         match date_time {
-            DateTime::LocalDate(date) => {
-                NaiveDateTime::from(date.to_owned())
-            },
+            DateTime::LocalDate(date) => NaiveDateTime::from(date.to_owned()),
 
-            DateTime::LocalDateTime(date_time) => {
-                date_time.to_owned()
-            },
+            DateTime::LocalDateTime(date_time) => date_time.to_owned(),
 
-            DateTime::UtcDateTime(date_time) => {
-                date_time.to_owned()
-            },
+            DateTime::UtcDateTime(date_time) => date_time.to_owned(),
         }
     }
 }
@@ -311,17 +299,17 @@ impl From<i64> for DateTime {
         match Tz::UTC.timestamp_opt(timestamp, 0) {
             LocalResult::Single(local_date_time) => {
                 DateTime::UtcDateTime(local_date_time.naive_utc())
-            },
+            }
 
             LocalResult::None => {
                 // TODO: Consider handling this better
                 panic!("Unable to parse ICalendar DateTime String from UTC timestamp: {timestamp} - none determined");
-            },
+            }
 
             LocalResult::Ambiguous(earliest, latest) => {
                 // TODO: Consider handling this better
                 panic!("Unable to parse ICalendar DateTime String from UTC timestamp: {timestamp} - multiple determined - earliest: {earliest} latest: {latest}");
-            },
+            }
         }
     }
 }
@@ -332,7 +320,7 @@ impl_icalendar_entity_traits!(DateTime);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn date_time_parse_ical() {
@@ -340,9 +328,7 @@ mod tests {
             DateTime::parse_ical("19970714 TESTING".into()),
             (
                 " TESTING",
-                DateTime::LocalDate(
-                    NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-                ),
+                DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()),
             ),
         );
 
@@ -350,12 +336,10 @@ mod tests {
             DateTime::parse_ical("19980118T230000 TESTING".into()),
             (
                 " TESTING",
-                DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                        NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
+                DateTime::LocalDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+                )),
             ),
         );
 
@@ -363,12 +347,10 @@ mod tests {
             DateTime::parse_ical("19980118T230000Z TESTING".into()),
             (
                 " TESTING",
-                DateTime::UtcDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                        NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                ),
+                DateTime::UtcDateTime(NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+                )),
             ),
         );
 
@@ -442,29 +424,26 @@ mod tests {
     #[test]
     fn date_time_render_ical() {
         assert_eq!(
-            DateTime::LocalDate(
-                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-            ).render_ical(),
+            DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap())
+                .render_ical(),
             String::from("19970714"),
         );
 
         assert_eq!(
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).render_ical(),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .render_ical(),
             String::from("19980118T230000Z"),
         );
 
         assert_eq!(
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).render_ical(),
+            DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .render_ical(),
             String::from("19980118T230000Z"),
         );
     }
@@ -473,72 +452,86 @@ mod tests {
     fn date_time_render_ical_with_context_tz_override() {
         // UTC +02:00
         assert_eq!(
-            DateTime::LocalDate(
-                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-            ).render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::Europe__Vilnius), distance_unit: None })),
+            DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap())
+                .render_ical_with_context(Some(&RenderingContext {
+                    tz: Some(Tz::Europe__Vilnius),
+                    distance_unit: None
+                })),
             String::from("19970714"),
         );
 
         // UTC -07:00
         assert_eq!(
-            DateTime::LocalDate(
-                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-            ).render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::America__Phoenix), distance_unit: None })),
+            DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap())
+                .render_ical_with_context(Some(&RenderingContext {
+                    tz: Some(Tz::America__Phoenix),
+                    distance_unit: None
+                })),
             String::from("19970714"),
         );
 
         // UTC +02:00
         assert_eq!(
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::Europe__Vilnius), distance_unit: None })),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::Europe__Vilnius),
+                distance_unit: None
+            })),
             String::from("19980118T230000"),
         );
 
         // UTC -07:00
         assert_eq!(
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::America__Phoenix), distance_unit: None })),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::America__Phoenix),
+                distance_unit: None
+            })),
             String::from("19980118T230000"),
         );
 
         // UTC +02:00
         assert_eq!(
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::Europe__Vilnius), distance_unit: None })),
+            DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::Europe__Vilnius),
+                distance_unit: None
+            })),
             String::from("19980119T010000"),
         );
 
         // UTC -07:00
         assert_eq!(
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::America__Phoenix), distance_unit: None })),
+            DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::America__Phoenix),
+                distance_unit: None
+            })),
             String::from("19980118T160000"),
         );
 
         // UTC +00:00
         assert_eq!(
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).render_ical_with_context(Some(&RenderingContext { tz: Some(Tz::UTC), distance_unit: None })),
+            DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .render_ical_with_context(Some(&RenderingContext {
+                tz: Some(Tz::UTC),
+                distance_unit: None
+            })),
             String::from("19980118T230000Z"),
         );
     }
@@ -549,102 +542,81 @@ mod tests {
         // UTC -> UTC +02:00
         // Remains the same
         assert_eq!(
-            DateTime::LocalDate(
-                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-            ).with_timezone(None, &Tz::Europe__Vilnius),
-            DateTime::LocalDate(
-                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-            ),
+            DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap())
+                .with_timezone(None, &Tz::Europe__Vilnius),
+            DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()),
         );
 
         // UTC +01:00 -> UTC +02:00
         // Remains the same
         assert_eq!(
-            DateTime::LocalDate(
-                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-            ).with_timezone(Some(&Tz::Europe__Warsaw), &Tz::Europe__Vilnius),
-            DateTime::LocalDate(
-                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-            ),
+            DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap())
+                .with_timezone(Some(&Tz::Europe__Warsaw), &Tz::Europe__Vilnius),
+            DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()),
         );
 
         // UTC -> UTC -07:00
         // Changes to previous day (midnight - 7 hours)
         assert_eq!(
-            DateTime::LocalDate(
-                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-            ).with_timezone(Some(&Tz::UTC), &Tz::America__Phoenix),
-            DateTime::LocalDate(
-                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 13_u32).unwrap()
-            ),
+            DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap())
+                .with_timezone(Some(&Tz::UTC), &Tz::America__Phoenix),
+            DateTime::LocalDate(NaiveDate::from_ymd_opt(1997_i32, 7_u32, 13_u32).unwrap()),
         );
 
         // UTC -> UTC +02:00
         // Changes to 01:00:00 the next day (23:00:00 + 2 hours)
         assert_eq!(
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).with_timezone(Some(&Tz::UTC), &Tz::Europe__Vilnius),
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 19_u32).unwrap(),
-                    NaiveTime::from_hms_opt(1_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .with_timezone(Some(&Tz::UTC), &Tz::Europe__Vilnius),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 19_u32).unwrap(),
+                NaiveTime::from_hms_opt(1_u32, 0_u32, 0_u32).unwrap(),
+            )),
         );
 
         // UTC -> UTC -07:00
         // Stays on the same day but 7 hours earlier
         assert_eq!(
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).with_timezone(Some(&Tz::UTC), &Tz::America__Phoenix),
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(16_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .with_timezone(Some(&Tz::UTC), &Tz::America__Phoenix),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(16_u32, 0_u32, 0_u32).unwrap(),
+            )),
         );
 
         // UTC -> UTC +02:00
         // Changes to LocalDateTime at 01:00:00 the next day (23:00:00 + 2 hours)
         assert_eq!(
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).with_timezone(Some(&Tz::UTC), &Tz::Europe__Vilnius),
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 19_u32).unwrap(),
-                    NaiveTime::from_hms_opt(1_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ),
+            DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .with_timezone(Some(&Tz::UTC), &Tz::Europe__Vilnius),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 19_u32).unwrap(),
+                NaiveTime::from_hms_opt(1_u32, 0_u32, 0_u32).unwrap(),
+            )),
         );
 
         // UTC -> UTC -07:00
         // Stays on the same day but 7 hours earlier
         assert_eq!(
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).with_timezone(Some(&Tz::UTC), &Tz::America__Phoenix),
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(16_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ),
+            DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .with_timezone(Some(&Tz::UTC), &Tz::America__Phoenix),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(16_u32, 0_u32, 0_u32).unwrap(),
+            )),
         );
 
         // Misinformed of current TZ being -07:00 when UTC.
@@ -652,18 +624,15 @@ mod tests {
         // UTC -> UTC -07:00
         // Changes to LocalDateTime but staying on the same day but 7 hours earlier
         assert_eq!(
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).with_timezone(Some(&Tz::America__Phoenix), &Tz::America__Phoenix),
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(16_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ),
+            DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .with_timezone(Some(&Tz::America__Phoenix), &Tz::America__Phoenix),
+            DateTime::LocalDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(16_u32, 0_u32, 0_u32).unwrap(),
+            )),
         );
 
         // Misinformed of current TZ being -07:00 when UTC.
@@ -671,18 +640,15 @@ mod tests {
         // UTC -> UTC
         // Stays on UtcDateTime with the same time (essentially just clone)
         assert_eq!(
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ).with_timezone(Some(&Tz::America__Phoenix), &Tz::UTC),
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                )
-            ),
+            DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))
+            .with_timezone(Some(&Tz::America__Phoenix), &Tz::UTC),
+            DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            )),
         );
     }
 
@@ -691,48 +657,32 @@ mod tests {
         // Europe/London fall-back: Oct 25 2026 01:15
         // Ambiguous: occurs in BST (UTC+1) and GMT (UTC+0)
         // .earliest() picks BST (UTC+1), so UTC timestamp = 00:15
-        let date_time =
-            DateTime::LocalDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
-                    NaiveTime::from_hms_opt(1, 15, 0).unwrap(),
-                )
-            );
+        let date_time = DateTime::LocalDateTime(NaiveDateTime::new(
+            NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+            NaiveTime::from_hms_opt(1, 15, 0).unwrap(),
+        ));
 
-        let utc_timestamp =
-            date_time.get_utc_timestamp(Some(&Tz::Europe__London));
+        let utc_timestamp = date_time.get_utc_timestamp(Some(&Tz::Europe__London));
 
         // 2026-10-25T00:15:00Z (BST interpretation, pre-transition)
-        let expected_utc =
-            DateTime::UtcDateTime(
-                NaiveDateTime::new(
-                    NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
-                    NaiveTime::from_hms_opt(0, 15, 0).unwrap(),
-                )
-            );
+        let expected_utc = DateTime::UtcDateTime(NaiveDateTime::new(
+            NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+            NaiveTime::from_hms_opt(0, 15, 0).unwrap(),
+        ));
 
-        assert_eq!(
-            utc_timestamp,
-            expected_utc.get_utc_timestamp(None)
-        );
+        assert_eq!(utc_timestamp, expected_utc.get_utc_timestamp(None));
     }
 
     #[test]
     fn value_type_parse_ical() {
         assert_parser_output!(
             ValueType::parse_ical(r#"DATE-TIME TESTING"#.into()),
-            (
-                " TESTING",
-                ValueType::DateTime,
-            ),
+            (" TESTING", ValueType::DateTime,),
         );
 
         assert_parser_output!(
             ValueType::parse_ical(r#"DATE TESTING"#.into()),
-            (
-                " TESTING",
-                ValueType::Date,
-            ),
+            (" TESTING", ValueType::Date,),
         );
 
         assert!(ValueType::parse_ical(":".into()).is_err());
@@ -741,82 +691,68 @@ mod tests {
     #[test]
     fn value_type_validate_against_date_time() {
         assert_eq!(
-            ValueType::Date.validate_against_date_time(
-                &DateTime::LocalDate(
-                    NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-                )
-            ),
+            ValueType::Date.validate_against_date_time(&DateTime::LocalDate(
+                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
+            )),
             Ok(()),
         );
 
         assert_eq!(
-            ValueType::DateTime.validate_against_date_time(
-                &DateTime::LocalDate(
-                    NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
-                )
-            ),
-            Err(String::from("VALUE incompatible with parsed DATE-TIME/DATE value")),
+            ValueType::DateTime.validate_against_date_time(&DateTime::LocalDate(
+                NaiveDate::from_ymd_opt(1997_i32, 7_u32, 14_u32).unwrap()
+            )),
+            Err(String::from(
+                "VALUE incompatible with parsed DATE-TIME/DATE value"
+            )),
         );
 
         assert_eq!(
-            ValueType::DateTime.validate_against_date_time(
-                &DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                        NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                    )
+            ValueType::DateTime.validate_against_date_time(&DateTime::LocalDateTime(
+                NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
                 )
-            ),
+            )),
             Ok(()),
         );
 
         assert_eq!(
-            ValueType::Date.validate_against_date_time(
-                &DateTime::LocalDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                        NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                    )
+            ValueType::Date.validate_against_date_time(&DateTime::LocalDateTime(
+                NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
                 )
-            ),
-            Err(String::from("VALUE incompatible with parsed DATE-TIME/DATE value")),
+            )),
+            Err(String::from(
+                "VALUE incompatible with parsed DATE-TIME/DATE value"
+            )),
         );
 
         assert_eq!(
-            ValueType::DateTime.validate_against_date_time(
-                &DateTime::UtcDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                        NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                    )
+            ValueType::DateTime.validate_against_date_time(&DateTime::UtcDateTime(
+                NaiveDateTime::new(
+                    NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                    NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
                 )
-            ),
+            )),
             Ok(()),
         );
 
         assert_eq!(
-            ValueType::Date.validate_against_date_time(
-                &DateTime::UtcDateTime(
-                    NaiveDateTime::new(
-                        NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
-                        NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
-                    )
-                )
-            ),
-            Err(String::from("VALUE incompatible with parsed DATE-TIME/DATE value")),
+            ValueType::Date.validate_against_date_time(&DateTime::UtcDateTime(NaiveDateTime::new(
+                NaiveDate::from_ymd_opt(1998_i32, 1_u32, 18_u32).unwrap(),
+                NaiveTime::from_hms_opt(23_u32, 0_u32, 0_u32).unwrap(),
+            ))),
+            Err(String::from(
+                "VALUE incompatible with parsed DATE-TIME/DATE value"
+            )),
         );
     }
 
     #[test]
     fn value_type_render_ical() {
-        assert_eq!(
-            ValueType::DateTime.render_ical(),
-            String::from("DATE-TIME"),
-        );
+        assert_eq!(ValueType::DateTime.render_ical(), String::from("DATE-TIME"),);
 
-        assert_eq!(
-            ValueType::Date.render_ical(),
-            String::from("DATE"),
-        );
+        assert_eq!(ValueType::Date.render_ical(), String::from("DATE"),);
     }
 }

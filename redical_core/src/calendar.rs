@@ -1,6 +1,6 @@
-use std::collections::{BTreeSet, BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 use crate::inverted_index::{IndexedConclusion, InvertedCalendarIndex};
 
@@ -11,14 +11,9 @@ use crate::geo_index::{GeoPoint, GeoSpatialCalendarIndex};
 use crate::event::Event;
 
 use redical_ical::{
-    ICalendarComponent,
-    RenderingContext,
     content_line::ContentLine,
-    properties::{
-        ICalendarProperty,
-        CalendarProperty,
-        UIDProperty,
-    },
+    properties::{CalendarProperty, ICalendarProperty, UIDProperty},
+    ICalendarComponent, RenderingContext,
 };
 
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
@@ -71,18 +66,21 @@ impl Calendar {
         match property {
             CalendarProperty::UID(uid_property) => {
                 if self.uid.uid != uid_property.uid {
-                    return Err(
-                        format!("Inserted calendar UID: {} does not match existing UID: {}", uid_property.uid, self.uid.uid)
-                    );
+                    return Err(format!(
+                        "Inserted calendar UID: {} does not match existing UID: {}",
+                        uid_property.uid, self.uid.uid
+                    ));
                 }
-            },
+            }
         }
 
         Ok(self)
     }
 
     pub fn get_event(&self, event_uid: &String) -> Option<&Event> {
-        self.events.get(event_uid).map(|boxed_event| boxed_event.as_ref())
+        self.events
+            .get(event_uid)
+            .map(|boxed_event| boxed_event.as_ref())
     }
 
     pub fn insert_event(&mut self, event: Event) -> Option<Event> {
@@ -94,16 +92,14 @@ impl Calendar {
 
                 // Swap boxed event value out with new one to avoid copying
                 // the entire Calendar everytime we want to make an update.
-                Some(
-                    std::mem::replace(&mut **boxed_event, event)
-                )
-            },
+                Some(std::mem::replace(&mut **boxed_event, event))
+            }
 
             Entry::Vacant(entry) => {
                 entry.insert(Box::new(event));
 
                 None
-            },
+            }
         }
     }
 
@@ -152,31 +148,51 @@ impl Calendar {
 
             if let Some(indexed_event_categories) = &event.indexed_categories {
                 for (indexed_term, indexed_conclusion) in &indexed_event_categories.terms {
-                    indexed_categories.insert(event_uid.to_owned(), indexed_term.to_owned(), indexed_conclusion)?;
+                    indexed_categories.insert(
+                        event_uid.to_owned(),
+                        indexed_term.to_owned(),
+                        indexed_conclusion,
+                    )?;
                 }
             }
 
             if let Some(indexed_event_related_to) = &event.indexed_related_to {
                 for (indexed_term, indexed_conclusion) in &indexed_event_related_to.terms {
-                    indexed_related_to.insert(event_uid.to_owned(), indexed_term.to_owned(), indexed_conclusion)?;
+                    indexed_related_to.insert(
+                        event_uid.to_owned(),
+                        indexed_term.to_owned(),
+                        indexed_conclusion,
+                    )?;
                 }
             }
 
             if let Some(indexed_event_location_type) = &event.indexed_location_type {
                 for (indexed_term, indexed_conclusion) in &indexed_event_location_type.terms {
-                    indexed_location_type.insert(event_uid.to_owned(), indexed_term.to_owned(), indexed_conclusion)?;
+                    indexed_location_type.insert(
+                        event_uid.to_owned(),
+                        indexed_term.to_owned(),
+                        indexed_conclusion,
+                    )?;
                 }
             }
 
             if let Some(indexed_event_geo) = &event.indexed_geo {
                 for (indexed_long_lat_coord, indexed_conclusion) in &indexed_event_geo.terms {
-                    indexed_geo.insert(event_uid.to_owned(), indexed_long_lat_coord, indexed_conclusion)?;
+                    indexed_geo.insert(
+                        event_uid.to_owned(),
+                        indexed_long_lat_coord,
+                        indexed_conclusion,
+                    )?;
                 }
             }
 
             if let Some(indexed_event_class) = &event.indexed_class {
                 for (indexed_term, indexed_conclusion) in &indexed_event_class.terms {
-                    indexed_class.insert(event_uid.to_owned(), indexed_term.to_owned(), indexed_conclusion)?;
+                    indexed_class.insert(
+                        event_uid.to_owned(),
+                        indexed_term.to_owned(),
+                        indexed_conclusion,
+                    )?;
                 }
             }
         }
@@ -186,11 +202,21 @@ impl Calendar {
 
     // Iterates through associated events and finds those that have their last occurrence between
     // the from and until timestamps.
-    pub fn prune_events(&mut self, from: i64, until: i64) -> Result<HashMap<String, Box<Event>>, String> {
+    pub fn prune_events(
+        &mut self,
+        from: i64,
+        until: i64,
+    ) -> Result<HashMap<String, Box<Event>>, String> {
         let mut pruned_events = HashMap::new();
 
-        let event_uids_to_prune = self.events.iter()
-            .filter(|(_, event)| event.is_last_occurrence_between(from, until).unwrap_or(false))
+        let event_uids_to_prune = self
+            .events
+            .iter()
+            .filter(|(_, event)| {
+                event
+                    .is_last_occurrence_between(from, until)
+                    .unwrap_or(false)
+            })
             .map(|(uid, _)| uid.to_string())
             .collect::<Vec<String>>();
 
@@ -205,7 +231,10 @@ impl Calendar {
 }
 
 impl ICalendarComponent for Calendar {
-    fn to_content_line_set_with_context(&self, context: Option<&RenderingContext>) -> BTreeSet<ContentLine> {
+    fn to_content_line_set_with_context(
+        &self,
+        context: Option<&RenderingContext>,
+    ) -> BTreeSet<ContentLine> {
         let mut serializable_properties: BTreeSet<ContentLine> = BTreeSet::new();
 
         serializable_properties.insert(self.uid.to_content_line_with_context(context));
@@ -234,7 +263,7 @@ impl<'a> CalendarIndexUpdater<'a> {
     ) -> Result<bool, String> {
         let indexed_categories = &mut self.calendar.indexed_categories;
 
-        for (removed_category, _) in updated_event_categories_diff.removed.iter() {
+        for removed_category in updated_event_categories_diff.removed.keys() {
             indexed_categories.remove(self.event_uid.clone(), removed_category.clone())?;
         }
 
@@ -266,7 +295,7 @@ impl<'a> CalendarIndexUpdater<'a> {
     ) -> Result<bool, String> {
         let indexed_location_type = &mut self.calendar.indexed_location_type;
 
-        for (removed_location_type, _) in updated_event_location_type_diff.removed.iter() {
+        for removed_location_type in updated_event_location_type_diff.removed.keys() {
             indexed_location_type.remove(self.event_uid.clone(), removed_location_type.clone())?;
         }
 
@@ -280,7 +309,8 @@ impl<'a> CalendarIndexUpdater<'a> {
             )?;
         }
 
-        for (added_location_type, added_indexed_conclusion) in updated_event_location_type_diff.added.iter()
+        for (added_location_type, added_indexed_conclusion) in
+            updated_event_location_type_diff.added.iter()
         {
             indexed_location_type.insert(
                 self.event_uid.clone(),
@@ -298,7 +328,7 @@ impl<'a> CalendarIndexUpdater<'a> {
     ) -> Result<bool, String> {
         let indexed_related_to = &mut self.calendar.indexed_related_to;
 
-        for (removed_related_to, _) in updated_event_related_to_diff.removed.iter() {
+        for removed_related_to in updated_event_related_to_diff.removed.keys() {
             indexed_related_to.remove(self.event_uid.clone(), removed_related_to.clone())?;
         }
 
@@ -331,7 +361,7 @@ impl<'a> CalendarIndexUpdater<'a> {
     ) -> Result<bool, String> {
         let indexed_geo = &mut self.calendar.indexed_geo;
 
-        for (removed_long_lat_coord, _) in updated_event_geo_diff.removed.iter() {
+        for removed_long_lat_coord in updated_event_geo_diff.removed.keys() {
             indexed_geo.remove(self.event_uid.clone(), removed_long_lat_coord)?;
         }
 
@@ -357,14 +387,13 @@ impl<'a> CalendarIndexUpdater<'a> {
         Ok(true)
     }
 
-
     pub fn update_indexed_class(
         &mut self,
         updated_event_class_diff: &UpdatedHashMapMembers<String, IndexedConclusion>,
     ) -> Result<bool, String> {
         let indexed_class = &mut self.calendar.indexed_class;
 
-        for (removed_class, _) in updated_event_class_diff.removed.iter() {
+        for removed_class in updated_event_class_diff.removed.keys() {
             indexed_class.remove(self.event_uid.clone(), removed_class.clone())?;
         }
 
@@ -392,8 +421,8 @@ impl<'a> CalendarIndexUpdater<'a> {
 mod tests {
     use super::*;
 
-    use std::str::FromStr;
     use redical_ical::values::date_time::DateTime;
+    use std::str::FromStr;
 
     fn build_and_associate_event(calendar: &mut Calendar, uid: &str, rrule_ical: &str) -> Event {
         let mut event = Event::new(uid.to_string());
@@ -408,8 +437,12 @@ mod tests {
 
     #[test]
     fn it_prunes_events_between_timestamps() {
-        let from  = DateTime::from_str("20250101T090000Z").unwrap().get_utc_timestamp(None);
-        let until = DateTime::from_str("20250102T090000Z").unwrap().get_utc_timestamp(None);
+        let from = DateTime::from_str("20250101T090000Z")
+            .unwrap()
+            .get_utc_timestamp(None);
+        let until = DateTime::from_str("20250102T090000Z")
+            .unwrap()
+            .get_utc_timestamp(None);
 
         let mut calendar = Calendar::new("CALENDAR_UID".to_string());
 
@@ -451,10 +484,10 @@ mod tests {
         assert_eq!(calendar.events.len(), 5);
 
         let pruned_events = calendar.prune_events(from, until).unwrap();
-        
+
         assert_eq!(calendar.events.len(), 3);
         assert_eq!(pruned_events.len(), 2);
-        
+
         // Expected pruned events are removed
         assert_eq!(
             pruned_events,
@@ -467,6 +500,9 @@ mod tests {
         // Other events are still in the Calendar
         assert_eq!(calendar.events.get("EVENT_ONE"), Some(&Box::new(event_one)));
         assert_eq!(calendar.events.get("EVENT_TWO"), Some(&Box::new(event_two)));
-        assert_eq!(calendar.events.get("EVENT_FOUR"), Some(&Box::new(event_four)));
+        assert_eq!(
+            calendar.events.get("EVENT_FOUR"),
+            Some(&Box::new(event_four))
+        );
     }
 }

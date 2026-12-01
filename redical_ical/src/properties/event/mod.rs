@@ -1,53 +1,55 @@
 use std::str::FromStr;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::combinator::{map, all_consuming, recognize};
+use nom::combinator::{all_consuming, map, recognize};
+use nom::error::context;
 use nom::multi::separated_list0;
 use nom::sequence::preceded;
 
-mod dtstart;
 mod dtend;
-mod exdate;
-mod rdate;
+mod dtstart;
 mod duration;
-mod rrule;
+mod exdate;
 mod exrule;
+mod rdate;
+mod rrule;
 
 mod categories;
-mod location_type;
 mod class;
 mod geo;
+mod location_type;
 mod related_to;
 
 mod passive;
 
 use crate::grammar::{wsp, wsp_1_1};
 
-pub use dtstart::{DTStartProperty, DTStartPropertyParams};
 pub use dtend::{DTEndProperty, DTEndPropertyParams};
-pub use exdate::{ExDateProperty, ExDatePropertyParams};
-pub use rdate::{RDateProperty, RDatePropertyParams};
+pub use dtstart::{DTStartProperty, DTStartPropertyParams};
 pub use duration::{DurationProperty, DurationPropertyParams};
-pub use rrule::{RRuleProperty, RRulePropertyParams};
+pub use exdate::{ExDateProperty, ExDatePropertyParams};
 pub use exrule::{ExRuleProperty, ExRulePropertyParams};
+pub use rdate::{RDateProperty, RDatePropertyParams};
+pub use rrule::{RRuleProperty, RRulePropertyParams};
 
 pub use categories::{CategoriesProperty, CategoriesPropertyParams};
-pub use location_type::{LocationTypeProperty, LocationTypePropertyParams};
 pub use class::{ClassProperty, ClassPropertyParams};
 pub use geo::{GeoProperty, GeoPropertyParams};
+pub use location_type::{LocationTypeProperty, LocationTypePropertyParams};
 pub use related_to::{RelatedToProperty, RelatedToPropertyParams};
 
 use crate::content_line::ContentLine;
 
 pub use passive::PassiveProperty;
 
-use crate::properties::uid::UIDProperty;
 use crate::properties::last_modified::LastModifiedProperty;
+use crate::properties::uid::UIDProperty;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserContext, ParserResult, convert_error};
+use crate::{
+    convert_error, ICalendarEntity, ParserContext, ParserInput, ParserResult, RenderingContext,
+};
 
 #[derive(Debug, Eq, PartialEq, Clone, Serialize, Deserialize)]
 pub enum EventProperty {
@@ -149,7 +151,8 @@ impl std::str::FromStr for EventProperty {
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parser_result = all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Event));
+        let parser_result =
+            all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Event));
 
         match parser_result {
             Ok((_remaining, value)) => Ok(value),
@@ -178,21 +181,18 @@ impl FromStr for EventProperties {
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parsed_properties =
-            all_consuming(separated_list0(wsp, EventProperty::parse_ical))(ParserInput::new_extra(input, ParserContext::Event));
+        let parsed_properties = all_consuming(separated_list0(wsp, EventProperty::parse_ical))(
+            ParserInput::new_extra(input, ParserContext::Event),
+        );
 
         match parsed_properties {
-            Ok((_remaining, event_properties)) => {
-                Ok(EventProperties(event_properties))
-            },
+            Ok((_remaining, event_properties)) => Ok(EventProperties(event_properties)),
 
             Err(nom::Err::Error(error)) | Err(nom::Err::Failure(error)) => {
                 Err(convert_error(input, error))
-            },
-
-            Err(error) => {
-                Err(error.to_string())
             }
+
+            Err(error) => Err(error.to_string()),
         }
     }
 }
@@ -242,7 +242,9 @@ mod tests {
     #[test]
     fn parse_ical() {
         assert_parser_output!(
-            EventProperty::parse_ical("DTSTART:19960401T150000Z DESCRIPTION:Description text".into()),
+            EventProperty::parse_ical(
+                "DTSTART:19960401T150000Z DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 EventProperty::DTStart(
@@ -255,9 +257,7 @@ mod tests {
             EventProperty::parse_ical("DTEND:19960401T150000Z DESCRIPTION:Description text".into()),
             (
                 " DESCRIPTION:Description text",
-                EventProperty::DTEnd(
-                    DTEndProperty::from_str("DTEND:19960401T150000Z").unwrap()
-                ),
+                EventProperty::DTEnd(DTEndProperty::from_str("DTEND:19960401T150000Z").unwrap()),
             ),
         );
 
@@ -265,19 +265,17 @@ mod tests {
             EventProperty::parse_ical("RDATE:19960401T150000Z DESCRIPTION:Description text".into()),
             (
                 " DESCRIPTION:Description text",
-                EventProperty::RDate(
-                    RDateProperty::from_str("RDATE:19960401T150000Z").unwrap()
-                ),
+                EventProperty::RDate(RDateProperty::from_str("RDATE:19960401T150000Z").unwrap()),
             ),
         );
 
         assert_parser_output!(
-            EventProperty::parse_ical("EXDATE:19960401T150000Z DESCRIPTION:Description text".into()),
+            EventProperty::parse_ical(
+                "EXDATE:19960401T150000Z DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
-                EventProperty::ExDate(
-                    ExDateProperty::from_str("EXDATE:19960401T150000Z").unwrap()
-                ),
+                EventProperty::ExDate(ExDateProperty::from_str("EXDATE:19960401T150000Z").unwrap()),
             ),
         );
 
@@ -285,9 +283,7 @@ mod tests {
             EventProperty::parse_ical("DURATION:PT1H0M0S DESCRIPTION:Description text".into()),
             (
                 " DESCRIPTION:Description text",
-                EventProperty::Duration(
-                    DurationProperty::from_str("DURATION:PT1H0M0S").unwrap()
-                ),
+                EventProperty::Duration(DurationProperty::from_str("DURATION:PT1H0M0S").unwrap()),
             ),
         );
 
@@ -312,7 +308,9 @@ mod tests {
         );
 
         assert_parser_output!(
-            EventProperty::parse_ical("CATEGORIES:APPOINTMENT,EDUCATION DESCRIPTION:Description text".into()),
+            EventProperty::parse_ical(
+                "CATEGORIES:APPOINTMENT,EDUCATION DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 EventProperty::Categories(
@@ -322,7 +320,9 @@ mod tests {
         );
 
         assert_parser_output!(
-            EventProperty::parse_ical("LOCATION-TYPE:HOTEL,RESTRAUNT DESCRIPTION:Description text".into()),
+            EventProperty::parse_ical(
+                "LOCATION-TYPE:HOTEL,RESTRAUNT DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 EventProperty::LocationType(
@@ -335,19 +335,17 @@ mod tests {
             EventProperty::parse_ical("CLASS:PRIVATE DESCRIPTION:Description text".into()),
             (
                 " DESCRIPTION:Description text",
-                EventProperty::Class(
-                    ClassProperty::from_str("CLASS:PRIVATE").unwrap()
-                ),
+                EventProperty::Class(ClassProperty::from_str("CLASS:PRIVATE").unwrap()),
             ),
         );
 
         assert_parser_output!(
-            EventProperty::parse_ical("GEO:37.386013;-122.082932 DESCRIPTION:Description text".into()),
+            EventProperty::parse_ical(
+                "GEO:37.386013;-122.082932 DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
-                EventProperty::Geo(
-                    GeoProperty::from_str("GEO:37.386013;-122.082932").unwrap()
-                ),
+                EventProperty::Geo(GeoProperty::from_str("GEO:37.386013;-122.082932").unwrap()),
             ),
         );
 
@@ -362,7 +360,10 @@ mod tests {
         );
 
         assert_parser_output!(
-            EventProperty::parse_ical(ParserInput::new_extra("DESCRIPTION:Description text TEST:ING DTSTART:19960401T150000Z", ParserContext::Event)),
+            EventProperty::parse_ical(ParserInput::new_extra(
+                "DESCRIPTION:Description text TEST:ING DTSTART:19960401T150000Z",
+                ParserContext::Event
+            )),
             (
                 " DTSTART:19960401T150000Z",
                 EventProperty::Passive(
@@ -372,7 +373,9 @@ mod tests {
         );
 
         assert_parser_output!(
-            EventProperty::parse_ical("LAST-MODIFIED:19960401T080045Z DESCRIPTION:Description text".into()),
+            EventProperty::parse_ical(
+                "LAST-MODIFIED:19960401T080045Z DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 EventProperty::LastModified(
@@ -384,15 +387,14 @@ mod tests {
 
     #[test]
     fn parse_ical_error() {
-        let mut mapped_err_parser =
-            crate::map_err(
-                nom::bytes::complete::tag("-"),
-                |mut error: crate::ParserError| {
-                    error.message = Some(String::from("TESTING SOMETHING"));
+        let mut mapped_err_parser = crate::map_err(
+            nom::bytes::complete::tag("-"),
+            |mut error: crate::ParserError| {
+                error.message = Some(String::from("TESTING SOMETHING"));
 
-                    error
-                },
-            );
+                error
+            },
+        );
 
         if let Err(nom::Err::Error(error)) = mapped_err_parser(":".into()) {
             assert_eq!(error.message, Some(String::from("TESTING SOMETHING")));
@@ -400,15 +402,14 @@ mod tests {
             panic!("Expected map_err to return transformed nom::Err::Error(ParserError).");
         }
 
-        let mut non_mapped_err_parser =
-            crate::map_err(
-                nom::combinator::cut(nom::bytes::complete::tag("-")),
-                |mut error: crate::ParserError| {
-                    error.message = Some(String::from("TESTING SOMETHING"));
+        let mut non_mapped_err_parser = crate::map_err(
+            nom::combinator::cut(nom::bytes::complete::tag("-")),
+            |mut error: crate::ParserError| {
+                error.message = Some(String::from("TESTING SOMETHING"));
 
-                    error
-                },
-            );
+                error
+            },
+        );
 
         if let Err(nom::Err::Failure(error)) = non_mapped_err_parser(":".into()) {
             assert_eq!(error.message, Some(String::from("parse error Tag")));

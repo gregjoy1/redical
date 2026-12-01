@@ -1,12 +1,15 @@
-use nom::error::context;
 use nom::branch::alt;
 use nom::combinator::map;
+use nom::error::context;
 
-use crate::grammar::{tag, x_name, iana_token};
+use crate::grammar::{iana_token, tag, x_name};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 // RELTYPE = ("PARENT"    ; Parent relationship - Default
 //          / "CHILD"     ; Child relationship
@@ -43,11 +46,11 @@ impl ICalendarEntity for Reltype {
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
         match self {
-           Self::Parent => String::from("PARENT"),
-           Self::Child => String::from("CHILD"),
-           Self::Sibling => String::from("SIBLING"),
-           Self::XName(name) => name.to_owned(),
-           Self::IanaToken(name) => name.to_owned(),
+            Self::Parent => String::from("PARENT"),
+            Self::Child => String::from("CHILD"),
+            Self::Sibling => String::from("SIBLING"),
+            Self::XName(name) => name.to_owned(),
+            Self::IanaToken(name) => name.to_owned(),
         }
     }
 }
@@ -58,7 +61,7 @@ impl_icalendar_entity_traits!(Reltype);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical_error() {
@@ -76,34 +79,22 @@ mod tests {
     fn parse_ical() {
         assert_parser_output!(
             Reltype::parse_ical(r#"PARENT TESTING"#.into()),
-            (
-                " TESTING",
-                Reltype::Parent,
-            ),
+            (" TESTING", Reltype::Parent,),
         );
 
         assert_parser_output!(
             Reltype::parse_ical(r#"CHILD TESTING"#.into()),
-            (
-                " TESTING",
-                Reltype::Child,
-            ),
+            (" TESTING", Reltype::Child,),
         );
 
         assert_parser_output!(
             Reltype::parse_ical(r#"SIBLING TESTING"#.into()),
-            (
-                " TESTING",
-                Reltype::Sibling,
-            ),
+            (" TESTING", Reltype::Sibling,),
         );
 
         assert_parser_output!(
             Reltype::parse_ical(r#"X-TEST-NAME TESTING"#.into()),
-            (
-                " TESTING",
-                Reltype::XName(String::from("X-TEST-NAME")),
-            ),
+            (" TESTING", Reltype::XName(String::from("X-TEST-NAME")),),
         );
 
         assert_parser_output!(
@@ -119,20 +110,11 @@ mod tests {
 
     #[test]
     fn render_ical() {
-        assert_eq!(
-            Reltype::Parent.render_ical(),
-            String::from("PARENT"),
-        );
+        assert_eq!(Reltype::Parent.render_ical(), String::from("PARENT"),);
 
-        assert_eq!(
-            Reltype::Child.render_ical(),
-            String::from("CHILD"),
-        );
+        assert_eq!(Reltype::Child.render_ical(), String::from("CHILD"),);
 
-        assert_eq!(
-            Reltype::Sibling.render_ical(),
-            String::from("SIBLING"),
-        );
+        assert_eq!(Reltype::Sibling.render_ical(), String::from("SIBLING"),);
 
         assert_eq!(
             Reltype::XName(String::from("X-TEST-NAME")).render_ical(),

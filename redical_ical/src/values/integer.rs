@@ -1,22 +1,23 @@
 use std::ops::{Deref, DerefMut};
 
-use nom::combinator::{recognize, map, map_res, opt};
-use nom::character::complete::{one_of, digit1};
 use nom::bytes::complete::take_while_m_n;
+use nom::character::complete::{digit1, one_of};
 use nom::character::is_digit;
+use nom::combinator::{map, map_res, opt, recognize};
 use nom::sequence::pair;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserError, impl_icalendar_entity_traits};
 use crate::grammar::PositiveNegative;
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserError, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 // integer      = (["+"] / "-") 1*DIGIT ["." 1*DIGIT]
 pub fn integer(input: ParserInput) -> ParserResult<i64> {
     map_res(
-        recognize(
-            pair(opt(one_of("+-")), digit1)
-        ),
+        recognize(pair(opt(one_of("+-")), digit1)),
         |value: ParserInput| value.parse::<i64>(),
     )(input)
 }
@@ -36,7 +37,7 @@ pub struct Integer(pub i64);
 impl ICalendarEntity for Integer {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
         map(integer, Self)(input)
     }
@@ -96,10 +97,16 @@ impl Integer {
     /// assert!(parser("10".into()).is_err());
     /// ```
     /// [plus / minus] 1*digit
-    pub fn parse_signed_m_n(min_chars: usize, max_chars: usize, min_value: i64, max_value: i64) -> impl FnMut(ParserInput) -> ParserResult<Integer> {
+    pub fn parse_signed_m_n(
+        min_chars: usize,
+        max_chars: usize,
+        min_value: i64,
+        max_value: i64,
+    ) -> impl FnMut(ParserInput) -> ParserResult<Integer> {
         move |input: ParserInput| {
             let (remaining, parsed_positive_negative) = opt(PositiveNegative::parse_ical)(input)?;
-            let (remaining, mut parsed_integer) = Self::parse_unsigned_m_n(min_chars, max_chars, min_value, max_value)(remaining)?;
+            let (remaining, mut parsed_integer) =
+                Self::parse_unsigned_m_n(min_chars, max_chars, min_value, max_value)(remaining)?;
 
             if let Some(PositiveNegative::Negative) = parsed_positive_negative {
                 parsed_integer.0 = -parsed_integer.0;
@@ -162,24 +169,28 @@ impl Integer {
     /// assert!(parser("10".into()).is_err());
     /// ```
     /// [plus / minus] 1*digit
-    pub fn parse_unsigned_m_n(min_chars: usize, max_chars: usize, min_value: i64, max_value: i64) -> impl FnMut(ParserInput) -> ParserResult<Integer> {
+    pub fn parse_unsigned_m_n(
+        min_chars: usize,
+        max_chars: usize,
+        min_value: i64,
+        max_value: i64,
+    ) -> impl FnMut(ParserInput) -> ParserResult<Integer> {
         move |input: ParserInput| {
-            let (remaining, parsed_value) = take_while_m_n(min_chars, max_chars, |value| is_digit(value as u8))(input)?;
+            let (remaining, parsed_value) =
+                take_while_m_n(min_chars, max_chars, |value| is_digit(value as u8))(input)?;
 
             let Ok(value) = parsed_value.to_string().parse::<i64>() else {
-                return Err(
-                    nom::Err::Error(
-                        ParserError::new(String::from("Invalid number"), input)
-                    )
-                );
+                return Err(nom::Err::Error(ParserError::new(
+                    String::from("Invalid number"),
+                    input,
+                )));
             };
 
             if value < min_value || value > max_value {
-                return Err(
-                    nom::Err::Error(
-                        ParserError::new(format!("Expected number between {min_value}-{max_value}"), input)
-                    )
-                );
+                return Err(nom::Err::Error(ParserError::new(
+                    format!("Expected number between {min_value}-{max_value}"),
+                    input,
+                )));
             }
 
             Ok((remaining, Integer::from(value)))
@@ -231,34 +242,22 @@ mod tests {
     fn parse_ical() {
         assert_parser_output!(
             Integer::parse_ical("1234567890 TESTING".into()),
-            (
-                " TESTING",
-                Integer(1234567890_i64),
-            ),
+            (" TESTING", Integer(1234567890_i64),),
         );
 
         assert_parser_output!(
             Integer::parse_ical("-1234567890 TESTING".into()),
-            (
-                " TESTING",
-                Integer(-1234567890_i64),
-            ),
+            (" TESTING", Integer(-1234567890_i64),),
         );
 
         assert_parser_output!(
             Integer::parse_ical("+1234567890 TESTING".into()),
-            (
-                " TESTING",
-                Integer(1234567890_i64),
-            ),
+            (" TESTING", Integer(1234567890_i64),),
         );
 
         assert_parser_output!(
             Integer::parse_ical("432109876 TESTING".into()),
-            (
-                " TESTING",
-                Integer(432109876_i64),
-            ),
+            (" TESTING", Integer(432109876_i64),),
         );
 
         assert!(Integer::parse_ical("OTHER".into()).is_err());

@@ -1,15 +1,17 @@
+use crate::grammar::{colon, semicolon, tag};
 use nom::branch::alt;
+use nom::combinator::{cut, map};
 use nom::error::context;
 use nom::sequence::{preceded, tuple};
-use nom::combinator::{map, cut};
-use crate::grammar::{tag, colon, semicolon};
 
 use crate::properties::ICalendarProperty;
 use crate::values::float::Float;
 
 use crate::content_line::{ContentLine, ContentLineParams};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 /// Query order property, orders by:
 /// * DTSTART
@@ -34,26 +36,41 @@ impl ICalendarEntity for XOrderByProperty {
             "X-ORDER-BY",
             preceded(
                 tag("X-ORDER-BY"),
-                cut(
-                    preceded(
-                        colon,
-                        alt((
-                            map(
-                                preceded(tag("GEO-DIST-DTSTART"), cut(tuple((semicolon, Float::parse_ical, semicolon, Float::parse_ical)))),
-                                |(_, latitude, _, longitude)| XOrderByProperty::GeoDistDTStart(latitude, longitude)
+                cut(preceded(
+                    colon,
+                    alt((
+                        map(
+                            preceded(
+                                tag("GEO-DIST-DTSTART"),
+                                cut(tuple((
+                                    semicolon,
+                                    Float::parse_ical,
+                                    semicolon,
+                                    Float::parse_ical,
+                                ))),
                             ),
-                            map(
-                                preceded(tag("DTSTART-GEO-DIST"), cut(tuple((semicolon, Float::parse_ical, semicolon, Float::parse_ical)))),
-                                |(_, latitude, _, longitude)| XOrderByProperty::DTStartGeoDist(latitude, longitude)
+                            |(_, latitude, _, longitude)| {
+                                XOrderByProperty::GeoDistDTStart(latitude, longitude)
+                            },
+                        ),
+                        map(
+                            preceded(
+                                tag("DTSTART-GEO-DIST"),
+                                cut(tuple((
+                                    semicolon,
+                                    Float::parse_ical,
+                                    semicolon,
+                                    Float::parse_ical,
+                                ))),
                             ),
-                            map(
-                                tag("DTSTART"),
-                                |_| XOrderByProperty::DTStart
-                            ),
-                        ))
-                    )
-                )
-            )
+                            |(_, latitude, _, longitude)| {
+                                XOrderByProperty::DTStartGeoDist(latitude, longitude)
+                            },
+                        ),
+                        map(tag("DTSTART"), |_| XOrderByProperty::DTStart),
+                    )),
+                )),
+            ),
         )(input)
     }
 
@@ -67,29 +84,34 @@ impl ICalendarProperty for XOrderByProperty {
     /// `RenderingContext`.
     fn to_content_line_with_context(&self, _context: Option<&RenderingContext>) -> ContentLine {
         match self {
-            Self::DTStart => {
-                ContentLine::from(("X-ORDER-BY", (ContentLineParams::default(), String::from("DTSTART"))))
-            },
+            Self::DTStart => ContentLine::from((
+                "X-ORDER-BY",
+                (ContentLineParams::default(), String::from("DTSTART")),
+            )),
 
-            Self::DTStartGeoDist(latitude, longitude) => {
-                ContentLine::from((
-                    "X-ORDER-BY",
-                    (
-                        ContentLineParams::default(),
-                        format!("DTSTART-GEO-DIST;{};{}", latitude.render_ical(), longitude.render_ical())
-                    )
-                ))
-            },
+            Self::DTStartGeoDist(latitude, longitude) => ContentLine::from((
+                "X-ORDER-BY",
+                (
+                    ContentLineParams::default(),
+                    format!(
+                        "DTSTART-GEO-DIST;{};{}",
+                        latitude.render_ical(),
+                        longitude.render_ical()
+                    ),
+                ),
+            )),
 
-            Self::GeoDistDTStart(latitude, longitude) => {
-                ContentLine::from((
-                    "X-ORDER-BY",
-                    (
-                        ContentLineParams::default(),
-                        format!("GEO-DIST-DTSTART;{};{}", latitude.render_ical(), longitude.render_ical())
-                    )
-                ))
-            },
+            Self::GeoDistDTStart(latitude, longitude) => ContentLine::from((
+                "X-ORDER-BY",
+                (
+                    ContentLineParams::default(),
+                    format!(
+                        "GEO-DIST-DTSTART;{};{}",
+                        latitude.render_ical(),
+                        longitude.render_ical()
+                    ),
+                ),
+            )),
         }
     }
 }
@@ -112,14 +134,13 @@ mod tests {
     fn parse_ical() {
         assert_parser_output!(
             XOrderByProperty::parse_ical("X-ORDER-BY:DTSTART DESCRIPTION:Description text".into()),
-            (
-                " DESCRIPTION:Description text",
-                XOrderByProperty::DTStart,
-            ),
+            (" DESCRIPTION:Description text", XOrderByProperty::DTStart,),
         );
 
         assert_parser_output!(
-            XOrderByProperty::parse_ical("X-ORDER-BY:DTSTART-GEO-DIST;48.85299;2.36885 DESCRIPTION:Description text".into()),
+            XOrderByProperty::parse_ical(
+                "X-ORDER-BY:DTSTART-GEO-DIST;48.85299;2.36885 DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 XOrderByProperty::DTStartGeoDist(Float(48.85299_f64), Float(2.36885_f64)),
@@ -127,7 +148,9 @@ mod tests {
         );
 
         assert_parser_output!(
-            XOrderByProperty::parse_ical("X-ORDER-BY:GEO-DIST-DTSTART;48.85299;2.36885 DESCRIPTION:Description text".into()),
+            XOrderByProperty::parse_ical(
+                "X-ORDER-BY:GEO-DIST-DTSTART;48.85299;2.36885 DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 XOrderByProperty::GeoDistDTStart(Float(48.85299_f64), Float(2.36885_f64)),
@@ -136,8 +159,12 @@ mod tests {
 
         assert!(XOrderByProperty::parse_ical("X-ORDER-BY:DTSTART-GEO-DIST".into()).is_err());
         assert!(XOrderByProperty::parse_ical("X-ORDER-BY:GEO-DIST-DTSTART".into()).is_err());
-        assert!(XOrderByProperty::parse_ical("X-ORDER-BY:DTSTART-GEO-DIST;48.85299".into()).is_err());
-        assert!(XOrderByProperty::parse_ical("X-ORDER-BY:GEO-DIST-DTSTART;48.85299;".into()).is_err());
+        assert!(
+            XOrderByProperty::parse_ical("X-ORDER-BY:DTSTART-GEO-DIST;48.85299".into()).is_err()
+        );
+        assert!(
+            XOrderByProperty::parse_ical("X-ORDER-BY:GEO-DIST-DTSTART;48.85299;".into()).is_err()
+        );
     }
 
     #[test]

@@ -1,46 +1,47 @@
 use std::str::FromStr;
 
-use nom::error::context;
-use nom::combinator::{recognize, eof, opt, map, all_consuming};
-use nom::sequence::{tuple, preceded, pair};
-use nom::multi::{many1, separated_list1};
 use nom::branch::alt;
+use nom::combinator::{all_consuming, eof, map, opt, recognize};
+use nom::error::context;
+use nom::multi::{many1, separated_list1};
+use nom::sequence::{pair, preceded, tuple};
 
-pub mod x_offset;
-pub mod x_limit;
+pub mod where_properties_group;
+pub mod x_categories;
+pub mod x_class;
 pub mod x_distinct;
 pub mod x_from;
-pub mod x_until;
-pub mod x_tzid;
-pub mod x_order_by;
-pub mod x_categories;
-pub mod x_location_type;
-pub mod x_related_to;
 pub mod x_geo;
-pub mod x_class;
+pub mod x_limit;
+pub mod x_location_type;
+pub mod x_offset;
+pub mod x_order_by;
+pub mod x_related_to;
+pub mod x_tzid;
 pub mod x_uid;
-pub mod where_properties_group;
+pub mod x_until;
 
+use crate::grammar::{contentline, tag, wsp, wsp_1_1};
 
-use crate::grammar::{tag, wsp, wsp_1_1, contentline};
-
-pub use x_offset::XOffsetProperty;
-pub use x_limit::XLimitProperty;
+pub use where_properties_group::{GroupedWhereProperty, WherePropertiesGroup};
+pub use x_categories::{XCategoriesProperty, XCategoriesPropertyParams};
+pub use x_class::{XClassProperty, XClassPropertyParams};
 pub use x_distinct::XDistinctProperty;
 pub use x_from::{XFromProperty, XFromPropertyParams};
-pub use x_until::{XUntilProperty, XUntilPropertyParams};
-pub use x_tzid::XTzidProperty;
-pub use x_order_by::XOrderByProperty;
-pub use x_categories::{XCategoriesProperty, XCategoriesPropertyParams};
-pub use x_location_type::{XLocationTypeProperty, XLocationTypePropertyParams};
-pub use x_related_to::{XRelatedToProperty, XRelatedToPropertyParams};
 pub use x_geo::{DistValue, XGeoProperty, XGeoPropertyParams};
-pub use x_class::{XClassProperty, XClassPropertyParams};
+pub use x_limit::XLimitProperty;
+pub use x_location_type::{XLocationTypeProperty, XLocationTypePropertyParams};
+pub use x_offset::XOffsetProperty;
+pub use x_order_by::XOrderByProperty;
+pub use x_related_to::{XRelatedToProperty, XRelatedToPropertyParams};
+pub use x_tzid::XTzidProperty;
 pub use x_uid::XUIDProperty;
-pub use where_properties_group::{WherePropertiesGroup, GroupedWhereProperty};
+pub use x_until::{XUntilProperty, XUntilPropertyParams};
 
 use crate::values::where_operator::WhereOperator;
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserContext, convert_error};
+use crate::{
+    convert_error, ICalendarEntity, ParserContext, ParserInput, ParserResult, RenderingContext,
+};
 
 #[derive(Debug, Eq, PartialEq, Clone)]
 pub enum QueryProperty {
@@ -64,61 +65,46 @@ impl QueryProperty {
     pub fn parser_context_property_lookahead(input: ParserInput) -> ParserResult<ParserInput> {
         context(
             "QUERY PARSER CONTEXT",
-            recognize(
-                preceded(
-                    opt(wsp_1_1),
-                    alt((
-                        // Terminate on operator and opening bracket (grouped where property)
-                        // e.g. `OR (` or `AND (`
-                        recognize(tuple((WhereOperator::parse_ical, opt(wsp), tag("(")))),
-
-                        // Terminate on multiple opening brackets (grouped where property)
-                        // e.g. `( ((`
-                        recognize(tuple((opt(wsp), tag("("), opt(wsp), GroupedWhereProperty::parse_ical))),
-
-                        // Terminate on closing bracket(s) found followed by:
-                        // * End of line
-                        // * Content line
-                        // * Opening bracket (grouped where property)
-                        recognize(
-                            pair(
-                                many1(
-                                    recognize(
-                                        pair(
-                                            tag(")"), opt(wsp)
-                                        )
-                                    )
-                                ),
-                                alt(
-                                    (
-                                        recognize(
-                                            preceded(
-                                                opt(wsp),
-                                                alt(
-                                                    (
-                                                        recognize(WhereOperator::parse_ical),
-                                                        recognize(contentline),
-                                                        recognize(GroupedWhereProperty::parse_ical)
-                                                    )
-                                                )
-                                            )
-                                        ),
-                                        eof
-                                    )
-                                )
-                            )
-                        ),
-
-                        // Terminate on grouped where property
-                        // e.g. `(X-CATEGORY:ONE)`
-                        recognize(GroupedWhereProperty::parse_ical),
-
-                        // Terminate on query property
-                        // e.g. `X-CATEGORY:ONE`
-                        recognize(QueryProperty::parse_ical),
+            recognize(preceded(
+                opt(wsp_1_1),
+                alt((
+                    // Terminate on operator and opening bracket (grouped where property)
+                    // e.g. `OR (` or `AND (`
+                    recognize(tuple((WhereOperator::parse_ical, opt(wsp), tag("(")))),
+                    // Terminate on multiple opening brackets (grouped where property)
+                    // e.g. `( ((`
+                    recognize(tuple((
+                        opt(wsp),
+                        tag("("),
+                        opt(wsp),
+                        GroupedWhereProperty::parse_ical,
+                    ))),
+                    // Terminate on closing bracket(s) found followed by:
+                    // * End of line
+                    // * Content line
+                    // * Opening bracket (grouped where property)
+                    recognize(pair(
+                        many1(recognize(pair(tag(")"), opt(wsp)))),
+                        alt((
+                            recognize(preceded(
+                                opt(wsp),
+                                alt((
+                                    recognize(WhereOperator::parse_ical),
+                                    recognize(contentline),
+                                    recognize(GroupedWhereProperty::parse_ical),
+                                )),
+                            )),
+                            eof,
+                        )),
                     )),
-                )
-            ),
+                    // Terminate on grouped where property
+                    // e.g. `(X-CATEGORY:ONE)`
+                    recognize(GroupedWhereProperty::parse_ical),
+                    // Terminate on query property
+                    // e.g. `X-CATEGORY:ONE`
+                    recognize(QueryProperty::parse_ical),
+                )),
+            )),
         )(input)
     }
 }
@@ -172,7 +158,8 @@ impl std::str::FromStr for QueryProperty {
     type Err = String;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let parser_result = all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Query));
+        let parser_result =
+            all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Query));
 
         match parser_result {
             Ok((_remaining, value)) => Ok(value),
@@ -199,7 +186,10 @@ pub struct QueryProperties(pub Vec<QueryProperty>);
 
 impl ICalendarEntity for QueryProperties {
     fn parse_ical(input: ParserInput) -> ParserResult<Self> {
-        map(separated_list1(wsp, QueryProperty::parse_ical), QueryProperties)(input)
+        map(
+            separated_list1(wsp, QueryProperty::parse_ical),
+            QueryProperties,
+        )(input)
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
@@ -219,17 +209,13 @@ impl FromStr for QueryProperties {
             all_consuming(Self::parse_ical)(ParserInput::new_extra(input, ParserContext::Query));
 
         match parsed_properties {
-            Ok((_remaining, query_properties)) => {
-                Ok(query_properties)
-            },
+            Ok((_remaining, query_properties)) => Ok(query_properties),
 
             Err(nom::Err::Error(error)) | Err(nom::Err::Failure(error)) => {
                 Err(convert_error(input, error))
-            },
-
-            Err(error) => {
-                Err(error.to_string())
             }
+
+            Err(error) => Err(error.to_string()),
         }
     }
 }
@@ -261,18 +247,26 @@ mod tests {
         );
 
         assert_parser_output!(
-            QueryProperty::parse_ical("X-CATEGORIES:APPOINTMENT,EDUCATION DESCRIPTION:Description text".into()),
+            QueryProperty::parse_ical(
+                "X-CATEGORIES:APPOINTMENT,EDUCATION DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
-                QueryProperty::XCategories(XCategoriesProperty::from_str("X-CATEGORIES:APPOINTMENT,EDUCATION").unwrap()),
+                QueryProperty::XCategories(
+                    XCategoriesProperty::from_str("X-CATEGORIES:APPOINTMENT,EDUCATION").unwrap()
+                ),
             ),
         );
 
         assert_parser_output!(
-            QueryProperty::parse_ical("X-LOCATION-TYPE:HOTEL,RESTAURANT DESCRIPTION:Description text".into()),
+            QueryProperty::parse_ical(
+                "X-LOCATION-TYPE:HOTEL,RESTAURANT DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
-                QueryProperty::XLocationType(XLocationTypeProperty::from_str("X-LOCATION-TYPE:HOTEL,RESTAURANT").unwrap()),
+                QueryProperty::XLocationType(
+                    XLocationTypeProperty::from_str("X-LOCATION-TYPE:HOTEL,RESTAURANT").unwrap()
+                ),
             ),
         );
 
@@ -301,7 +295,9 @@ mod tests {
         );
 
         assert_parser_output!(
-            QueryProperty::parse_ical("X-FROM:19960401T150000Z DESCRIPTION:Description text".into()),
+            QueryProperty::parse_ical(
+                "X-FROM:19960401T150000Z DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 QueryProperty::XFrom(XFromProperty::from_str("X-FROM:19960401T150000Z").unwrap()),
@@ -309,10 +305,14 @@ mod tests {
         );
 
         assert_parser_output!(
-            QueryProperty::parse_ical("X-UNTIL:19960401T150000Z DESCRIPTION:Description text".into()),
+            QueryProperty::parse_ical(
+                "X-UNTIL:19960401T150000Z DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
-                QueryProperty::XUntil(XUntilProperty::from_str("X-UNTIL:19960401T150000Z").unwrap()),
+                QueryProperty::XUntil(
+                    XUntilProperty::from_str("X-UNTIL:19960401T150000Z").unwrap()
+                ),
             ),
         );
 
@@ -325,10 +325,15 @@ mod tests {
         );
 
         assert_parser_output!(
-            QueryProperty::parse_ical("X-RELATED-TO:parent.uid.one,parent.uid.two DESCRIPTION:Description text".into()),
+            QueryProperty::parse_ical(
+                "X-RELATED-TO:parent.uid.one,parent.uid.two DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
-                QueryProperty::XRelatedTo(XRelatedToProperty::from_str("X-RELATED-TO:parent.uid.one,parent.uid.two").unwrap()),
+                QueryProperty::XRelatedTo(
+                    XRelatedToProperty::from_str("X-RELATED-TO:parent.uid.one,parent.uid.two")
+                        .unwrap()
+                ),
             ),
         );
 
@@ -339,7 +344,6 @@ mod tests {
                 QueryProperty::XDistinct(XDistinctProperty::UID),
             ),
         );
-
 
         assert_parser_output!(
             QueryProperty::parse_ical("X-GEO:48.85299;2.36885 DESCRIPTION:Description text".into()),

@@ -9,14 +9,16 @@ pub fn build_test_calendar() -> Calendar {
          CLASS:PUBLIC CATEGORIES:CATEGORY_ONE \
          DTSTART:19700101T000500Z \
          LAST-MODIFIED:19700101T010500Z",
-    ).unwrap();
+    )
+    .unwrap();
 
     let event_override = EventOccurrenceOverride::parse_ical(
         "19700101T000500Z",
         "CLASS:PRIVATE \
          CATEGORIES:\"CATEGORY THREE\",CATEGORY_ONE,CATEGORY_TWO \
          LAST-MODIFIED:19700101T020500Z",
-    ).unwrap();
+    )
+    .unwrap();
 
     event.override_occurrence(&event_override, true).unwrap();
     event.validate().unwrap();

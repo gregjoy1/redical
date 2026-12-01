@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use std::collections::{BTreeSet, HashSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::{Event, EventOccurrenceOverride, IndexedConclusion};
 
@@ -11,29 +11,18 @@ use crate::event_occurrence_iterator::{
 use crate::event::{IndexedProperties, PassiveProperties};
 
 use redical_ical::{
-    ICalendarComponent,
-    RenderingContext,
     content_line::ContentLine,
     properties::{
-        ICalendarProperty,
-        ICalendarDateTimeProperty,
-        ICalendarGeoProperty,
-        CategoriesProperty,
-        LocationTypeProperty,
-        ClassProperty,
-        DTEndProperty,
-        DTStartProperty,
-        DurationProperty,
-        GeoProperty,
-        RelatedToProperty,
+        CategoriesProperty, ClassProperty, DTEndProperty, DTStartProperty, DurationProperty,
+        GeoProperty, ICalendarDateTimeProperty, ICalendarGeoProperty, ICalendarProperty,
+        LocationTypeProperty, PassiveProperty, RecurrenceIDProperty, RelatedToProperty,
         UIDProperty,
-        PassiveProperty,
-        RecurrenceIDProperty,
     },
+    ICalendarComponent, RenderingContext,
 };
 
 use crate::queries::results::QueryableEntity;
-use crate::queries::results_ordering::{QueryResultOrdering, OrderingCondition};
+use crate::queries::results_ordering::{OrderingCondition, QueryResultOrdering};
 
 #[derive(Debug, Eq, PartialEq, Clone)]
 pub struct EventInstance {
@@ -54,8 +43,15 @@ impl EventInstance {
     ) -> Self {
         let uid = event.uid.clone();
         let dtstart = DTStartProperty::new_from_utc_timestamp(dtstart_timestamp);
-        let dtend = DTEndProperty::new_from_utc_timestamp(&Self::get_dtend_timestamp(dtstart_timestamp, event, event_occurrence_override));
-        let duration = DurationProperty::new_from_seconds(&Self::get_duration_in_seconds(event, event_occurrence_override));
+        let dtend = DTEndProperty::new_from_utc_timestamp(&Self::get_dtend_timestamp(
+            dtstart_timestamp,
+            event,
+            event_occurrence_override,
+        ));
+        let duration = DurationProperty::new_from_seconds(&Self::get_duration_in_seconds(
+            event,
+            event_occurrence_override,
+        ));
 
         let indexed_properties = IndexedProperties {
             geo: Self::get_geo(event, event_occurrence_override),
@@ -109,7 +105,9 @@ impl EventInstance {
         event_occurrence_override: Option<&EventOccurrenceOverride>,
     ) -> Option<GeoProperty> {
         if let Some(event_occurrence_override) = event_occurrence_override {
-            if let Some(overridden_geo_property) = event_occurrence_override.indexed_properties.geo.as_ref() {
+            if let Some(overridden_geo_property) =
+                event_occurrence_override.indexed_properties.geo.as_ref()
+            {
                 if overridden_geo_property.is_present() {
                     return Some(overridden_geo_property.to_owned());
                 } else {
@@ -190,10 +188,15 @@ impl EventInstance {
         event: &Event,
         event_occurrence_override: Option<&EventOccurrenceOverride>,
     ) -> BTreeSet<PassiveProperty> {
-        let mut grouped_passive_properties: HashMap<String, Vec<PassiveProperty>> = event.passive_properties.extract_properties_grouped_by_name();
+        let mut grouped_passive_properties: HashMap<String, Vec<PassiveProperty>> = event
+            .passive_properties
+            .extract_properties_grouped_by_name();
 
         if let Some(event_occurrence_override) = event_occurrence_override {
-            for (property_name, grouped_properties) in event_occurrence_override.passive_properties.extract_properties_grouped_by_name() {
+            for (property_name, grouped_properties) in event_occurrence_override
+                .passive_properties
+                .extract_properties_grouped_by_name()
+            {
                 grouped_passive_properties.insert(property_name, grouped_properties);
             }
         }
@@ -238,7 +241,10 @@ impl QueryableEntity for EventInstance {
 }
 
 impl ICalendarComponent for EventInstance {
-    fn to_content_line_set_with_context(&self, context: Option<&RenderingContext>) -> BTreeSet<ContentLine> {
+    fn to_content_line_set_with_context(
+        &self,
+        context: Option<&RenderingContext>,
+    ) -> BTreeSet<ContentLine> {
         let mut serializable_properties: BTreeSet<ContentLine> = BTreeSet::new();
 
         serializable_properties.insert(self.uid.to_content_line_with_context(context));
@@ -251,7 +257,8 @@ impl ICalendarComponent for EventInstance {
         }
 
         if let Some(location_type_property) = &self.indexed_properties.location_type {
-            serializable_properties.insert(location_type_property.to_content_line_with_context(context));
+            serializable_properties
+                .insert(location_type_property.to_content_line_with_context(context));
         }
 
         if let Some(class_property) = &self.indexed_properties.class {
@@ -260,13 +267,15 @@ impl ICalendarComponent for EventInstance {
 
         if let Some(related_to_properties) = &self.indexed_properties.related_to {
             for related_to_property in related_to_properties {
-                serializable_properties.insert(related_to_property.to_content_line_with_context(context));
+                serializable_properties
+                    .insert(related_to_property.to_content_line_with_context(context));
             }
         }
 
         if let Some(categories_properties) = &self.indexed_properties.categories {
             for categories_property in categories_properties {
-                serializable_properties.insert(categories_property.to_content_line_with_context(context));
+                serializable_properties
+                    .insert(categories_property.to_content_line_with_context(context));
             }
         }
 
@@ -291,11 +300,15 @@ impl PartialOrd for EventInstance {
 
 impl Ord for EventInstance {
     fn cmp(&self, other: &Self) -> Ordering {
-        let dtstart_timestamp_comparison =
-            self.dtstart.get_utc_timestamp().cmp(&other.dtstart.get_utc_timestamp());
+        let dtstart_timestamp_comparison = self
+            .dtstart
+            .get_utc_timestamp()
+            .cmp(&other.dtstart.get_utc_timestamp());
 
         if dtstart_timestamp_comparison.is_eq() {
-            self.dtend.get_utc_timestamp().cmp(&other.dtend.get_utc_timestamp())
+            self.dtend
+                .get_utc_timestamp()
+                .cmp(&other.dtend.get_utc_timestamp())
         } else {
             dtstart_timestamp_comparison
         }
@@ -362,8 +375,8 @@ mod test {
 
     use crate::IndexedConclusion;
 
-    use crate::testing::utils::{build_event_and_overrides_from_ical, build_event_from_ical};
     use crate::testing::macros::build_property_from_ical;
+    use crate::testing::utils::{build_event_and_overrides_from_ical, build_event_from_ical};
 
     use pretty_assertions_sorted::{assert_eq, assert_eq_sorted};
 
@@ -441,7 +454,10 @@ mod test {
                 },
                 passive_properties: PassiveProperties {
                     properties: BTreeSet::from([
-                        build_property_from_ical!(PassiveProperty, "DESCRIPTION:Event description text."),
+                        build_property_from_ical!(
+                            PassiveProperty,
+                            "DESCRIPTION:Event description text."
+                        ),
                         build_property_from_ical!(PassiveProperty, "LOCATION:Event address text."),
                     ])
                 },
@@ -494,19 +510,17 @@ mod test {
                 "DESCRIPTION:Event description text.",
                 "LOCATION:Event address text.",
             ],
-            vec![
-                (
-                    "20201231T183000Z",
-                    vec![
-                        "LOCATION:Overridden Event address text.",
-                        "CATEGORIES:CATEGORY_ONE,CATEGORY_FOUR",
-                        "RELATED-TO;RELTYPE=CHILD:ChildUID",
-                        "RELATED-TO;RELTYPE=PARENT:ParentUID_Three",
-                        "RELATED-TO;RELTYPE=X-IDX-CAL:redical//IndexedCalendar_One",
-                        "RELATED-TO;RELTYPE=X-IDX-CAL:redical//IndexedCalendar_Four",
-                    ]
-                ),
-            ],
+            vec![(
+                "20201231T183000Z",
+                vec![
+                    "LOCATION:Overridden Event address text.",
+                    "CATEGORIES:CATEGORY_ONE,CATEGORY_FOUR",
+                    "RELATED-TO;RELTYPE=CHILD:ChildUID",
+                    "RELATED-TO;RELTYPE=PARENT:ParentUID_Three",
+                    "RELATED-TO;RELTYPE=X-IDX-CAL:redical//IndexedCalendar_One",
+                    "RELATED-TO;RELTYPE=X-IDX-CAL:redical//IndexedCalendar_Four",
+                ],
+            )],
         );
 
         let Some(event_occurrence_override) = event.overrides.get(&1609439400) else {
@@ -552,8 +566,14 @@ mod test {
                 },
                 passive_properties: PassiveProperties {
                     properties: BTreeSet::from([
-                        build_property_from_ical!(PassiveProperty, "DESCRIPTION:Event description text."),
-                        build_property_from_ical!(PassiveProperty, "LOCATION:Overridden Event address text."),
+                        build_property_from_ical!(
+                            PassiveProperty,
+                            "DESCRIPTION:Event description text."
+                        ),
+                        build_property_from_ical!(
+                            PassiveProperty,
+                            "LOCATION:Overridden Event address text."
+                        ),
                     ])
                 },
             }
@@ -722,27 +742,37 @@ mod test {
             EventInstanceIterator::new(&event, None, None, None, None).unwrap();
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1609871400].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1610476200].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1611081000].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1611685800].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1612290600].clone())
         );
 
@@ -759,27 +789,37 @@ mod test {
         .unwrap();
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1609871400].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1610476200].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1611081000].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1611685800].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1612290600].clone())
         );
 
@@ -798,12 +838,16 @@ mod test {
         .unwrap();
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1610476200].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1611685800].clone())
         );
 
@@ -836,17 +880,23 @@ mod test {
         .unwrap();
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1609871400].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1611081000].clone())
         );
 
         assert_eq!(
-            event_instance_iterator.next().map(|event_instance| event_instance.to_rendered_content_lines()),
+            event_instance_iterator
+                .next()
+                .map(|event_instance| event_instance.to_rendered_content_lines()),
             Some(expected_event_instances_ical[&1612290600].clone())
         );
 

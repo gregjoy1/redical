@@ -1,22 +1,26 @@
 use itertools::Itertools;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::sequence::{pair, preceded};
+use nom::combinator::{cut, map, opt, recognize};
+use nom::error::context;
 use nom::multi::separated_list1;
-use nom::combinator::{recognize, map, cut, opt};
+use nom::sequence::{pair, preceded};
 
 use crate::values::duration::Duration;
 
-use crate::grammar::{tag, semicolon, colon, comma, x_name, iana_token, param_value};
+use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarProperty, ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 use std::collections::HashMap;
 
@@ -29,20 +33,32 @@ impl ICalendarEntity for DurationPropertyParams {
     define_property_params_ical_parser!(
         DurationPropertyParams,
         (
-            pair(alt((x_name, iana_token)), cut(preceded(tag("="), recognize(separated_list1(comma, param_value))))),
-            |params: &mut DurationPropertyParams, (key, value): (ParserInput, ParserInput)| params.other.insert(key.to_string(), value.to_string()),
+            pair(
+                alt((x_name, iana_token)),
+                cut(preceded(
+                    tag("="),
+                    recognize(separated_list1(comma, param_value))
+                ))
+            ),
+            |params: &mut DurationPropertyParams, (key, value): (ParserInput, ParserInput)| params
+                .other
+                .insert(key.to_string(), value.to_string()),
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for DurationPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         for (key, value) in self.other.clone().into_iter().sorted() {
@@ -112,21 +128,17 @@ impl ICalendarEntity for DurationProperty {
             "DURATION",
             preceded(
                 tag("DURATION"),
-                cut(
-                    map(
-                        pair(
-                            opt(DurationPropertyParams::parse_ical),
-                            preceded(colon, Duration::parse_ical),
-                        ),
-                        |(params, duration)| {
-                            DurationProperty {
-                                params: params.unwrap_or(DurationPropertyParams::default()),
-                                duration,
-                            }
-                        }
-                    )
-                )
-            )
+                cut(map(
+                    pair(
+                        opt(DurationPropertyParams::parse_ical),
+                        preceded(colon, Duration::parse_ical),
+                    ),
+                    |(params, duration)| DurationProperty {
+                        params: params.unwrap_or(DurationPropertyParams::default()),
+                        duration,
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -150,7 +162,7 @@ impl ICalendarProperty for DurationProperty {
             (
                 ContentLineParams::from(&self.params),
                 self.duration.to_string(),
-            )
+            ),
         ))
     }
 }
@@ -228,7 +240,8 @@ mod tests {
                     minutes: Some(0),
                     seconds: Some(0),
                 },
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("DURATION:PT1H0M0S"),
         );
 
@@ -248,7 +261,8 @@ mod tests {
                     minutes: Some(15),
                     seconds: None,
                 },
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("DURATION;TEST=VALUE;X-TEST=X_VALUE:PT15M"),
         )
     }

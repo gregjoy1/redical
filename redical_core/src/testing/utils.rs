@@ -18,9 +18,12 @@ pub fn build_event_and_overrides_from_ical(
     }
 
     for (dtstart_date_string, override_ical_parts) in event_overrides {
-        let parsed_event_occurrence_override = build_event_override_from_ical(dtstart_date_string, override_ical_parts);
+        let parsed_event_occurrence_override =
+            build_event_override_from_ical(dtstart_date_string, override_ical_parts);
 
-        event.override_occurrence(&parsed_event_occurrence_override, true).unwrap();
+        event
+            .override_occurrence(&parsed_event_occurrence_override, true)
+            .unwrap();
     }
 
     event.validate_and_rebuild_indexes().unwrap();
@@ -32,5 +35,9 @@ pub fn build_event_override_from_ical(
     dtstart_date_string: &str,
     event_override_ical_parts: Vec<&str>,
 ) -> EventOccurrenceOverride {
-    EventOccurrenceOverride::parse_ical(dtstart_date_string, event_override_ical_parts.join(" ").as_str()).unwrap()
+    EventOccurrenceOverride::parse_ical(
+        dtstart_date_string,
+        event_override_ical_parts.join(" ").as_str(),
+    )
+    .unwrap()
 }

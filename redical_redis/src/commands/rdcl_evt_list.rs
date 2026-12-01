@@ -7,12 +7,13 @@ use redical_ical::ICalendarComponent;
 
 fn serialize_calendar_events(calendar: &Calendar, offset: usize, count: usize) -> RedisValue {
     RedisValue::Array(
-        calendar.events
-                .values()
-                .skip(offset)
-                .take(count)
-                .map(serialize_event)
-                .collect()
+        calendar
+            .events
+            .values()
+            .skip(offset)
+            .take(count)
+            .map(serialize_event)
+            .collect(),
     )
 }
 
@@ -23,7 +24,7 @@ fn serialize_event(event: &Box<Event>) -> RedisValue {
             .to_rendered_content_lines()
             .into_iter()
             .map(RedisValue::SimpleString)
-            .collect()
+            .collect(),
     )
 }
 
@@ -43,9 +44,7 @@ pub fn redical_event_list(ctx: &Context, args: Vec<RedisString>) -> RedisResult 
 
     let calendar_key = ctx.open_key(&calendar_uid);
 
-    ctx.log_debug(
-        format!("rdcl.evt_list: calendar_uid: {calendar_uid}").as_str()
-    );
+    ctx.log_debug(format!("rdcl.evt_list: calendar_uid: {calendar_uid}").as_str());
 
     let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
         return Err(RedisError::String(format!(

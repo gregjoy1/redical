@@ -1,8 +1,8 @@
-use nom::error::context;
 use nom::branch::alt;
+use nom::combinator::{cut, map, opt};
+use nom::error::context;
 use nom::multi::separated_list0;
-use nom::sequence::{pair, preceded, terminated, delimited};
-use nom::combinator::{map, cut, opt};
+use nom::sequence::{delimited, pair, preceded, terminated};
 
 use crate::grammar::{tag, wsp};
 
@@ -12,15 +12,14 @@ use crate::values::where_operator::WhereOperator;
 
 use crate::content_line::ContentLine;
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, ParserError, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserError, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 use crate::properties::query::{
-    x_uid::XUIDProperty,
-    x_geo::XGeoProperty,
-    x_class::XClassProperty,
-    x_related_to::XRelatedToProperty,
-    x_categories::XCategoriesProperty,
-    x_location_type::XLocationTypeProperty,
+    x_categories::XCategoriesProperty, x_class::XClassProperty, x_geo::XGeoProperty,
+    x_location_type::XLocationTypeProperty, x_related_to::XRelatedToProperty, x_uid::XUIDProperty,
 };
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
@@ -55,7 +54,9 @@ impl GroupedWhereProperty {
             Self::XRelatedTo(_, property) => property.to_content_line_with_context(context),
             Self::XCategories(_, property) => property.to_content_line_with_context(context),
             Self::XLocationType(_, property) => property.to_content_line_with_context(context),
-            Self::WherePropertiesGroup(_, property) => property.to_content_line_with_context(context),
+            Self::WherePropertiesGroup(_, property) => {
+                property.to_content_line_with_context(context)
+            }
         }
     }
 }
@@ -68,41 +69,82 @@ impl ICalendarEntity for GroupedWhereProperty {
                 opt(wsp),
                 alt((
                     map(
-                        pair(opt(terminated(WhereOperator::parse_ical, wsp)), WherePropertiesGroup::parse_ical),
-                        |(external_operator, where_properties_group)| GroupedWhereProperty::WherePropertiesGroup(external_operator, where_properties_group),
+                        pair(
+                            opt(terminated(WhereOperator::parse_ical, wsp)),
+                            WherePropertiesGroup::parse_ical,
+                        ),
+                        |(external_operator, where_properties_group)| {
+                            GroupedWhereProperty::WherePropertiesGroup(
+                                external_operator,
+                                where_properties_group,
+                            )
+                        },
                     ),
-
                     map(
-                        pair(opt(terminated(WhereOperator::parse_ical, wsp)), XUIDProperty::parse_ical),
-                        |(external_operator, x_uid_property)| GroupedWhereProperty::XUID(external_operator, x_uid_property),
+                        pair(
+                            opt(terminated(WhereOperator::parse_ical, wsp)),
+                            XUIDProperty::parse_ical,
+                        ),
+                        |(external_operator, x_uid_property)| {
+                            GroupedWhereProperty::XUID(external_operator, x_uid_property)
+                        },
                     ),
-
                     map(
-                        pair(opt(terminated(WhereOperator::parse_ical, wsp)), XGeoProperty::parse_ical),
-                        |(external_operator, x_geo_property)| GroupedWhereProperty::XGeo(external_operator, x_geo_property),
+                        pair(
+                            opt(terminated(WhereOperator::parse_ical, wsp)),
+                            XGeoProperty::parse_ical,
+                        ),
+                        |(external_operator, x_geo_property)| {
+                            GroupedWhereProperty::XGeo(external_operator, x_geo_property)
+                        },
                     ),
-
                     map(
-                        pair(opt(terminated(WhereOperator::parse_ical, wsp)), XClassProperty::parse_ical),
-                        |(external_operator, x_class_property)| GroupedWhereProperty::XClass(external_operator, x_class_property),
+                        pair(
+                            opt(terminated(WhereOperator::parse_ical, wsp)),
+                            XClassProperty::parse_ical,
+                        ),
+                        |(external_operator, x_class_property)| {
+                            GroupedWhereProperty::XClass(external_operator, x_class_property)
+                        },
                     ),
-
                     map(
-                        pair(opt(terminated(WhereOperator::parse_ical, wsp)), XRelatedToProperty::parse_ical),
-                        |(external_operator, x_related_to_property)| GroupedWhereProperty::XRelatedTo(external_operator, x_related_to_property),
+                        pair(
+                            opt(terminated(WhereOperator::parse_ical, wsp)),
+                            XRelatedToProperty::parse_ical,
+                        ),
+                        |(external_operator, x_related_to_property)| {
+                            GroupedWhereProperty::XRelatedTo(
+                                external_operator,
+                                x_related_to_property,
+                            )
+                        },
                     ),
-
                     map(
-                        pair(opt(terminated(WhereOperator::parse_ical, wsp)), XCategoriesProperty::parse_ical),
-                        |(external_operator, x_categories_property)| GroupedWhereProperty::XCategories(external_operator, x_categories_property),
+                        pair(
+                            opt(terminated(WhereOperator::parse_ical, wsp)),
+                            XCategoriesProperty::parse_ical,
+                        ),
+                        |(external_operator, x_categories_property)| {
+                            GroupedWhereProperty::XCategories(
+                                external_operator,
+                                x_categories_property,
+                            )
+                        },
                     ),
-
                     map(
-                        pair(opt(terminated(WhereOperator::parse_ical, wsp)), XLocationTypeProperty::parse_ical),
-                        |(external_operator, x_location_type_property)| GroupedWhereProperty::XLocationType(external_operator, x_location_type_property),
+                        pair(
+                            opt(terminated(WhereOperator::parse_ical, wsp)),
+                            XLocationTypeProperty::parse_ical,
+                        ),
+                        |(external_operator, x_location_type_property)| {
+                            GroupedWhereProperty::XLocationType(
+                                external_operator,
+                                x_location_type_property,
+                            )
+                        },
                     ),
                 )),
-            )
+            ),
         )(input)
     }
 
@@ -119,9 +161,17 @@ impl ICalendarProperty for GroupedWhereProperty {
 
         if let Some(external_operator) = self.get_external_operator() {
             if property_content_line.is_unstructured() {
-                property_content_line.2 = format!("{} {}", external_operator.render_ical(), property_content_line.2);
+                property_content_line.2 = format!(
+                    "{} {}",
+                    external_operator.render_ical(),
+                    property_content_line.2
+                );
             } else {
-                property_content_line.0 = format!("{} {}", external_operator.render_ical(), property_content_line.0);
+                property_content_line.0 = format!(
+                    "{} {}",
+                    external_operator.render_ical(),
+                    property_content_line.0
+                );
             }
         }
 
@@ -162,34 +212,25 @@ impl ICalendarEntity for WherePropertiesGroup {
             // Decrement the current nested depth count.
             CURRENT_NESTED_DEPTH.set(CURRENT_NESTED_DEPTH.get() - 1);
 
-            return Err(
-                nom::Err::Error(
-                    ParserError::new(String::from("Nested depth exceeded limit"), input)
-                )
-            );
+            return Err(nom::Err::Error(ParserError::new(
+                String::from("Nested depth exceeded limit"),
+                input,
+            )));
         }
 
         // Store the parser result to delay returning before decrementing the current nested depth
         // count.
-        let parser_result =
-            context(
-                "GROUP",
-                map(
-                    delimited(
-                        delimited(opt(wsp), tag("("), opt(wsp)),
-                        cut(
-                            separated_list0(
-                                wsp,
-                                GroupedWhereProperty::parse_ical,
-                            ),
-                        ),
-                        preceded(opt(wsp), tag(")")),
-                    ),
-                    |properties| {
-                        WherePropertiesGroup { properties }
-                    },
+        let parser_result = context(
+            "GROUP",
+            map(
+                delimited(
+                    delimited(opt(wsp), tag("("), opt(wsp)),
+                    cut(separated_list0(wsp, GroupedWhereProperty::parse_ical)),
+                    preceded(opt(wsp), tag(")")),
                 ),
-            )(input);
+                |properties| WherePropertiesGroup { properties },
+            ),
+        )(input);
 
         // Decrement the current nested depth count.
         CURRENT_NESTED_DEPTH.set(CURRENT_NESTED_DEPTH.get() - 1);
@@ -199,7 +240,12 @@ impl ICalendarEntity for WherePropertiesGroup {
     }
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        let properties: Vec<String> = self.properties.clone().into_iter().map(|where_property| where_property.render_ical_with_context(context)).collect();
+        let properties: Vec<String> = self
+            .properties
+            .clone()
+            .into_iter()
+            .map(|where_property| where_property.render_ical_with_context(context))
+            .collect();
 
         format!("({})", properties.join(" "))
     }
@@ -209,15 +255,14 @@ impl ICalendarProperty for WherePropertiesGroup {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
     fn to_content_line_with_context(&self, context: Option<&RenderingContext>) -> ContentLine {
-        let joined_properties =
-            self.properties.iter()
-                           .map(|property| property.render_ical_with_context(context))
-                           .collect::<Vec<String>>()
-                           .join(" ");
+        let joined_properties = self
+            .properties
+            .iter()
+            .map(|property| property.render_ical_with_context(context))
+            .collect::<Vec<String>>()
+            .join(" ");
 
-        ContentLine::new_unstructured(
-            format!("({joined_properties})")
-        )
+        ContentLine::new_unstructured(format!("({joined_properties})"))
     }
 }
 
@@ -238,14 +283,13 @@ mod tests {
     use crate::ParserContext;
 
     use crate::properties::query::{
-        x_class::XClassPropertyParams,
-        x_categories::XCategoriesPropertyParams,
+        x_categories::XCategoriesPropertyParams, x_class::XClassPropertyParams,
         x_location_type::XLocationTypePropertyParams,
     };
 
+    use crate::values::class::ClassValue;
     use crate::values::list::List;
     use crate::values::text::Text;
-    use crate::values::class::ClassValue;
 
     #[test]
     fn parse_ical_stack_overflow_fuzzing_failure_test() {
@@ -259,7 +303,10 @@ mod tests {
     #[test]
     fn parse_ical() {
         assert_parser_output!(
-            WherePropertiesGroup::parse_ical(ParserInput::new_extra("() X-CATEGORIES:Categories text", ParserContext::Query)),
+            WherePropertiesGroup::parse_ical(ParserInput::new_extra(
+                "() X-CATEGORIES:Categories text",
+                ParserContext::Query
+            )),
             (
                 " X-CATEGORIES:Categories text",
                 WherePropertiesGroup { properties: vec![] },
@@ -267,39 +314,44 @@ mod tests {
         );
 
         assert_parser_output!(
-            WherePropertiesGroup::parse_ical(ParserInput::new_extra("(X-CATEGORIES:((TESTING)) Category One,(TESTING) Category Two) X-CLASS:PRIVATE", ParserContext::Query)),
+            WherePropertiesGroup::parse_ical(ParserInput::new_extra(
+                "(X-CATEGORIES:((TESTING)) Category One,(TESTING) Category Two) X-CLASS:PRIVATE",
+                ParserContext::Query
+            )),
             (
                 " X-CLASS:PRIVATE",
                 WherePropertiesGroup {
-                    properties: vec![
-                        GroupedWhereProperty::XCategories(
-                            None,
-                            XCategoriesProperty {
-                                params: XCategoriesPropertyParams::default(),
-                                categories: List::from(vec![Text(String::from("((TESTING)) Category One")), Text(String::from("(TESTING) Category Two"))]),
-                                negated: false,
-                            },
-                        ),
-                    ]
+                    properties: vec![GroupedWhereProperty::XCategories(
+                        None,
+                        XCategoriesProperty {
+                            params: XCategoriesPropertyParams::default(),
+                            categories: List::from(vec![
+                                Text(String::from("((TESTING)) Category One")),
+                                Text(String::from("(TESTING) Category Two"))
+                            ]),
+                            negated: false,
+                        },
+                    ),]
                 },
             ),
         );
 
         assert_parser_output!(
-            WherePropertiesGroup::parse_ical(ParserInput::new_extra("(X-CLASS:PUBLIC,PRIVATE) X-CATEGORIES:Categories text", ParserContext::Query)),
+            WherePropertiesGroup::parse_ical(ParserInput::new_extra(
+                "(X-CLASS:PUBLIC,PRIVATE) X-CATEGORIES:Categories text",
+                ParserContext::Query
+            )),
             (
                 " X-CATEGORIES:Categories text",
                 WherePropertiesGroup {
-                    properties: vec![
-                        GroupedWhereProperty::XClass(
-                            None,
-                            XClassProperty {
-                                params: XClassPropertyParams::default(),
-                                classes: List::from(vec![ClassValue::Public, ClassValue::Private]),
-                                negated: false,
-                            },
-                        ),
-                    ]
+                    properties: vec![GroupedWhereProperty::XClass(
+                        None,
+                        XClassProperty {
+                            params: XClassPropertyParams::default(),
+                            classes: List::from(vec![ClassValue::Public, ClassValue::Private]),
+                            negated: false,
+                        },
+                    ),]
                 },
             ),
         );
@@ -444,17 +496,16 @@ mod tests {
 
         assert_eq!(
             WherePropertiesGroup {
-                properties: vec![
-                    GroupedWhereProperty::XClass(
-                        None,
-                        XClassProperty {
-                            params: XClassPropertyParams::default(),
-                            classes: List::from(vec![ClassValue::Public, ClassValue::Private]),
-                            negated: false,
-                        },
-                    ),
-                ]
-            }.render_ical(),
+                properties: vec![GroupedWhereProperty::XClass(
+                    None,
+                    XClassProperty {
+                        params: XClassPropertyParams::default(),
+                        classes: List::from(vec![ClassValue::Public, ClassValue::Private]),
+                        negated: false,
+                    },
+                ),]
+            }
+            .render_ical(),
             String::from("(X-CLASS;OP=AND:PRIVATE,PUBLIC)"),
         );
 
@@ -473,13 +524,19 @@ mod tests {
                         Some(WhereOperator::Or),
                         XCategoriesProperty {
                             params: XCategoriesPropertyParams::default(),
-                            categories: List::from(vec![Text(String::from("APPOINTMENT")), Text(String::from("EDUCATION"))]),
+                            categories: List::from(vec![
+                                Text(String::from("APPOINTMENT")),
+                                Text(String::from("EDUCATION"))
+                            ]),
                             negated: false,
                         },
                     ),
                 ]
-            }.render_ical(),
-            String::from("(X-CLASS;OP=AND:PRIVATE,PUBLIC OR X-CATEGORIES;OP=AND:APPOINTMENT,EDUCATION)"),
+            }
+            .render_ical(),
+            String::from(
+                "(X-CLASS;OP=AND:PRIVATE,PUBLIC OR X-CATEGORIES;OP=AND:APPOINTMENT,EDUCATION)"
+            ),
         );
 
         assert_eq!(

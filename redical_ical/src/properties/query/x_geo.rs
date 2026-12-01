@@ -1,17 +1,22 @@
 use nom::branch::alt;
+use nom::combinator::{cut, map, opt};
 use nom::error::context;
-use nom::sequence::{preceded, pair, terminated, tuple};
-use nom::combinator::{map, cut, opt};
+use nom::sequence::{pair, preceded, terminated, tuple};
 
-use crate::grammar::{tag, colon, semicolon};
+use crate::grammar::{colon, semicolon, tag};
 
 use crate::values::float::Float;
 
 use crate::content_line::{ContentLine, ContentLineParams};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, ICalendarGeoProperty, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarGeoProperty, ICalendarProperty,
+    ICalendarPropertyParams,
+};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 // DIST = float "KM" / float "MI"
 //
@@ -27,7 +32,10 @@ impl ICalendarEntity for DistValue {
         context(
             "OP",
             alt((
-                map(terminated(Float::parse_ical, tag("KM")), DistValue::Kilometers),
+                map(
+                    terminated(Float::parse_ical, tag("KM")),
+                    DistValue::Kilometers,
+                ),
                 map(terminated(Float::parse_ical, tag("MI")), DistValue::Miles),
             )),
         )(input)
@@ -35,8 +43,8 @@ impl ICalendarEntity for DistValue {
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
         match self {
-           Self::Kilometers(value) => format!("{}KM", value.render_ical()),
-           Self::Miles(value) => format!("{}MI", value.render_ical()),
+            Self::Kilometers(value) => format!("{}KM", value.render_ical()),
+            Self::Miles(value) => format!("{}MI", value.render_ical()),
         }
     }
 }
@@ -59,19 +67,25 @@ impl ICalendarEntity for XGeoPropertyParams {
         XGeoPropertyParams,
         (
             pair(tag("DIST"), cut(preceded(tag("="), DistValue::parse_ical))),
-            |params: &mut XGeoPropertyParams, (_key, value): (ParserInput, DistValue)| params.dist = value,
+            |params: &mut XGeoPropertyParams, (_key, value): (ParserInput, DistValue)| params
+                .dist =
+                value,
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for XGeoPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         // TODO: handle context.
@@ -108,29 +122,23 @@ impl ICalendarEntity for XGeoProperty {
             "X-GEO",
             preceded(
                 tag("X-GEO"),
-                cut(
-                    map(
-                        tuple(
-                            (
-                                opt(tag("-NOT")),
-                                opt(XGeoPropertyParams::parse_ical),
-                                preceded(
-                                    colon,
-                                    tuple((Float::parse_ical, semicolon, Float::parse_ical)),
-                                ),
-                            )
+                cut(map(
+                    tuple((
+                        opt(tag("-NOT")),
+                        opt(XGeoPropertyParams::parse_ical),
+                        preceded(
+                            colon,
+                            tuple((Float::parse_ical, semicolon, Float::parse_ical)),
                         ),
-                        |(not, params, (latitude, _, longitude))| {
-                            XGeoProperty {
-                                params: params.unwrap_or(XGeoPropertyParams::default()),
-                                latitude,
-                                longitude,
-                                negated: not.is_some(),
-                            }
-                        }
-                    )
-                )
-            )
+                    )),
+                    |(not, params, (latitude, _, longitude))| XGeoProperty {
+                        params: params.unwrap_or(XGeoPropertyParams::default()),
+                        latitude,
+                        longitude,
+                        negated: not.is_some(),
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -149,8 +157,12 @@ impl ICalendarProperty for XGeoProperty {
             property,
             (
                 ContentLineParams::from(&self.params),
-                format!("{};{}", self.latitude.render_ical(), self.longitude.render_ical()),
-            )
+                format!(
+                    "{};{}",
+                    self.latitude.render_ical(),
+                    self.longitude.render_ical()
+                ),
+            ),
         ))
     }
 }
@@ -190,7 +202,9 @@ mod tests {
             (
                 " DESCRIPTION:Description text",
                 XGeoProperty {
-                    params: XGeoPropertyParams { dist: DistValue::Kilometers(Float(10.0_f64)) },
+                    params: XGeoPropertyParams {
+                        dist: DistValue::Kilometers(Float(10.0_f64))
+                    },
                     latitude: Float(48.85299_f64),
                     longitude: Float(2.36885_f64),
                     negated: false,
@@ -199,11 +213,15 @@ mod tests {
         );
 
         assert_parser_output!(
-            XGeoProperty::parse_ical("X-GEO-NOT:48.85299;2.36885 DESCRIPTION:Description text".into()),
+            XGeoProperty::parse_ical(
+                "X-GEO-NOT:48.85299;2.36885 DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 XGeoProperty {
-                    params: XGeoPropertyParams { dist: DistValue::Kilometers(Float(10.0_f64)) },
+                    params: XGeoPropertyParams {
+                        dist: DistValue::Kilometers(Float(10.0_f64))
+                    },
                     latitude: Float(48.85299_f64),
                     longitude: Float(2.36885_f64),
                     negated: true,
@@ -212,11 +230,15 @@ mod tests {
         );
 
         assert_parser_output!(
-            XGeoProperty::parse_ical("X-GEO;DIST=1.5KM:48.85299;2.36885 DESCRIPTION:Description text".into()),
+            XGeoProperty::parse_ical(
+                "X-GEO;DIST=1.5KM:48.85299;2.36885 DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 XGeoProperty {
-                    params: XGeoPropertyParams { dist: DistValue::Kilometers(Float(1.5_f64)) },
+                    params: XGeoPropertyParams {
+                        dist: DistValue::Kilometers(Float(1.5_f64))
+                    },
                     latitude: Float(48.85299_f64),
                     longitude: Float(2.36885_f64),
                     negated: false,
@@ -225,11 +247,15 @@ mod tests {
         );
 
         assert_parser_output!(
-            XGeoProperty::parse_ical("X-GEO-NOT;DIST=1.5KM:48.85299;2.36885 DESCRIPTION:Description text".into()),
+            XGeoProperty::parse_ical(
+                "X-GEO-NOT;DIST=1.5KM:48.85299;2.36885 DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 XGeoProperty {
-                    params: XGeoPropertyParams { dist: DistValue::Kilometers(Float(1.5_f64)) },
+                    params: XGeoPropertyParams {
+                        dist: DistValue::Kilometers(Float(1.5_f64))
+                    },
                     latitude: Float(48.85299_f64),
                     longitude: Float(2.36885_f64),
                     negated: true,
@@ -238,11 +264,15 @@ mod tests {
         );
 
         assert_parser_output!(
-            XGeoProperty::parse_ical("X-GEO;DIST=30MI:48.85299;2.36885 DESCRIPTION:Description text".into()),
+            XGeoProperty::parse_ical(
+                "X-GEO;DIST=30MI:48.85299;2.36885 DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 XGeoProperty {
-                    params: XGeoPropertyParams { dist: DistValue::Miles(Float(30.0_f64)) },
+                    params: XGeoPropertyParams {
+                        dist: DistValue::Miles(Float(30.0_f64))
+                    },
                     latitude: Float(48.85299_f64),
                     longitude: Float(2.36885_f64),
                     negated: false,
@@ -251,11 +281,15 @@ mod tests {
         );
 
         assert_parser_output!(
-            XGeoProperty::parse_ical("X-GEO-NOT;DIST=30MI:48.85299;2.36885 DESCRIPTION:Description text".into()),
+            XGeoProperty::parse_ical(
+                "X-GEO-NOT;DIST=30MI:48.85299;2.36885 DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 XGeoProperty {
-                    params: XGeoPropertyParams { dist: DistValue::Miles(Float(30.0_f64)) },
+                    params: XGeoPropertyParams {
+                        dist: DistValue::Miles(Float(30.0_f64))
+                    },
                     latitude: Float(48.85299_f64),
                     longitude: Float(2.36885_f64),
                     negated: true,
@@ -270,41 +304,53 @@ mod tests {
     fn render_ical() {
         assert_eq!(
             XGeoProperty {
-                params: XGeoPropertyParams { dist: DistValue::Kilometers(Float(1.5_f64)) },
+                params: XGeoPropertyParams {
+                    dist: DistValue::Kilometers(Float(1.5_f64))
+                },
                 latitude: Float(48.85299_f64),
                 longitude: Float(2.36885_f64),
                 negated: false,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-GEO;DIST=1.5KM:48.85299;2.36885"),
         );
 
         assert_eq!(
             XGeoProperty {
-                params: XGeoPropertyParams { dist: DistValue::Kilometers(Float(1.5_f64)) },
+                params: XGeoPropertyParams {
+                    dist: DistValue::Kilometers(Float(1.5_f64))
+                },
                 latitude: Float(48.85299_f64),
                 longitude: Float(2.36885_f64),
                 negated: true,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-GEO-NOT;DIST=1.5KM:48.85299;2.36885"),
         );
 
         assert_eq!(
             XGeoProperty {
-                params: XGeoPropertyParams { dist: DistValue::Miles(Float(30.0_f64)) },
+                params: XGeoPropertyParams {
+                    dist: DistValue::Miles(Float(30.0_f64))
+                },
                 latitude: Float(48.85299_f64),
                 longitude: Float(2.36885_f64),
                 negated: false,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-GEO;DIST=30MI:48.85299;2.36885"),
         );
 
         assert_eq!(
             XGeoProperty {
-                params: XGeoPropertyParams { dist: DistValue::Miles(Float(30.0_f64)) },
+                params: XGeoPropertyParams {
+                    dist: DistValue::Miles(Float(30.0_f64))
+                },
                 latitude: Float(48.85299_f64),
                 longitude: Float(2.36885_f64),
                 negated: true,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-GEO-NOT;DIST=30MI:48.85299;2.36885"),
         );
     }

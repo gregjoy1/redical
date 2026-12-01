@@ -19,10 +19,9 @@ fn convert_semver_to_integer(tag: String) -> u32 {
 
 fn main() {
     // Expose GIT_SHA env var
-    let git_sha =
-        Command::new("git")
-            .args(["rev-parse", "--short", "HEAD"])
-            .output();
+    let git_sha = Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output();
 
     if let Ok(sha) = git_sha {
         let sha = String::from_utf8(sha.stdout).unwrap();
@@ -50,10 +49,9 @@ fn main() {
     }
 
     // Expose BUILD_DATE_STRING env var
-    let build_date_string =
-        Command::new("date")
-            .args(["-u", "+%Y-%m-%dT%H:%M:%S %Z"])
-            .output();
+    let build_date_string = Command::new("date")
+        .args(["-u", "+%Y-%m-%dT%H:%M:%S %Z"])
+        .output();
 
     if let Ok(date_string) = build_date_string {
         let date_string = String::from_utf8(date_string.stdout).unwrap();

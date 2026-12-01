@@ -1,7 +1,7 @@
 use crate::{FilterProperty, LowerBoundFilterCondition, UpperBoundFilterCondition};
 
-use redical_ical::properties::ICalendarDateTimeProperty;
 use redical_ical::properties::query::{XFromProperty, XUntilProperty};
+use redical_ical::properties::ICalendarDateTimeProperty;
 use redical_ical::values::where_range_operator::{WhereFromRangeOperator, WhereUntilRangeOperator};
 use redical_ical::values::where_range_property::WhereRangeProperty;
 
@@ -46,25 +46,24 @@ pub enum LowerBoundRangeCondition {
 
 impl From<XFromProperty> for LowerBoundRangeCondition {
     fn from(x_from_property: XFromProperty) -> Self {
-        let range_condition_property =
-            match x_from_property.params.prop {
-                WhereRangeProperty::DTStart => {
-                    RangeConditionProperty::DtStart(x_from_property.get_utc_timestamp())
-                },
+        let range_condition_property = match x_from_property.params.prop {
+            WhereRangeProperty::DTStart => {
+                RangeConditionProperty::DtStart(x_from_property.get_utc_timestamp())
+            }
 
-                WhereRangeProperty::DTEnd => {
-                    RangeConditionProperty::DtEnd(x_from_property.get_utc_timestamp())
-                },
-            };
+            WhereRangeProperty::DTEnd => {
+                RangeConditionProperty::DtEnd(x_from_property.get_utc_timestamp())
+            }
+        };
 
         match x_from_property.params.op {
             WhereFromRangeOperator::GreaterThan => {
                 LowerBoundRangeCondition::GreaterThan(range_condition_property)
-            },
+            }
 
             WhereFromRangeOperator::GreaterEqualThan => {
                 LowerBoundRangeCondition::GreaterEqualThan(range_condition_property)
-            },
+            }
         }
     }
 }
@@ -117,25 +116,24 @@ pub enum UpperBoundRangeCondition {
 
 impl From<XUntilProperty> for UpperBoundRangeCondition {
     fn from(x_until_property: XUntilProperty) -> Self {
-        let range_condition_property =
-            match x_until_property.params.prop {
-                WhereRangeProperty::DTStart => {
-                    RangeConditionProperty::DtStart(x_until_property.get_utc_timestamp())
-                },
+        let range_condition_property = match x_until_property.params.prop {
+            WhereRangeProperty::DTStart => {
+                RangeConditionProperty::DtStart(x_until_property.get_utc_timestamp())
+            }
 
-                WhereRangeProperty::DTEnd => {
-                    RangeConditionProperty::DtEnd(x_until_property.get_utc_timestamp())
-                },
-            };
+            WhereRangeProperty::DTEnd => {
+                RangeConditionProperty::DtEnd(x_until_property.get_utc_timestamp())
+            }
+        };
 
         match x_until_property.params.op {
             WhereUntilRangeOperator::LessThan => {
                 UpperBoundRangeCondition::LessThan(range_condition_property)
-            },
+            }
 
             WhereUntilRangeOperator::LessEqualThan => {
                 UpperBoundRangeCondition::LessEqualThan(range_condition_property)
-            },
+            }
         }
     }
 }

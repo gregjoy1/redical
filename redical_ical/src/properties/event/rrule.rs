@@ -1,22 +1,26 @@
 use itertools::Itertools;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::sequence::{pair, preceded};
+use nom::combinator::{cut, map, opt, recognize};
+use nom::error::context;
 use nom::multi::separated_list1;
-use nom::combinator::{recognize, map, cut, opt};
+use nom::sequence::{pair, preceded};
 
 use crate::values::recur::Recur;
 
-use crate::grammar::{tag, semicolon, colon, comma, x_name, iana_token, param_value};
+use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarProperty, ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 use std::collections::HashMap;
 
@@ -29,20 +33,32 @@ impl ICalendarEntity for RRulePropertyParams {
     define_property_params_ical_parser!(
         RRulePropertyParams,
         (
-            pair(alt((x_name, iana_token)), cut(preceded(tag("="), recognize(separated_list1(comma, param_value))))),
-            |params: &mut RRulePropertyParams, (key, value): (ParserInput, ParserInput)| params.other.insert(key.to_string(), value.to_string()),
+            pair(
+                alt((x_name, iana_token)),
+                cut(preceded(
+                    tag("="),
+                    recognize(separated_list1(comma, param_value))
+                ))
+            ),
+            |params: &mut RRulePropertyParams, (key, value): (ParserInput, ParserInput)| params
+                .other
+                .insert(key.to_string(), value.to_string()),
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for RRulePropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         for (key, value) in self.other.clone().into_iter().sorted() {
@@ -104,21 +120,17 @@ impl ICalendarEntity for RRuleProperty {
             "RRULE",
             preceded(
                 tag("RRULE"),
-                cut(
-                    map(
-                        pair(
-                            opt(RRulePropertyParams::parse_ical),
-                            preceded(colon, Recur::parse_ical),
-                        ),
-                        |(params, value)| {
-                            RRuleProperty {
-                                params: params.unwrap_or(RRulePropertyParams::default()),
-                                value,
-                            }
-                        }
-                    )
-                )
-            )
+                cut(map(
+                    pair(
+                        opt(RRulePropertyParams::parse_ical),
+                        preceded(colon, Recur::parse_ical),
+                    ),
+                    |(params, value)| RRuleProperty {
+                        params: params.unwrap_or(RRulePropertyParams::default()),
+                        value,
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -136,7 +148,7 @@ impl ICalendarProperty for RRuleProperty {
             (
                 ContentLineParams::from(&self.params),
                 self.value.to_string(),
-            )
+            ),
         ))
     }
 }
@@ -158,7 +170,10 @@ mod tests {
     use crate::values::integer::Integer;
     use crate::values::list::List;
 
-    use crate::values::recur::{FreqParam, Frequency, IntervalParam, ByminuteParam, ByhourParam, BydayParam, BymonthParam, WeekDayNum, WeekDay};
+    use crate::values::recur::{
+        BydayParam, ByhourParam, ByminuteParam, BymonthParam, FreqParam, Frequency, IntervalParam,
+        WeekDay, WeekDayNum,
+    };
 
     #[test]
     fn parse_ical() {
@@ -235,7 +250,10 @@ mod tests {
                     bysecond: None,
                     byminute: Some(ByminuteParam(List::from(vec![Integer(30)]))),
                     byhour: Some(ByhourParam(List::from(vec![Integer(8), Integer(9)]))),
-                    byday: Some(BydayParam(List::from(vec![WeekDayNum(Some(Integer(-1)), WeekDay::Monday), WeekDayNum(None, WeekDay::Sunday)]))),
+                    byday: Some(BydayParam(List::from(vec![
+                        WeekDayNum(Some(Integer(-1)), WeekDay::Monday),
+                        WeekDayNum(None, WeekDay::Sunday)
+                    ]))),
                     bymonthday: None,
                     byyearday: None,
                     byweekno: None,
@@ -243,8 +261,11 @@ mod tests {
                     bysetpos: None,
                     wkst: None,
                 },
-            }.render_ical(),
-            String::from("RRULE:BYDAY=-1MO,SU;BYHOUR=8,9;BYMINUTE=30;BYMONTH=1;FREQ=YEARLY;INTERVAL=2"),
+            }
+            .render_ical(),
+            String::from(
+                "RRULE:BYDAY=-1MO,SU;BYHOUR=8,9;BYMINUTE=30;BYMONTH=1;FREQ=YEARLY;INTERVAL=2"
+            ),
         );
 
         assert_eq!(

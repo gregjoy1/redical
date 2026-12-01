@@ -78,10 +78,10 @@ impl EventOccurrenceIterator {
         filter_until: Option<UpperBoundFilterCondition>,
         filtering_indexed_conclusion: Option<IndexedConclusion>,
     ) -> Result<EventOccurrenceIterator, String> {
-        let rrule_set_iter =
-            schedule_properties.parsed_rrule_set
-                               .as_ref()
-                               .map(|parsed_rrule_set| parsed_rrule_set.into_iter());
+        let rrule_set_iter = schedule_properties
+            .parsed_rrule_set
+            .as_ref()
+            .map(|parsed_rrule_set| parsed_rrule_set.into_iter());
 
         let base_duration = schedule_properties.get_duration_in_seconds().unwrap_or(0);
 
@@ -287,9 +287,7 @@ impl EventOccurrenceIterator {
 
     fn rrule_set_iter_next(&mut self) -> Option<chrono::DateTime<rrule::Tz>> {
         match &mut self.rrule_set_iter {
-            Some(rrule_set_iter) => {
-                Iterator::next(rrule_set_iter)
-            },
+            Some(rrule_set_iter) => Iterator::next(rrule_set_iter),
 
             None => None,
         }
@@ -406,7 +404,10 @@ mod test {
 
     fn build_event_occurrence_override_300() -> EventOccurrenceOverride {
         EventOccurrenceOverride {
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
             indexed_properties: IndexedProperties {
                 geo: None,
                 class: None,
@@ -426,7 +427,10 @@ mod test {
 
     fn build_event_occurrence_override_500() -> EventOccurrenceOverride {
         EventOccurrenceOverride {
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
             indexed_properties: IndexedProperties {
                 geo: None,
                 class: None,
@@ -449,7 +453,10 @@ mod test {
 
     fn build_event_occurrence_override_700() -> EventOccurrenceOverride {
         EventOccurrenceOverride {
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
             indexed_properties: IndexedProperties {
                 geo: None,
                 class: None,
@@ -469,7 +476,10 @@ mod test {
 
     fn build_event_occurrence_override_900() -> EventOccurrenceOverride {
         EventOccurrenceOverride {
-            last_modified: build_property_from_ical!(LastModifiedProperty, "LAST-MODIFIED:20201230T173000Z"),
+            last_modified: build_property_from_ical!(
+                LastModifiedProperty,
+                "LAST-MODIFIED:20201230T173000Z"
+            ),
             indexed_properties: IndexedProperties {
                 geo: None,
                 class: None,

@@ -49,32 +49,26 @@ impl WhereOperator {
 pub enum WhereConditional {
     Property(WhereConditionalProperty),
     NegatedProperty(WhereConditionalProperty),
-    Operator(
-        Box<WhereConditional>,
-        Box<WhereConditional>,
-        WhereOperator,
-    ),
+    Operator(Box<WhereConditional>, Box<WhereConditional>, WhereOperator),
     Group(Box<WhereConditional>),
 }
 
 impl WhereConditional {
     pub fn execute<'cal>(
         &self,
-        query_index_accessor: &impl QueryIndexAccessor<'cal>
+        query_index_accessor: &impl QueryIndexAccessor<'cal>,
     ) -> Result<InvertedCalendarIndexTerm, String> {
         match self {
             WhereConditional::Property(where_conditional_property) => {
-                let inverted_calendar_index_term = where_conditional_property.execute(
-                    query_index_accessor
-                )?;
+                let inverted_calendar_index_term =
+                    where_conditional_property.execute(query_index_accessor)?;
 
                 Ok(inverted_calendar_index_term)
             }
 
             WhereConditional::NegatedProperty(where_conditional_property) => {
-                let inverted_calendar_index_term = where_conditional_property.execute_not(
-                    query_index_accessor
-                )?;
+                let inverted_calendar_index_term =
+                    where_conditional_property.execute_not(query_index_accessor)?;
 
                 Ok(inverted_calendar_index_term)
             }
@@ -87,16 +81,15 @@ impl WhereConditional {
                 let inverted_calendar_index_term = where_operator.execute(
                     where_conditional_a,
                     where_conditional_b,
-                    query_index_accessor
+                    query_index_accessor,
                 )?;
 
                 Ok(inverted_calendar_index_term)
             }
 
             WhereConditional::Group(where_conditional) => {
-                let inverted_calendar_index_term = where_conditional.execute(
-                    query_index_accessor
-                )?;
+                let inverted_calendar_index_term =
+                    where_conditional.execute(query_index_accessor)?;
 
                 Ok(inverted_calendar_index_term)
             }
@@ -117,64 +110,62 @@ pub enum WhereConditionalProperty {
 impl WhereConditionalProperty {
     pub fn execute<'cal>(
         &self,
-        query_index_accessor: &impl QueryIndexAccessor<'cal>
+        query_index_accessor: &impl QueryIndexAccessor<'cal>,
     ) -> Result<InvertedCalendarIndexTerm, String> {
         match &self {
             // For UID, we just return an "include all" consensus for that event UID.
-            WhereConditionalProperty::UID(uid) => {
-                Ok(query_index_accessor.search_uid_index(uid))
-            },
+            WhereConditionalProperty::UID(uid) => Ok(query_index_accessor.search_uid_index(uid)),
 
             WhereConditionalProperty::LocationType(location_type) => {
                 Ok(query_index_accessor.search_location_type_index(location_type))
-            },
+            }
 
             WhereConditionalProperty::Categories(category) => {
                 Ok(query_index_accessor.search_categories_index(category))
-            },
+            }
 
             WhereConditionalProperty::RelatedTo(reltype_uids) => {
                 Ok(query_index_accessor.search_related_to_index(reltype_uids))
-            },
+            }
 
             WhereConditionalProperty::Geo(distance, long_lat) => {
                 Ok(query_index_accessor.search_geo_index(distance, long_lat))
-            },
+            }
 
             WhereConditionalProperty::Class(classification) => {
                 Ok(query_index_accessor.search_class_index(classification))
-            },
+            }
         }
     }
 
     pub fn execute_not<'cal>(
         &self,
-        query_index_accessor: &impl QueryIndexAccessor<'cal>
+        query_index_accessor: &impl QueryIndexAccessor<'cal>,
     ) -> Result<InvertedCalendarIndexTerm, String> {
         match &self {
             WhereConditionalProperty::UID(uid) => {
                 Ok(query_index_accessor.search_not_uid_index(uid))
-            },
+            }
 
             WhereConditionalProperty::LocationType(location_type) => {
                 Ok(query_index_accessor.search_not_location_type_index(location_type))
-            },
+            }
 
             WhereConditionalProperty::Categories(category) => {
                 Ok(query_index_accessor.search_not_categories_index(category))
-            },
+            }
 
             WhereConditionalProperty::RelatedTo(reltype_uids) => {
                 Ok(query_index_accessor.search_not_related_to_index(reltype_uids))
-            },
+            }
 
             WhereConditionalProperty::Geo(distance, long_lat) => {
                 Ok(query_index_accessor.search_not_geo_index(distance, long_lat))
-            },
+            }
 
             WhereConditionalProperty::Class(classification) => {
                 Ok(query_index_accessor.search_not_class_index(classification))
-            },
+            }
         }
     }
 }
@@ -185,14 +176,23 @@ mod test {
 
     use pretty_assertions_sorted::assert_eq;
 
-    use crate::{IndexedConclusion, Calendar, Event};
-    use crate::queries::event_query::EventQueryIndexAccessor;
     use crate::queries::event_instance_query::EventInstanceQueryIndexAccessor;
+    use crate::queries::event_query::EventQueryIndexAccessor;
+    use crate::{Calendar, Event, IndexedConclusion};
     use std::collections::{HashMap, HashSet};
 
-    const LONDON: GeoPoint = GeoPoint { lat: 51.5074_f64, long: -0.1278_f64 };
-    const OXFORD: GeoPoint = GeoPoint { lat: 51.8773_f64, long: -1.2475878_f64 };
-    const NEW_YORK_CITY: GeoPoint = GeoPoint { lat: 40.7128_f64, long: -74.006_f64 };
+    const LONDON: GeoPoint = GeoPoint {
+        lat: 51.5074_f64,
+        long: -0.1278_f64,
+    };
+    const OXFORD: GeoPoint = GeoPoint {
+        lat: 51.8773_f64,
+        long: -1.2475878_f64,
+    };
+    const NEW_YORK_CITY: GeoPoint = GeoPoint {
+        lat: 40.7128_f64,
+        long: -74.006_f64,
+    };
 
     macro_rules! assert_event_query_results {
         ($calendar:expr, $conditional:expr, $expected:expr) => {
@@ -200,7 +200,7 @@ mod test {
             let actual = $conditional.execute(&accessor).unwrap();
 
             assert_eq!(actual, $expected);
-        }
+        };
     }
 
     macro_rules! assert_event_instance_query_results {
@@ -209,7 +209,7 @@ mod test {
             let actual = $conditional.execute(&accessor).unwrap();
 
             assert_eq!(actual, $expected);
-        }
+        };
     }
 
     fn calendar_with_events() -> Calendar {
@@ -231,7 +231,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All in person"),
             String::from("All online"),
             String::from("Mostly in person"),
@@ -248,46 +248,42 @@ mod test {
             (
                 String::from("ONLINE"),
                 [
-                    (
-                        String::from("All online"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All online"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly online"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly in person"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
+                ],
             ),
             (
                 String::from("IN-PERSON"),
                 [
                     (
                         String::from("All in person"),
-                        IndexedConclusion::Include(None)
+                        IndexedConclusion::Include(None),
                     ),
                     (
                         String::from("Mostly in person"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly online"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
-            )
+                ],
+            ),
         ];
 
         for (location_type, events) in indexed_location_types.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_location_type.insert(
-                    event_uid.to_string(),
-                    location_type.to_string(),
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_location_type
+                    .insert(event_uid.to_string(), location_type.to_string(), conclusion)
+                    .unwrap();
             }
         }
 
@@ -298,7 +294,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All adults"),
             String::from("All kids"),
             String::from("Mostly adults"),
@@ -315,46 +311,39 @@ mod test {
             (
                 String::from("Adults"),
                 [
-                    (
-                        String::from("All adults"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All adults"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly adults"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly kids"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
+                ],
             ),
             (
                 String::from("Kids"),
                 [
-                    (
-                        String::from("All kids"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All kids"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly kids"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly adults"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
+                ],
             ),
         ];
 
         for (category, events) in indexed_categories.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_categories.insert(
-                    event_uid.to_string(),
-                    category.to_string(),
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_categories
+                    .insert(event_uid.to_string(), category.to_string(), conclusion)
+                    .unwrap();
             }
         }
 
@@ -365,7 +354,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All account-1"),
             String::from("All account-2"),
             String::from("Mostly account-1"),
@@ -380,54 +369,47 @@ mod test {
 
         let indexed_related_to = [
             (
-                KeyValuePair::new(
-                    String::from("X-ACCOUNT"),
-                    String::from("account-1"),
-                ),
+                KeyValuePair::new(String::from("X-ACCOUNT"), String::from("account-1")),
                 [
                     (
                         String::from("All account-1"),
-                        IndexedConclusion::Include(None)
+                        IndexedConclusion::Include(None),
                     ),
                     (
                         String::from("Mostly account-1"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly account-2"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
+                ],
             ),
             (
-                KeyValuePair::new(
-                    String::from("X-ACCOUNT"),
-                    String::from("account-2"),
-                ),
+                KeyValuePair::new(String::from("X-ACCOUNT"), String::from("account-2")),
                 [
                     (
                         String::from("All account-2"),
-                        IndexedConclusion::Include(None)
+                        IndexedConclusion::Include(None),
                     ),
                     (
                         String::from("Mostly account-2"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly account-1"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
+                ],
             ),
         ];
 
         for (related_to, events) in indexed_related_to.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_related_to.insert(
-                    event_uid.to_string(),
-                    related_to.clone(),
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_related_to
+                    .insert(event_uid.to_string(), related_to.clone(), conclusion)
+                    .unwrap();
             }
         }
 
@@ -438,7 +420,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All in London"),
             String::from("All in Oxford"),
             String::from("Mostly in London"),
@@ -457,44 +439,43 @@ mod test {
                 [
                     (
                         String::from("All in London"),
-                        IndexedConclusion::Include(None)
+                        IndexedConclusion::Include(None),
                     ),
                     (
                         String::from("Mostly in London"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly in Oxford"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
+                ],
             ),
             (
                 OXFORD,
                 [
                     (
                         String::from("All in Oxford"),
-                        IndexedConclusion::Include(None)
+                        IndexedConclusion::Include(None),
                     ),
                     (
                         String::from("Mostly in Oxford"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly in London"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
+                ],
             ),
         ];
 
         for (geo_point, events) in indexed_geo.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_geo.insert(
-                    event_uid.to_string(),
-                    geo_point,
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_geo
+                    .insert(event_uid.to_string(), geo_point, conclusion)
+                    .unwrap();
             }
         }
 
@@ -505,7 +486,7 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         // Contains extra event uids to simulate events referenced on other indexes.
-        let event_uids = vec![
+        let event_uids = [
             String::from("All public"),
             String::from("All private"),
             String::from("Mostly public"),
@@ -522,46 +503,42 @@ mod test {
             (
                 String::from("PUBLIC"),
                 [
-                    (
-                        String::from("All public"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All public"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly public"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly private"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
+                ],
             ),
             (
                 String::from("PRIVATE"),
                 [
                     (
                         String::from("All private"),
-                        IndexedConclusion::Include(None)
+                        IndexedConclusion::Include(None),
                     ),
                     (
                         String::from("Mostly private"),
-                        IndexedConclusion::Include(Some([100].into()))
+                        IndexedConclusion::Include(Some([100].into())),
                     ),
                     (
                         String::from("Mostly public"),
-                        IndexedConclusion::Exclude(Some([100].into()))
+                        IndexedConclusion::Exclude(Some([100].into())),
                     ),
-                ]
+                ],
             ),
         ];
 
         for (class, events) in indexed_class.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_class.insert(
-                    event_uid.to_string(),
-                    class.to_string(),
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_class
+                    .insert(event_uid.to_string(), class.to_string(), conclusion)
+                    .unwrap();
             }
         }
 
@@ -708,18 +685,12 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::UID(
-                    String::from("EVENT_ONE")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::UID(String::from("EVENT_ONE"))),
             InvertedCalendarIndexTerm {
-                events: HashMap::from([
-                    (
-                        String::from("EVENT_ONE"),
-                        IndexedConclusion::Include(None)
-                    ),
-                ]),
+                events: HashMap::from([(
+                    String::from("EVENT_ONE"),
+                    IndexedConclusion::Include(None)
+                ),]),
             }
         );
     }
@@ -731,18 +702,12 @@ mod test {
         // TODO: fix this. Should return an empty event set
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::UID(
-                    String::from("EVENT_FOUR")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::UID(String::from("EVENT_FOUR"))),
             InvertedCalendarIndexTerm {
-                events: HashMap::from([
-                    (
-                        String::from("EVENT_FOUR"),
-                        IndexedConclusion::Include(None)
-                    ),
-                ]),
+                events: HashMap::from([(
+                    String::from("EVENT_FOUR"),
+                    IndexedConclusion::Include(None)
+                ),]),
             }
         );
     }
@@ -753,11 +718,9 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::LocationType(
-                    String::from("IN-PERSON")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::LocationType(String::from(
+                "IN-PERSON"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -779,14 +742,10 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::LocationType(
-                    String::from("ON-HORSEBACK")
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::LocationType(String::from(
+                "ON-HORSEBACK"
+            ))),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -796,17 +755,10 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Categories(
-                    String::from("Kids")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::Categories(String::from("Kids"))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All kids"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All kids"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly kids"),
                         IndexedConclusion::Include(None)
@@ -822,14 +774,10 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Categories(
-                    String::from("Teenagers")
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::Categories(String::from(
+                "Teenagers"
+            ))),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -839,14 +787,10 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::RelatedTo(
-                    KeyValuePair::new(
-                        String::from("X-ACCOUNT"),
-                        String::from("account-1"),
-                    )
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::RelatedTo(KeyValuePair::new(
+                String::from("X-ACCOUNT"),
+                String::from("account-1"),
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -868,17 +812,11 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::RelatedTo(
-                    KeyValuePair::new(
-                        String::from("X-ACCOUNT"),
-                        String::from("account-4"),
-                    )
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::RelatedTo(KeyValuePair::new(
+                String::from("X-ACCOUNT"),
+                String::from("account-4"),
+            ))),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -888,12 +826,10 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Geo(
-                    GeoDistance::new_from_miles_float(10.0_f64),
-                    OXFORD,
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::Geo(
+                GeoDistance::new_from_miles_float(10.0_f64),
+                OXFORD,
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -915,15 +851,11 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Geo(
-                    GeoDistance::new_from_miles_float(10.0_f64),
-                    NEW_YORK_CITY,
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::Geo(
+                GeoDistance::new_from_miles_float(10.0_f64),
+                NEW_YORK_CITY,
+            )),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -933,11 +865,7 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Class(
-                    String::from("PRIVATE")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::Class(String::from("PRIVATE"))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -959,14 +887,8 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Class(
-                    String::from("UNKNOWN")
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::Class(String::from("UNKNOWN"))),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -976,10 +898,10 @@ mod test {
 
         // Where (CATEGORIES = CATEGORY_ONE OR PARENT_UID = PARENT) AND
         //       (CATEGORIES = CATEGORY_TWO OR CHILD = CHILD_UID)
-        let query_where_conditional = WhereConditional::Group(
-            Box::new(WhereConditional::Operator(
-                Box::new(WhereConditional::Group(
-                    Box::new(WhereConditional::Operator(
+        let query_where_conditional =
+            WhereConditional::Group(Box::new(WhereConditional::Operator(
+                Box::new(WhereConditional::Group(Box::new(
+                    WhereConditional::Operator(
                         Box::new(WhereConditional::Property(
                             WhereConditionalProperty::Categories(String::from("CATEGORY_ONE")),
                         )),
@@ -990,10 +912,10 @@ mod test {
                             )),
                         )),
                         WhereOperator::Or,
-                    )),
-                )),
-                Box::new(WhereConditional::Group(
-                    Box::new(WhereConditional::Operator(
+                    ),
+                ))),
+                Box::new(WhereConditional::Group(Box::new(
+                    WhereConditional::Operator(
                         Box::new(WhereConditional::Property(
                             WhereConditionalProperty::Categories(String::from("CATEGORY_TWO")),
                         )),
@@ -1004,11 +926,10 @@ mod test {
                             )),
                         )),
                         WhereOperator::Or,
-                    )),
-                )),
+                    ),
+                ))),
                 WhereOperator::And,
-            )),
-        );
+            )));
 
         assert_event_query_results!(
             &calendar,
@@ -1042,18 +963,12 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::UID(
-                    String::from("EVENT_ONE")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::UID(String::from("EVENT_ONE"))),
             InvertedCalendarIndexTerm {
-                events: HashMap::from([
-                    (
-                        String::from("EVENT_ONE"),
-                        IndexedConclusion::Include(None)
-                    ),
-                ]),
+                events: HashMap::from([(
+                    String::from("EVENT_ONE"),
+                    IndexedConclusion::Include(None)
+                ),]),
             }
         );
     }
@@ -1065,18 +980,12 @@ mod test {
         // TODO: fix this. Should return an empty event set
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::UID(
-                    String::from("EVENT_FOUR")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::UID(String::from("EVENT_FOUR"))),
             InvertedCalendarIndexTerm {
-                events: HashMap::from([
-                    (
-                        String::from("EVENT_FOUR"),
-                        IndexedConclusion::Include(None)
-                    ),
-                ]),
+                events: HashMap::from([(
+                    String::from("EVENT_FOUR"),
+                    IndexedConclusion::Include(None)
+                ),]),
             }
         );
     }
@@ -1087,11 +996,9 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::LocationType(
-                    String::from("IN-PERSON")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::LocationType(String::from(
+                "IN-PERSON"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -1117,14 +1024,10 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::LocationType(
-                    String::from("ON-HORSEBACK")
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::LocationType(String::from(
+                "ON-HORSEBACK"
+            ))),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -1134,17 +1037,10 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Categories(
-                    String::from("Kids")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::Categories(String::from("Kids"))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All kids"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All kids"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly kids"),
                         IndexedConclusion::Include(Some([100].into()))
@@ -1164,14 +1060,10 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Categories(
-                    String::from("Teenagers")
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::Categories(String::from(
+                "Teenagers"
+            ))),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -1181,14 +1073,10 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::RelatedTo(
-                    KeyValuePair::new(
-                        String::from("X-ACCOUNT"),
-                        String::from("account-1"),
-                    )
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::RelatedTo(KeyValuePair::new(
+                String::from("X-ACCOUNT"),
+                String::from("account-1"),
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -1214,17 +1102,11 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::RelatedTo(
-                    KeyValuePair::new(
-                        String::from("X-ACCOUNT"),
-                        String::from("account-4"),
-                    )
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::RelatedTo(KeyValuePair::new(
+                String::from("X-ACCOUNT"),
+                String::from("account-4"),
+            ))),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -1234,12 +1116,10 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Geo(
-                    GeoDistance::new_from_miles_float(10.0_f64),
-                    OXFORD,
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::Geo(
+                GeoDistance::new_from_miles_float(10.0_f64),
+                OXFORD,
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -1265,15 +1145,11 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Geo(
-                    GeoDistance::new_from_miles_float(10.0_f64),
-                    NEW_YORK_CITY,
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::Geo(
+                GeoDistance::new_from_miles_float(10.0_f64),
+                NEW_YORK_CITY,
+            )),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -1283,11 +1159,7 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Class(
-                    String::from("PRIVATE")
-                )
-            ),
+            WhereConditional::Property(WhereConditionalProperty::Class(String::from("PRIVATE"))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -1313,14 +1185,8 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::Property(
-                WhereConditionalProperty::Class(
-                    String::from("UNKNOWN")
-                )
-            ),
-            InvertedCalendarIndexTerm {
-                events: [].into(),
-            }
+            WhereConditional::Property(WhereConditionalProperty::Class(String::from("UNKNOWN"))),
+            InvertedCalendarIndexTerm { events: [].into() }
         );
     }
 
@@ -1330,17 +1196,12 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::UID(
-                    String::from("EVENT_ONE")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::UID(String::from(
+                "EVENT_ONE"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("EVENT_TWO"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("EVENT_TWO"), IndexedConclusion::Include(None)),
                     (
                         String::from("EVENT_THREE"),
                         IndexedConclusion::Include(None)
@@ -1356,21 +1217,13 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::UID(
-                    String::from("EVENT_FOUR")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::UID(String::from(
+                "EVENT_FOUR"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("EVENT_ONE"),
-                        IndexedConclusion::Include(None)
-                    ),
-                    (
-                        String::from("EVENT_TWO"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("EVENT_ONE"), IndexedConclusion::Include(None)),
+                    (String::from("EVENT_TWO"), IndexedConclusion::Include(None)),
                     (
                         String::from("EVENT_THREE"),
                         IndexedConclusion::Include(None)
@@ -1386,17 +1239,12 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::LocationType(
-                    String::from("IN-PERSON")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::LocationType(
+                String::from("IN-PERSON")
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All online"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All online"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly online"),
                         IndexedConclusion::Include(None)
@@ -1420,17 +1268,12 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::LocationType(
-                    String::from("ON-HORSEBACK")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::LocationType(
+                String::from("ON-HORSEBACK")
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All online"), 
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All online"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly online"),
                         IndexedConclusion::Include(None)
@@ -1462,17 +1305,12 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Categories(
-                    String::from("Kids")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Categories(String::from(
+                "Kids"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All adults"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All adults"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly adults"),
                         IndexedConclusion::Include(None)
@@ -1496,25 +1334,17 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Categories(
-                    String::from("Teenagers")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Categories(String::from(
+                "Teenagers"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All adults"), 
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All adults"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly adults"),
                         IndexedConclusion::Include(None)
                     ),
-                    (
-                        String::from("All kids"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All kids"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly kids"),
                         IndexedConclusion::Include(None)
@@ -1538,14 +1368,9 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::RelatedTo(
-                    KeyValuePair::new(
-                        String::from("X-ACCOUNT"),
-                        String::from("account-1"),
-                    )
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::RelatedTo(
+                KeyValuePair::new(String::from("X-ACCOUNT"), String::from("account-1"),)
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -1575,18 +1400,13 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::RelatedTo(
-                    KeyValuePair::new(
-                        String::from("X-ACCOUNT"),
-                        String::from("account-4"),
-                    )
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::RelatedTo(
+                KeyValuePair::new(String::from("X-ACCOUNT"), String::from("account-4"),)
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
-                        String::from("All account-1"), 
+                        String::from("All account-1"),
                         IndexedConclusion::Include(None)
                     ),
                     (
@@ -1620,12 +1440,10 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Geo(
-                    GeoDistance::new_from_miles_float(10.0_f64),
-                    OXFORD,
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Geo(
+                GeoDistance::new_from_miles_float(10.0_f64),
+                OXFORD,
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -1655,16 +1473,14 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Geo(
-                    GeoDistance::new_from_miles_float(10.0_f64),
-                    NEW_YORK_CITY,
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Geo(
+                GeoDistance::new_from_miles_float(10.0_f64),
+                NEW_YORK_CITY,
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
-                        String::from("All in Oxford"), 
+                        String::from("All in Oxford"),
                         IndexedConclusion::Include(None)
                     ),
                     (
@@ -1698,17 +1514,12 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Class(
-                    String::from("PRIVATE")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Class(String::from(
+                "PRIVATE"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All public"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All public"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly public"),
                         IndexedConclusion::Include(None)
@@ -1732,11 +1543,9 @@ mod test {
 
         assert_event_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Class(
-                    String::from("UNKNOWN")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Class(String::from(
+                "UNKNOWN"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -1747,10 +1556,7 @@ mod test {
                         String::from("Mostly private"),
                         IndexedConclusion::Include(None)
                     ),
-                    (
-                        String::from("All public"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All public"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly public"),
                         IndexedConclusion::Include(None)
@@ -1774,17 +1580,12 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::UID(
-                    String::from("EVENT_ONE")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::UID(String::from(
+                "EVENT_ONE"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("EVENT_TWO"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("EVENT_TWO"), IndexedConclusion::Include(None)),
                     (
                         String::from("EVENT_THREE"),
                         IndexedConclusion::Include(None)
@@ -1800,21 +1601,13 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::UID(
-                    String::from("EVENT_FOUR")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::UID(String::from(
+                "EVENT_FOUR"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("EVENT_ONE"),
-                        IndexedConclusion::Include(None)
-                    ),
-                    (
-                        String::from("EVENT_TWO"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("EVENT_ONE"), IndexedConclusion::Include(None)),
+                    (String::from("EVENT_TWO"), IndexedConclusion::Include(None)),
                     (
                         String::from("EVENT_THREE"),
                         IndexedConclusion::Include(None)
@@ -1830,17 +1623,12 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::LocationType(
-                    String::from("IN-PERSON")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::LocationType(
+                String::from("IN-PERSON")
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All online"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All online"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly online"),
                         IndexedConclusion::Include(Some([100].into()))
@@ -1868,17 +1656,12 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::LocationType(
-                    String::from("ON-HORSEBACK")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::LocationType(
+                String::from("ON-HORSEBACK")
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All online"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All online"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly online"),
                         IndexedConclusion::Include(None)
@@ -1910,17 +1693,12 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Categories(
-                    String::from("Kids")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Categories(String::from(
+                "Kids"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All adults"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All adults"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly adults"),
                         IndexedConclusion::Include(Some([100].into()))
@@ -1948,25 +1726,17 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Categories(
-                    String::from("Teenagers")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Categories(String::from(
+                "Teenagers"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All adults"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All adults"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly adults"),
                         IndexedConclusion::Include(None)
                     ),
-                    (
-                        String::from("All kids"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All kids"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly kids"),
                         IndexedConclusion::Include(None)
@@ -1990,14 +1760,9 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::RelatedTo(
-                    KeyValuePair::new(
-                        String::from("X-ACCOUNT"),
-                        String::from("account-1"),
-                    )
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::RelatedTo(
+                KeyValuePair::new(String::from("X-ACCOUNT"), String::from("account-1"),)
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -2031,14 +1796,9 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::RelatedTo(
-                    KeyValuePair::new(
-                        String::from("X-ACCOUNT"),
-                        String::from("account-4"),
-                    )
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::RelatedTo(
+                KeyValuePair::new(String::from("X-ACCOUNT"), String::from("account-4"),)
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -2076,12 +1836,10 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Geo(
-                    GeoDistance::new_from_miles_float(10.0_f64),
-                    OXFORD,
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Geo(
+                GeoDistance::new_from_miles_float(10.0_f64),
+                OXFORD,
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -2115,12 +1873,10 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Geo(
-                    GeoDistance::new_from_miles_float(10.0_f64),
-                    NEW_YORK_CITY,
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Geo(
+                GeoDistance::new_from_miles_float(10.0_f64),
+                NEW_YORK_CITY,
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (
@@ -2158,17 +1914,12 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Class(
-                    String::from("PRIVATE")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Class(String::from(
+                "PRIVATE"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All public"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All public"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly public"),
                         IndexedConclusion::Include(Some([100].into()))
@@ -2196,17 +1947,12 @@ mod test {
 
         assert_event_instance_query_results!(
             &calendar,
-            WhereConditional::NegatedProperty(
-                WhereConditionalProperty::Class(
-                    String::from("UNKNOWN")
-                )
-            ),
+            WhereConditional::NegatedProperty(WhereConditionalProperty::Class(String::from(
+                "UNKNOWN"
+            ))),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (
-                        String::from("All public"),
-                        IndexedConclusion::Include(None)
-                    ),
+                    (String::from("All public"), IndexedConclusion::Include(None)),
                     (
                         String::from("Mostly public"),
                         IndexedConclusion::Include(None)
@@ -2238,10 +1984,10 @@ mod test {
 
         // Where (CATEGORIES = CATEGORY_ONE OR PARENT_UID = PARENT) AND
         //       (CATEGORIES = CATEGORY_TWO OR CHILD = CHILD_UID)
-        let query_where_conditional = WhereConditional::Group(
-            Box::new(WhereConditional::Operator(
-                Box::new(WhereConditional::Group(
-                    Box::new(WhereConditional::Operator(
+        let query_where_conditional =
+            WhereConditional::Group(Box::new(WhereConditional::Operator(
+                Box::new(WhereConditional::Group(Box::new(
+                    WhereConditional::Operator(
                         Box::new(WhereConditional::Property(
                             WhereConditionalProperty::Categories(String::from("CATEGORY_ONE")),
                         )),
@@ -2252,10 +1998,10 @@ mod test {
                             )),
                         )),
                         WhereOperator::Or,
-                    )),
-                )),
-                Box::new(WhereConditional::Group(
-                    Box::new(WhereConditional::Operator(
+                    ),
+                ))),
+                Box::new(WhereConditional::Group(Box::new(
+                    WhereConditional::Operator(
                         Box::new(WhereConditional::Property(
                             WhereConditionalProperty::Categories(String::from("CATEGORY_TWO")),
                         )),
@@ -2266,11 +2012,10 @@ mod test {
                             )),
                         )),
                         WhereOperator::Or,
-                    )),
-                )),
+                    ),
+                ))),
                 WhereOperator::And,
-            )),
-        );
+            )));
 
         assert_event_instance_query_results!(
             &calendar,

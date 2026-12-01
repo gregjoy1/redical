@@ -1,22 +1,26 @@
 use itertools::Itertools;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::sequence::{pair, preceded};
+use nom::combinator::{cut, map, opt, recognize};
+use nom::error::context;
 use nom::multi::separated_list1;
-use nom::combinator::{recognize, map, cut, opt};
+use nom::sequence::{pair, preceded};
 
-use crate::grammar::{tag, semicolon, colon, comma, x_name, iana_token, param_value};
+use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarProperty, ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
 use crate::values::class::ClassValue;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 use std::collections::HashMap;
 
@@ -29,20 +33,32 @@ impl ICalendarEntity for ClassPropertyParams {
     define_property_params_ical_parser!(
         ClassPropertyParams,
         (
-            pair(alt((x_name, iana_token)), cut(preceded(tag("="), recognize(separated_list1(comma, param_value))))),
-            |params: &mut ClassPropertyParams, (key, value): (ParserInput, ParserInput)| params.other.insert(key.to_string(), value.to_string()),
+            pair(
+                alt((x_name, iana_token)),
+                cut(preceded(
+                    tag("="),
+                    recognize(separated_list1(comma, param_value))
+                ))
+            ),
+            |params: &mut ClassPropertyParams, (key, value): (ParserInput, ParserInput)| params
+                .other
+                .insert(key.to_string(), value.to_string()),
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for ClassPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         for (key, value) in self.other.clone().into_iter().sorted() {
@@ -100,21 +116,17 @@ impl ICalendarEntity for ClassProperty {
             "CLASS",
             preceded(
                 tag("CLASS"),
-                cut(
-                    map(
-                        pair(
-                            opt(ClassPropertyParams::parse_ical),
-                            preceded(colon, ClassValue::parse_ical),
-                        ),
-                        |(params, class)| {
-                            ClassProperty {
-                                params: params.unwrap_or(ClassPropertyParams::default()),
-                                class,
-                            }
-                        }
-                    )
-                )
-            )
+                cut(map(
+                    pair(
+                        opt(ClassPropertyParams::parse_ical),
+                        preceded(colon, ClassValue::parse_ical),
+                    ),
+                    |(params, class)| ClassProperty {
+                        params: params.unwrap_or(ClassPropertyParams::default()),
+                        class,
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -132,7 +144,7 @@ impl ICalendarProperty for ClassProperty {
             (
                 ContentLineParams::from(&self.params),
                 self.class.to_string(),
-            )
+            ),
         ))
     }
 }
@@ -200,7 +212,8 @@ mod tests {
             ClassProperty {
                 params: ClassPropertyParams::default(),
                 class: ClassValue::Private,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("CLASS:PRIVATE"),
         );
 
@@ -208,7 +221,8 @@ mod tests {
             ClassProperty {
                 params: ClassPropertyParams::default(),
                 class: ClassValue::XName(String::from("X-HIDDEN")),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("CLASS:X-HIDDEN"),
         );
 
@@ -221,7 +235,8 @@ mod tests {
                     ]),
                 },
                 class: ClassValue::IanaToken(String::from("IANA-TOKEN")),
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("CLASS;TEST=VALUE;X-TEST=X_VALUE:IANA-TOKEN"),
         );
     }

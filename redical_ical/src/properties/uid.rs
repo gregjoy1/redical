@@ -1,22 +1,26 @@
 use itertools::Itertools;
 
-use nom::error::context;
 use nom::branch::alt;
-use nom::sequence::{pair, preceded};
+use nom::combinator::{cut, map, opt, recognize};
+use nom::error::context;
 use nom::multi::separated_list1;
-use nom::combinator::{recognize, map, cut, opt};
+use nom::sequence::{pair, preceded};
 
 use crate::values::text::Text;
 
-use crate::grammar::{tag, semicolon, colon, comma, x_name, iana_token, param_value};
+use crate::grammar::{colon, comma, iana_token, param_value, semicolon, tag, x_name};
 
-use crate::properties::{ICalendarProperty, ICalendarPropertyParams, define_property_params_ical_parser};
+use crate::properties::{
+    define_property_params_ical_parser, ICalendarProperty, ICalendarPropertyParams,
+};
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 use std::collections::HashMap;
 
@@ -29,20 +33,32 @@ impl ICalendarEntity for UIDPropertyParams {
     define_property_params_ical_parser!(
         UIDPropertyParams,
         (
-            pair(alt((x_name, iana_token)), cut(preceded(tag("="), recognize(separated_list1(comma, param_value))))),
-            |params: &mut UIDPropertyParams, (key, value): (ParserInput, ParserInput)| params.other.insert(key.to_string(), value.to_string()),
+            pair(
+                alt((x_name, iana_token)),
+                cut(preceded(
+                    tag("="),
+                    recognize(separated_list1(comma, param_value))
+                ))
+            ),
+            |params: &mut UIDPropertyParams, (key, value): (ParserInput, ParserInput)| params
+                .other
+                .insert(key.to_string(), value.to_string()),
         ),
     );
 
     fn render_ical_with_context(&self, context: Option<&RenderingContext>) -> String {
-        self.to_content_line_params_with_context(context).render_ical()
+        self.to_content_line_params_with_context(context)
+            .render_ical()
     }
 }
 
 impl ICalendarPropertyParams for UIDPropertyParams {
     /// Build a `ContentLineParams` instance with consideration to the optionally provided
     /// `RenderingContext`.
-    fn to_content_line_params_with_context(&self, _context: Option<&RenderingContext>) -> ContentLineParams {
+    fn to_content_line_params_with_context(
+        &self,
+        _context: Option<&RenderingContext>,
+    ) -> ContentLineParams {
         let mut content_line_params = ContentLineParams::default();
 
         for (key, value) in self.other.clone().into_iter().sorted() {
@@ -108,21 +124,17 @@ impl ICalendarEntity for UIDProperty {
             "UID",
             preceded(
                 tag("UID"),
-                cut(
-                    map(
-                        pair(
-                            opt(UIDPropertyParams::parse_ical),
-                            preceded(colon, Text::parse_ical),
-                        ),
-                        |(params, uid)| {
-                            UIDProperty {
-                                params: params.unwrap_or(UIDPropertyParams::default()),
-                                uid,
-                            }
-                        }
-                    )
-                )
-            )
+                cut(map(
+                    pair(
+                        opt(UIDPropertyParams::parse_ical),
+                        preceded(colon, Text::parse_ical),
+                    ),
+                    |(params, uid)| UIDProperty {
+                        params: params.unwrap_or(UIDPropertyParams::default()),
+                        uid,
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -137,10 +149,7 @@ impl ICalendarProperty for UIDProperty {
     fn to_content_line_with_context(&self, _context: Option<&RenderingContext>) -> ContentLine {
         ContentLine::from((
             "UID",
-            (
-                ContentLineParams::from(&self.params),
-                self.uid.to_string(),
-            )
+            (ContentLineParams::from(&self.params), self.uid.to_string()),
         ))
     }
 }
@@ -172,19 +181,25 @@ mod tests {
     fn parse_ical() {
         assert_parser_output!(
             UIDProperty::parse_ical(
-                "UID:19960401T080045Z-4000F192713-0052@example.com DESCRIPTION:Description text".into()
+                "UID:19960401T080045Z-4000F192713-0052@example.com DESCRIPTION:Description text"
+                    .into()
             ),
             (
                 " DESCRIPTION:Description text",
                 UIDProperty {
                     params: UIDPropertyParams::default(),
-                    uid: Text(String::from("19960401T080045Z-4000F192713-0052@example.com")),
+                    uid: Text(String::from(
+                        "19960401T080045Z-4000F192713-0052@example.com"
+                    )),
                 },
             ),
         );
 
         assert_parser_output!(
-            UIDProperty::parse_ical("UID;X-TEST=X_VALUE;TEST=VALUE:19960401T080045Z-4000F192713-0052@example.com".into()),
+            UIDProperty::parse_ical(
+                "UID;X-TEST=X_VALUE;TEST=VALUE:19960401T080045Z-4000F192713-0052@example.com"
+                    .into()
+            ),
             (
                 "",
                 UIDProperty {
@@ -194,7 +209,9 @@ mod tests {
                             (String::from("TEST"), String::from("VALUE")),
                         ]),
                     },
-                    uid: Text(String::from("19960401T080045Z-4000F192713-0052@example.com")),
+                    uid: Text(String::from(
+                        "19960401T080045Z-4000F192713-0052@example.com"
+                    )),
                 },
             ),
         );
@@ -207,8 +224,11 @@ mod tests {
         assert_eq!(
             UIDProperty {
                 params: UIDPropertyParams::default(),
-                uid: Text(String::from("19960401T080045Z-4000F192713-0052@example.com")),
-            }.render_ical(),
+                uid: Text(String::from(
+                    "19960401T080045Z-4000F192713-0052@example.com"
+                )),
+            }
+            .render_ical(),
             String::from("UID:19960401T080045Z-4000F192713-0052@example.com"),
         );
 
@@ -220,9 +240,14 @@ mod tests {
                         (String::from("TEST"), String::from("VALUE")),
                     ]),
                 },
-                uid: Text(String::from("19960401T080045Z-4000F192713-0052@example.com")),
-            }.render_ical(),
-            String::from("UID;TEST=VALUE;X-TEST=X_VALUE:19960401T080045Z-4000F192713-0052@example.com"),
+                uid: Text(String::from(
+                    "19960401T080045Z-4000F192713-0052@example.com"
+                )),
+            }
+            .render_ical(),
+            String::from(
+                "UID;TEST=VALUE;X-TEST=X_VALUE:19960401T080045Z-4000F192713-0052@example.com"
+            ),
         );
     }
 }

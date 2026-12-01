@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use std::str::FromStr;
 
+use redical_ical::properties::{CalendarProperty, EventProperty};
 use redical_ical::ICalendarComponent;
-use redical_ical::properties::{EventProperty, CalendarProperty};
 
 #[derive(Debug, PartialEq)]
 pub enum ParseRDBEntityError {
@@ -30,20 +30,16 @@ impl std::fmt::Display for ParseRDBEntityError {
         while let Some(current_error) = pointer {
             match current_error {
                 Self::OnSelf(current_name, error_message) => {
-                    error_string.push_str(
-                        format!("{current_name}:{error_message}").as_str()
-                    );
+                    error_string.push_str(format!("{current_name}:{error_message}").as_str());
 
                     pointer = None;
-                },
+                }
 
                 Self::OnChild(current_name, child_error) => {
-                    error_string.push_str(
-                        format!("{current_name} -> ").as_str()
-                    );
+                    error_string.push_str(format!("{current_name} -> ").as_str());
 
                     pointer = Some(child_error.as_ref());
-                },
+                }
             }
         }
 
@@ -53,8 +49,8 @@ impl std::fmt::Display for ParseRDBEntityError {
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct RDBCalendarEnvelope {
-    pub version:      Option<String>,
-    pub raw_dump:     Vec<u8>,
+    pub version: Option<String>,
+    pub raw_dump: Vec<u8>,
     pub logical_dump: RDBCalendar,
 }
 
@@ -72,14 +68,10 @@ impl TryFrom<&Calendar> for RDBCalendar {
         let mut rdb_events: Vec<RDBEvent> = Vec::new();
 
         for event in calendar.events.values() {
-            rdb_events.push(
-                RDBEvent::try_from(event.as_ref())?
-            );
+            rdb_events.push(RDBEvent::try_from(event.as_ref())?);
         }
 
-        Ok(
-            RDBCalendar(uid, properties, rdb_events)
-        )
+        Ok(RDBCalendar(uid, properties, rdb_events))
     }
 }
 
@@ -92,9 +84,13 @@ impl TryFrom<&RDBCalendar> for Calendar {
         let mut calendar = Calendar::new(rdb_calendar_uid.clone());
 
         for rdb_property in &rdb_calendar.1 {
-            let property = CalendarProperty::from_str(rdb_property.as_str()).map_err(|error| ParseRDBEntityError::OnSelf(rdb_calendar_uid.to_string(), error))?;
+            let property = CalendarProperty::from_str(rdb_property.as_str()).map_err(|error| {
+                ParseRDBEntityError::OnSelf(rdb_calendar_uid.to_string(), error)
+            })?;
 
-            calendar.insert(property).map_err(|error| ParseRDBEntityError::OnSelf(rdb_calendar_uid.to_string(), error))?;
+            calendar.insert(property).map_err(|error| {
+                ParseRDBEntityError::OnSelf(rdb_calendar_uid.to_string(), error)
+            })?;
         }
 
         let parsed_calendar_uid = calendar.uid.uid.to_string();
@@ -109,10 +105,15 @@ impl TryFrom<&RDBCalendar> for Calendar {
         }
 
         // Parallelise the parsed rehydration of the Calendar Events.
-        let parse_event_results: Vec<Result<Event, ParseRDBEntityError>> =
-            rdb_calendar.2.par_iter().map(|rdb_event: &RDBEvent| {
-                Event::try_from(rdb_event).map_err(|error| ParseRDBEntityError::OnChild(rdb_calendar_uid.to_string(), Box::new(error)))
-            }).collect();
+        let parse_event_results: Vec<Result<Event, ParseRDBEntityError>> = rdb_calendar
+            .2
+            .par_iter()
+            .map(|rdb_event: &RDBEvent| {
+                Event::try_from(rdb_event).map_err(|error| {
+                    ParseRDBEntityError::OnChild(rdb_calendar_uid.to_string(), Box::new(error))
+                })
+            })
+            .collect();
 
         for parse_event_result in parse_event_results {
             calendar.insert_event(parse_event_result?);
@@ -120,13 +121,9 @@ impl TryFrom<&RDBCalendar> for Calendar {
 
         calendar
             .validate_and_rebuild_indexes()
-            .map_err(|error| {
-                ParseRDBEntityError::OnSelf(rdb_calendar_uid.to_string(), error)
-            })?;
+            .map_err(|error| ParseRDBEntityError::OnSelf(rdb_calendar_uid.to_string(), error))?;
 
-        Ok(
-            calendar
-        )
+        Ok(calendar)
     }
 }
 
@@ -144,14 +141,12 @@ impl TryFrom<&Event> for RDBEvent {
         let mut rdb_event_occurrence_overrides: Vec<RDBEventOccurrenceOverride> = Vec::new();
 
         for event_occurrence_override in event.overrides.values() {
-            rdb_event_occurrence_overrides.push(
-                RDBEventOccurrenceOverride::try_from(event_occurrence_override)?
-            );
+            rdb_event_occurrence_overrides.push(RDBEventOccurrenceOverride::try_from(
+                event_occurrence_override,
+            )?);
         }
 
-        Ok(
-            RDBEvent(uid, properties, rdb_event_occurrence_overrides)
-        )
+        Ok(RDBEvent(uid, properties, rdb_event_occurrence_overrides))
     }
 }
 
@@ -164,12 +159,12 @@ impl TryFrom<&RDBEvent> for Event {
         let mut event = Event::new(rdb_event_uid.clone());
 
         for rdb_property in &rdb_event.1 {
-            let property =
-                EventProperty::from_str(rdb_property.as_str())
-                    .map_err(|error| ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error))?;
+            let property = EventProperty::from_str(rdb_property.as_str())
+                .map_err(|error| ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error))?;
 
-            event.insert(property)
-                 .map_err(|error| ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error))?;
+            event
+                .insert(property)
+                .map_err(|error| ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error))?;
         }
 
         let parsed_event_uid = event.uid.uid.to_string();
@@ -183,26 +178,38 @@ impl TryFrom<&RDBEvent> for Event {
             );
         }
 
-        event.validate().map_err(|error| {
-            ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error)
-        })?;
+        event
+            .validate()
+            .map_err(|error| ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error))?;
 
         // Parallelise the parsed rehydration of the Calendar Event EventOccurrenceOverrides.
-        let parse_event_occurrence_override_results: Vec<Result<EventOccurrenceOverride, ParseRDBEntityError>> =
-            rdb_event.2.par_iter().map(|rdb_event_occurrence_override: &RDBEventOccurrenceOverride| {
-                EventOccurrenceOverride::try_from(rdb_event_occurrence_override)
-                    .map_err(|error| ParseRDBEntityError::OnChild(rdb_event_uid.to_string(), Box::new(error)))
-            }).collect();
+        let parse_event_occurrence_override_results: Vec<
+            Result<EventOccurrenceOverride, ParseRDBEntityError>,
+        > = rdb_event
+            .2
+            .par_iter()
+            .map(
+                |rdb_event_occurrence_override: &RDBEventOccurrenceOverride| {
+                    EventOccurrenceOverride::try_from(rdb_event_occurrence_override).map_err(
+                        |error| {
+                            ParseRDBEntityError::OnChild(rdb_event_uid.to_string(), Box::new(error))
+                        },
+                    )
+                },
+            )
+            .collect();
 
         for parse_event_occurrence_override_result in parse_event_occurrence_override_results {
-            event.override_occurrence(&parse_event_occurrence_override_result?, false).map_err(|error| ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error))?;
+            event
+                .override_occurrence(&parse_event_occurrence_override_result?, false)
+                .map_err(|error| ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error))?;
         }
 
-        event.validate_and_rebuild_indexes().map_err(|error| ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error))?;
+        event
+            .validate_and_rebuild_indexes()
+            .map_err(|error| ParseRDBEntityError::OnSelf(rdb_event_uid.to_string(), error))?;
 
-        Ok(
-            event
-        )
+        Ok(event)
     }
 }
 
@@ -214,34 +221,50 @@ impl TryFrom<&EventOccurrenceOverride> for RDBEventOccurrenceOverride {
 
     fn try_from(event_occurrence_override: &EventOccurrenceOverride) -> Result<Self, Self::Error> {
         let Some(dtstart_property) = event_occurrence_override.dtstart.as_ref() else {
-            return Err(String::from("EventOccurrenceOverride is invalid, requires defined DTSTART property"));
+            return Err(String::from(
+                "EventOccurrenceOverride is invalid, requires defined DTSTART property",
+            ));
         };
 
         let occurrence_date_string = dtstart_property.date_time.render_formatted_date_time(None);
 
-        let properties: Vec<String> = event_occurrence_override.to_rendered_content_lines().into_iter().collect();
+        let properties: Vec<String> = event_occurrence_override
+            .to_rendered_content_lines()
+            .into_iter()
+            .collect();
 
-        Ok(
-            RDBEventOccurrenceOverride(occurrence_date_string, properties)
-        )
+        Ok(RDBEventOccurrenceOverride(
+            occurrence_date_string,
+            properties,
+        ))
     }
 }
 
 impl TryFrom<&RDBEventOccurrenceOverride> for EventOccurrenceOverride {
     type Error = ParseRDBEntityError;
 
-    fn try_from(rdb_event_occurrence_override: &RDBEventOccurrenceOverride) -> Result<Self, Self::Error> {
+    fn try_from(
+        rdb_event_occurrence_override: &RDBEventOccurrenceOverride,
+    ) -> Result<Self, Self::Error> {
         let rdb_date_time_string = rdb_event_occurrence_override.0.to_owned();
 
         let mut event_occurrence_override = EventOccurrenceOverride::default();
 
         for rdb_property in &rdb_event_occurrence_override.1 {
-            let property = EventProperty::from_str(rdb_property.as_str()).map_err(|error| ParseRDBEntityError::OnSelf(rdb_date_time_string.to_owned(), error))?;
+            let property = EventProperty::from_str(rdb_property.as_str()).map_err(|error| {
+                ParseRDBEntityError::OnSelf(rdb_date_time_string.to_owned(), error)
+            })?;
 
-            event_occurrence_override.insert(property).map_err(|error| ParseRDBEntityError::OnSelf(rdb_date_time_string.to_owned(), error))?;
+            event_occurrence_override
+                .insert(property)
+                .map_err(|error| {
+                    ParseRDBEntityError::OnSelf(rdb_date_time_string.to_owned(), error)
+                })?;
         }
 
-        event_occurrence_override.validate().map_err(|error| ParseRDBEntityError::OnSelf(rdb_date_time_string.to_owned(), error))?;
+        event_occurrence_override
+            .validate()
+            .map_err(|error| ParseRDBEntityError::OnSelf(rdb_date_time_string.to_owned(), error))?;
 
         if let Some(dtstart) = event_occurrence_override.dtstart.as_ref() {
             let parsed_date_time_string = dtstart.date_time.render_formatted_date_time(None);
@@ -256,9 +279,7 @@ impl TryFrom<&RDBEventOccurrenceOverride> for EventOccurrenceOverride {
             }
         }
 
-        Ok(
-            event_occurrence_override
-        )
+        Ok(event_occurrence_override)
     }
 }
 
@@ -282,7 +303,9 @@ mod test {
                 "RRULE:FREQ=WEEKLY;UNTIL=19700101T000500Z;INTERVAL=1 CLASS:PUBLIC CATEGORIES:CATEGORY_ONE DTSTART:19700101T000500Z LAST-MODIFIED:19700101T010500Z",
             ).unwrap();
 
-        event.override_occurrence(&event_occurrence_override, true).unwrap();
+        event
+            .override_occurrence(&event_occurrence_override, true)
+            .unwrap();
 
         event.validate().unwrap();
         event.validate_and_rebuild_indexes().unwrap();
@@ -299,49 +322,40 @@ mod test {
             rdb_calendar,
             RDBCalendar(
                 String::from("CALENDAR_UID"),
-                vec![
-                    String::from("UID:CALENDAR_UID"),
-                ],
-                vec![
-                    RDBEvent(
-                        String::from("EVENT_UID"),
+                vec![String::from("UID:CALENDAR_UID"),],
+                vec![RDBEvent(
+                    String::from("EVENT_UID"),
+                    vec![
+                        String::from("CATEGORIES:CATEGORY_ONE"),
+                        String::from("CLASS:PUBLIC"),
+                        String::from("DTSTART:19700101T000500Z"),
+                        String::from("LAST-MODIFIED:19700101T010500Z"),
+                        String::from("RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=19700101T000500Z"),
+                        String::from("UID:EVENT_UID"),
+                    ],
+                    vec![RDBEventOccurrenceOverride(
+                        String::from("19700101T000500Z"),
                         vec![
-                            String::from("CATEGORIES:CATEGORY_ONE"),
-                            String::from("CLASS:PUBLIC"),
+                            String::from("CATEGORIES:\"CATEGORY THREE\",CATEGORY_ONE,CATEGORY_TWO"),
+                            String::from("CLASS:PRIVATE"),
                             String::from("DTSTART:19700101T000500Z"),
-                            String::from("LAST-MODIFIED:19700101T010500Z"),
-                            String::from("RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=19700101T000500Z"),
-                            String::from("UID:EVENT_UID"),
+                            String::from("LAST-MODIFIED:19700101T020500Z"),
                         ],
-                        vec![
-                            RDBEventOccurrenceOverride(
-                                String::from("19700101T000500Z"),
-                                vec![
-                                    String::from("CATEGORIES:\"CATEGORY THREE\",CATEGORY_ONE,CATEGORY_TWO"),
-                                    String::from("CLASS:PRIVATE"),
-                                    String::from("DTSTART:19700101T000500Z"),
-                                    String::from("LAST-MODIFIED:19700101T020500Z"),
-                                ],
-                            ),
-                        ],
-                    ),
-                ],
+                    ),],
+                ),],
             ),
         );
 
-        assert_eq!(
-            Calendar::try_from(&rdb_calendar),
-            Ok(calendar),
-        );
+        assert_eq!(Calendar::try_from(&rdb_calendar), Ok(calendar),);
     }
 
     #[test]
     fn test_parse_invalid_calendar_event_rdb_entity() {
-        let event_occurrence_override =
-            EventOccurrenceOverride::parse_ical(
-                "19700101T000500Z",
-                "CLASS:PRIVATE CATEGORIES:CATEGORY_ONE,CATEGORY_TWO,\"CATEGORY THREE\"",
-            ).unwrap();
+        let event_occurrence_override = EventOccurrenceOverride::parse_ical(
+            "19700101T000500Z",
+            "CLASS:PRIVATE CATEGORIES:CATEGORY_ONE,CATEGORY_TWO,\"CATEGORY THREE\"",
+        )
+        .unwrap();
 
         let mut event =
             Event::parse_ical(
@@ -349,7 +363,9 @@ mod test {
                 "RRULE:FREQ=WEEKLY;UNTIL=19700101T000500Z;INTERVAL=1 CLASS:PUBLIC CATEGORIES:CATEGORY_ONE DTSTART:19700101T000500Z",
             ).unwrap();
 
-        event.override_occurrence(&event_occurrence_override, true).unwrap();
+        event
+            .override_occurrence(&event_occurrence_override, true)
+            .unwrap();
 
         event.validate().unwrap();
         event.validate_and_rebuild_indexes().unwrap();
@@ -360,49 +376,47 @@ mod test {
 
         calendar.validate_and_rebuild_indexes().unwrap();
 
-        let invalid_rdb_calendar =
-            RDBCalendar(
-                String::from("CALENDAR_UID"),
+        let invalid_rdb_calendar = RDBCalendar(
+            String::from("CALENDAR_UID"),
+            vec![String::from("UID:CALENDAR_UID")],
+            vec![RDBEvent(
+                String::from("EVENT_UID"),
                 vec![
-                    String::from("UID:CALENDAR_UID"),
+                    String::from("CATEGORIES:CATEGORY_ONE"),
+                    String::from("CLASS:PUBLIC    "),
+                    String::from("DTSTART:19700101T000500Z"),
+                    String::from("RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=19700101T000500Z"),
+                    String::from("UID:EVENT_UID"),
                 ],
-                vec![
-                    RDBEvent(
-                        String::from("EVENT_UID"),
-                        vec![
-                            String::from("CATEGORIES:CATEGORY_ONE"),
-                            String::from("CLASS:PUBLIC    "),
-                            String::from("DTSTART:19700101T000500Z"),
-                            String::from("RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=19700101T000500Z"),
-                            String::from("UID:EVENT_UID"),
-                        ],
-                        vec![
-                        ],
-                    ),
-                ],
-            );
+                vec![],
+            )],
+        );
 
         assert_eq!(
             Calendar::try_from(&invalid_rdb_calendar).map_err(String::from),
-            Err(String::from("Error at CALENDAR_UID -> EVENT_UID:Error - parse error Eof at \"\"")),
+            Err(String::from(
+                "Error at CALENDAR_UID -> EVENT_UID:Error - parse error Eof at \"\""
+            )),
         );
     }
 
     #[test]
     fn test_parse_invalid_event_occurrence_override_rdb_entity() {
-        let invalid_rdb_event_occurrence_override =
-            RDBEventOccurrenceOverride(
-                String::from("19700101T000500Z"),
-                vec![
-                    String::from("CATEGORIES:\"CATEGORY THREE\",CATEGORY_ONE,CATEGORY_TWO"),
-                    String::from("CLASS:PRIVATE   "),
-                    String::from("DTSTART:19700101T000500Z"),
-                ],
-            );
+        let invalid_rdb_event_occurrence_override = RDBEventOccurrenceOverride(
+            String::from("19700101T000500Z"),
+            vec![
+                String::from("CATEGORIES:\"CATEGORY THREE\",CATEGORY_ONE,CATEGORY_TWO"),
+                String::from("CLASS:PRIVATE   "),
+                String::from("DTSTART:19700101T000500Z"),
+            ],
+        );
 
         assert_eq!(
-            EventOccurrenceOverride::try_from(&invalid_rdb_event_occurrence_override).map_err(String::from),
-            Err(String::from("Error at 19700101T000500Z:Error - parse error Eof at \"\"")),
+            EventOccurrenceOverride::try_from(&invalid_rdb_event_occurrence_override)
+                .map_err(String::from),
+            Err(String::from(
+                "Error at 19700101T000500Z:Error - parse error Eof at \"\""
+            )),
         );
     }
 
@@ -416,7 +430,8 @@ mod test {
              CLASS:PUBLIC CATEGORIES:CATEGORY_ONE \
              DTSTART:19700101T000500Z \
              LAST-MODIFIED:19700101T010500Z",
-        ).unwrap();
+        )
+        .unwrap();
 
         calendar.insert_event(event);
         calendar.validate_and_rebuild_indexes().unwrap();
@@ -426,8 +441,8 @@ mod test {
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
 
         let envelope = RDBCalendarEnvelope {
-            version:      Some(String::from("abc123")),
-            raw_dump:     raw_dump.clone(),
+            version: Some(String::from("abc123")),
+            raw_dump: raw_dump.clone(),
             logical_dump: rdb_calendar.clone(),
         };
 
@@ -448,8 +463,8 @@ mod test {
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
 
         let envelope = RDBCalendarEnvelope {
-            version:      None,
-            raw_dump:     raw_dump.clone(),
+            version: None,
+            raw_dump: raw_dump.clone(),
             logical_dump: rdb_calendar.clone(),
         };
 
@@ -467,7 +482,8 @@ mod test {
             ParseRDBEntityError::OnSelf(
                 String::from("CALENDAR_UID"),
                 String::from("Calendar error message."),
-            ).to_string(),
+            )
+            .to_string(),
             String::from("Error at CALENDAR_UID:Calendar error message."),
         );
     }
@@ -477,13 +493,12 @@ mod test {
         assert_eq!(
             ParseRDBEntityError::OnChild(
                 String::from("CALENDAR_UID"),
-                Box::new(
-                    ParseRDBEntityError::OnSelf(
-                        String::from("EVENT_UID"),
-                        String::from("Event error message."),
-                    )
-                ),
-            ).to_string(),
+                Box::new(ParseRDBEntityError::OnSelf(
+                    String::from("EVENT_UID"),
+                    String::from("Event error message."),
+                )),
+            )
+            .to_string(),
             String::from("Error at CALENDAR_UID -> EVENT_UID:Event error message."),
         );
     }
@@ -498,7 +513,8 @@ mod test {
              CLASS:PUBLIC CATEGORIES:CATEGORY_ONE \
              DTSTART:19700101T000500Z \
              LAST-MODIFIED:19700101T010500Z",
-        ).unwrap();
+        )
+        .unwrap();
 
         calendar.insert_event(event);
         calendar.validate_and_rebuild_indexes().unwrap();
@@ -535,8 +551,8 @@ mod test {
 
         // Mismatch fixture: RDBCalendarEnvelope with non-matching version
         let envelope = RDBCalendarEnvelope {
-            version:      Some(String::from("fixture_mismatch")),
-            raw_dump:     bincode::serialize(&calendar).unwrap(),
+            version: Some(String::from("fixture_mismatch")),
+            raw_dump: bincode::serialize(&calendar).unwrap(),
             logical_dump: rdb_calendar,
         };
 
@@ -546,8 +562,16 @@ mod test {
 
         std::fs::create_dir_all(&fixtures_dir).unwrap();
 
-        std::fs::write(fixture_path("rdb_calendar_logical_dump.bin"), &logical_dump_bytes).unwrap();
-        std::fs::write(fixture_path("rdb_calendar_envelope_mismatch.bin"), &mismatch_bytes).unwrap();
+        std::fs::write(
+            fixture_path("rdb_calendar_logical_dump.bin"),
+            &logical_dump_bytes,
+        )
+        .unwrap();
+        std::fs::write(
+            fixture_path("rdb_calendar_envelope_mismatch.bin"),
+            &mismatch_bytes,
+        )
+        .unwrap();
     }
 
     #[test]

@@ -3,9 +3,9 @@ use std::str::FromStr;
 use chrono_tz::Tz;
 
 use crate::{
-    Calendar, Event, EventInstance, EventInstanceIterator, IndexedConclusion,
-    InvertedCalendarIndexTerm, LowerBoundFilterCondition, UpperBoundFilterCondition,
-    KeyValuePair, GeoDistance, GeoPoint,
+    Calendar, Event, EventInstance, EventInstanceIterator, GeoDistance, GeoPoint,
+    IndexedConclusion, InvertedCalendarIndexTerm, KeyValuePair, LowerBoundFilterCondition,
+    UpperBoundFilterCondition,
 };
 
 use crate::queries::indexed_property_filters::WhereConditional;
@@ -13,9 +13,7 @@ use crate::queries::query::{Query, QueryIndexAccessor};
 use crate::queries::query_parser::parse_query_string;
 use crate::queries::results::QueryResults;
 use crate::queries::results_ordering::OrderingCondition;
-use crate::queries::results_range_bounds::{
-    LowerBoundRangeCondition, UpperBoundRangeCondition,
-};
+use crate::queries::results_range_bounds::{LowerBoundRangeCondition, UpperBoundRangeCondition};
 
 use redical_ical::properties::ICalendarDateTimeProperty;
 
@@ -44,10 +42,7 @@ impl<'cal> QueryIndexAccessor<'cal> for EventInstanceQueryIndexAccessor<'cal> {
 
     // For UID, we just return an "include all" consensus for that event UID.
     fn search_uid_index(&self, uid: &str) -> InvertedCalendarIndexTerm {
-        InvertedCalendarIndexTerm::new_with_event(
-            uid.to_owned(),
-            IndexedConclusion::Include(None),
-        )
+        InvertedCalendarIndexTerm::new_with_event(uid.to_owned(), IndexedConclusion::Include(None))
     }
 
     fn search_location_type_index(&self, location_type: &str) -> InvertedCalendarIndexTerm {
@@ -74,7 +69,11 @@ impl<'cal> QueryIndexAccessor<'cal> for EventInstanceQueryIndexAccessor<'cal> {
             .to_owned()
     }
 
-    fn search_geo_index(&self, distance: &GeoDistance, long_lat: &GeoPoint) -> InvertedCalendarIndexTerm {
+    fn search_geo_index(
+        &self,
+        distance: &GeoDistance,
+        long_lat: &GeoPoint,
+    ) -> InvertedCalendarIndexTerm {
         self.calendar
             .indexed_geo
             .locate_within_distance(long_lat, distance)
@@ -91,9 +90,7 @@ impl<'cal> QueryIndexAccessor<'cal> for EventInstanceQueryIndexAccessor<'cal> {
     fn search_not_uid_index(&self, uid: &str) -> InvertedCalendarIndexTerm {
         let mut inverse_matches = InvertedCalendarIndexTerm::new();
 
-        let included_event_uids_iter = self.event_uids
-            .iter()
-            .filter(|event_uid| *event_uid != uid);
+        let included_event_uids_iter = self.event_uids.iter().filter(|event_uid| *event_uid != uid);
 
         for event_uid in included_event_uids_iter {
             inverse_matches.insert_included_event(event_uid.to_owned(), None);
@@ -103,39 +100,40 @@ impl<'cal> QueryIndexAccessor<'cal> for EventInstanceQueryIndexAccessor<'cal> {
     }
 
     fn search_not_location_type_index(&self, location_type: &str) -> InvertedCalendarIndexTerm {
-        self.calendar.indexed_location_type.get_not_term(
-            &location_type.to_string(),
-            &self.event_uids,
-        )
+        self.calendar
+            .indexed_location_type
+            .get_not_term(&location_type.to_string(), &self.event_uids)
     }
 
     fn search_not_categories_index(&self, category: &str) -> InvertedCalendarIndexTerm {
-        self.calendar.indexed_categories.get_not_term(
-            &category.to_string(),
-            &self.event_uids,
-        )
+        self.calendar
+            .indexed_categories
+            .get_not_term(&category.to_string(), &self.event_uids)
     }
 
-    fn search_not_related_to_index(&self, reltype_uids: &KeyValuePair) -> InvertedCalendarIndexTerm {
-        self.calendar.indexed_related_to.get_not_term(
-            reltype_uids,
-            &self.event_uids,
-        )
+    fn search_not_related_to_index(
+        &self,
+        reltype_uids: &KeyValuePair,
+    ) -> InvertedCalendarIndexTerm {
+        self.calendar
+            .indexed_related_to
+            .get_not_term(reltype_uids, &self.event_uids)
     }
 
-    fn search_not_geo_index(&self, distance: &GeoDistance, long_lat: &GeoPoint) -> InvertedCalendarIndexTerm {
-        self.calendar.indexed_geo.locate_not_within_distance(
-            long_lat,
-            distance,
-            &self.event_uids,
-        )
+    fn search_not_geo_index(
+        &self,
+        distance: &GeoDistance,
+        long_lat: &GeoPoint,
+    ) -> InvertedCalendarIndexTerm {
+        self.calendar
+            .indexed_geo
+            .locate_not_within_distance(long_lat, distance, &self.event_uids)
     }
 
     fn search_not_class_index(&self, class: &str) -> InvertedCalendarIndexTerm {
-        self.calendar.indexed_class.get_not_term(
-            &class.to_string(),
-            &self.event_uids,
-        )
+        self.calendar
+            .indexed_class
+            .get_not_term(&class.to_string(), &self.event_uids)
     }
 }
 
@@ -223,11 +221,17 @@ impl Query<EventInstance> for EventInstanceQuery {
         self.ordering_condition = ordering_condition;
     }
 
-    fn set_lower_bound_range_condition(&mut self, lower_bound_range_condition: Option<LowerBoundRangeCondition>) {
+    fn set_lower_bound_range_condition(
+        &mut self,
+        lower_bound_range_condition: Option<LowerBoundRangeCondition>,
+    ) {
         self.lower_bound_range_condition = lower_bound_range_condition;
     }
 
-    fn set_upper_bound_range_condition(&mut self, upper_bound_range_condition: Option<UpperBoundRangeCondition>) {
+    fn set_upper_bound_range_condition(
+        &mut self,
+        upper_bound_range_condition: Option<UpperBoundRangeCondition>,
+    ) {
         self.upper_bound_range_condition = upper_bound_range_condition;
     }
 
@@ -492,7 +496,7 @@ mod test {
     use crate::{GeoPoint, KeyValuePair};
     use pretty_assertions_sorted::{assert_eq, assert_eq_sorted};
 
-    use std::collections::{HashSet, HashMap};
+    use std::collections::{HashMap, HashSet};
 
     #[test]
     fn test_uid_index_retrieval() {
@@ -513,9 +517,10 @@ mod test {
         assert_eq!(
             accessor.search_uid_index("EVENT_ONE"),
             InvertedCalendarIndexTerm {
-                events: HashMap::from([
-                    (String::from("EVENT_ONE"), IndexedConclusion::Include(None)),
-                ]),
+                events: HashMap::from([(
+                    String::from("EVENT_ONE"),
+                    IndexedConclusion::Include(None)
+                ),]),
             }
         );
 
@@ -524,9 +529,10 @@ mod test {
         assert_eq!(
             accessor.search_uid_index("EVENT_FOUR"),
             InvertedCalendarIndexTerm {
-                events: HashMap::from([
-                    (String::from("EVENT_FOUR"), IndexedConclusion::Include(None)),
-                ]),
+                events: HashMap::from([(
+                    String::from("EVENT_FOUR"),
+                    IndexedConclusion::Include(None)
+                ),]),
             }
         );
 
@@ -536,7 +542,10 @@ mod test {
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (String::from("EVENT_TWO"), IndexedConclusion::Include(None)),
-                    (String::from("EVENT_THREE"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("EVENT_THREE"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ]),
             }
         );
@@ -548,7 +557,10 @@ mod test {
                 events: HashMap::from([
                     (String::from("EVENT_ONE"), IndexedConclusion::Include(None)),
                     (String::from("EVENT_TWO"), IndexedConclusion::Include(None)),
-                    (String::from("EVENT_THREE"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("EVENT_THREE"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ]),
             }
         );
@@ -563,27 +575,41 @@ mod test {
                 String::from("ONLINE"),
                 [
                     (String::from("All online"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly online"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly in person"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
+                    (
+                        String::from("Mostly online"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly in person"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
             ),
             (
                 String::from("IN-PERSON"),
                 [
-                    (String::from("All in person"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly in person"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly online"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
-            )
+                    (
+                        String::from("All in person"),
+                        IndexedConclusion::Include(None),
+                    ),
+                    (
+                        String::from("Mostly in person"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly online"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
+            ),
         ];
 
         for (location_type, events) in indexed_location_types.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_location_type.insert(
-                    event_uid.to_string(),
-                    location_type.to_string(),
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_location_type
+                    .insert(event_uid.to_string(), location_type.to_string(), conclusion)
+                    .unwrap();
             }
         }
 
@@ -597,7 +623,10 @@ mod test {
             String::from("Other event 2"),
         ];
 
-        let accessor = EventInstanceQueryIndexAccessor { calendar: &calendar, event_uids };
+        let accessor = EventInstanceQueryIndexAccessor {
+            calendar: &calendar,
+            event_uids,
+        };
 
         // Positive matching: term exists
         assert_eq!(
@@ -605,8 +634,14 @@ mod test {
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (String::from("All online"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly online"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly in person"), IndexedConclusion::Exclude(Some([100].into()))),
+                    (
+                        String::from("Mostly online"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Mostly in person"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
                 ]),
             }
         );
@@ -624,11 +659,26 @@ mod test {
             accessor.search_not_location_type_index("ONLINE"),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("Mostly online"), IndexedConclusion::Exclude(Some([100].into()))),
-                    (String::from("All in person"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly in person"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("Mostly online"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
+                    (
+                        String::from("All in person"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly in person"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ])
             }
         );
@@ -639,11 +689,26 @@ mod test {
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (String::from("All online"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly online"), IndexedConclusion::Include(None)),
-                    (String::from("All in person"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly in person"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("Mostly online"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("All in person"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly in person"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ]),
             }
         );
@@ -658,27 +723,38 @@ mod test {
                 String::from("Adults"),
                 [
                     (String::from("All adults"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly adults"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly kids"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
+                    (
+                        String::from("Mostly adults"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly kids"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
             ),
             (
                 String::from("Kids"),
                 [
                     (String::from("All kids"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly kids"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly adults"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
+                    (
+                        String::from("Mostly kids"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly adults"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
             ),
         ];
 
         for (category, events) in indexed_categories.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_categories.insert(
-                    event_uid.to_string(),
-                    category.to_string(),
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_categories
+                    .insert(event_uid.to_string(), category.to_string(), conclusion)
+                    .unwrap();
             }
         }
 
@@ -692,7 +768,10 @@ mod test {
             String::from("Other event 2"),
         ];
 
-        let accessor = EventInstanceQueryIndexAccessor { calendar: &calendar, event_uids };
+        let accessor = EventInstanceQueryIndexAccessor {
+            calendar: &calendar,
+            event_uids,
+        };
 
         // Positive matching: term exists
         assert_eq!(
@@ -700,8 +779,14 @@ mod test {
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (String::from("All kids"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly kids"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly adults"), IndexedConclusion::Exclude(Some([100].into()))),
+                    (
+                        String::from("Mostly kids"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Mostly adults"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
                 ]),
             }
         );
@@ -719,11 +804,23 @@ mod test {
             accessor.search_not_categories_index("Kids"),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("Mostly kids"), IndexedConclusion::Exclude(Some([100].into()))),
+                    (
+                        String::from("Mostly kids"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
                     (String::from("All adults"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly adults"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("Mostly adults"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ])
             }
         );
@@ -734,11 +831,23 @@ mod test {
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (String::from("All adults"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly adults"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("Mostly adults"),
+                        IndexedConclusion::Include(None)
+                    ),
                     (String::from("All kids"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly kids"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("Mostly kids"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ]),
             }
         );
@@ -750,36 +859,47 @@ mod test {
 
         let indexed_related_to = [
             (
-                KeyValuePair::new(
-                    String::from("X-ACCOUNT"),
-                    String::from("account-1"),
-                ),
+                KeyValuePair::new(String::from("X-ACCOUNT"), String::from("account-1")),
                 [
-                    (String::from("All account-1"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly account-1"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly account-2"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
+                    (
+                        String::from("All account-1"),
+                        IndexedConclusion::Include(None),
+                    ),
+                    (
+                        String::from("Mostly account-1"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly account-2"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
             ),
             (
-                KeyValuePair::new(
-                    String::from("X-ACCOUNT"),
-                    String::from("account-2"),
-                ),
+                KeyValuePair::new(String::from("X-ACCOUNT"), String::from("account-2")),
                 [
-                    (String::from("All account-2"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly account-2"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly account-1"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
+                    (
+                        String::from("All account-2"),
+                        IndexedConclusion::Include(None),
+                    ),
+                    (
+                        String::from("Mostly account-2"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly account-1"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
             ),
         ];
 
         for (related_to, events) in indexed_related_to.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_related_to.insert(
-                    event_uid.to_string(),
-                    related_to.clone(),
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_related_to
+                    .insert(event_uid.to_string(), related_to.clone(), conclusion)
+                    .unwrap();
             }
         }
 
@@ -793,33 +913,41 @@ mod test {
             String::from("Other event 2"),
         ];
 
-        let accessor = EventInstanceQueryIndexAccessor { calendar: &calendar, event_uids };
+        let accessor = EventInstanceQueryIndexAccessor {
+            calendar: &calendar,
+            event_uids,
+        };
 
         // Positive matching: term exists
         assert_eq!(
-            accessor.search_related_to_index(
-                &KeyValuePair::new(
-                    String::from("X-ACCOUNT"),
-                    String::from("account-1"),
-                )
-            ),
+            accessor.search_related_to_index(&KeyValuePair::new(
+                String::from("X-ACCOUNT"),
+                String::from("account-1"),
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("All account-1"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly account-1"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly account-2"), IndexedConclusion::Exclude(Some([100].into()))),
+                    (
+                        String::from("All account-1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly account-1"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Mostly account-2"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
                 ]),
             }
         );
 
         // Positive matching: term does not exist
         assert_eq!(
-            accessor.search_related_to_index(
-                &KeyValuePair::new(
-                    String::from("X-ACCOUNT"),
-                    String::from("account-4"),
-                )
-            ),
+            accessor.search_related_to_index(&KeyValuePair::new(
+                String::from("X-ACCOUNT"),
+                String::from("account-4"),
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::new(),
             }
@@ -827,39 +955,68 @@ mod test {
 
         // Negative matching: term exists
         assert_eq!(
-            accessor.search_not_related_to_index(
-                &KeyValuePair::new(
-                    String::from("X-ACCOUNT"),
-                    String::from("account-1"),
-                )
-            ),
+            accessor.search_not_related_to_index(&KeyValuePair::new(
+                String::from("X-ACCOUNT"),
+                String::from("account-1"),
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("Mostly account-1"), IndexedConclusion::Exclude(Some([100].into()))),
-                    (String::from("All account-2"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly account-2"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("Mostly account-1"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
+                    (
+                        String::from("All account-2"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly account-2"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ])
             }
         );
 
         // Negative matching: term does not exist
         assert_eq!(
-            accessor.search_not_related_to_index(
-                &KeyValuePair::new(
-                    String::from("X-ACCOUNT"),
-                    String::from("FOOBAR"),
-                )
-            ),
+            accessor.search_not_related_to_index(&KeyValuePair::new(
+                String::from("X-ACCOUNT"),
+                String::from("FOOBAR"),
+            )),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("All account-1"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly account-1"), IndexedConclusion::Include(None)),
-                    (String::from("All account-2"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly account-2"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("All account-1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly account-1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("All account-2"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly account-2"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ]),
             }
         );
@@ -869,36 +1026,62 @@ mod test {
     fn test_geo_index_retrieval() {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
-        const LONDON: GeoPoint = GeoPoint { lat: 51.5074_f64, long: -0.1278_f64 };
-        const OXFORD: GeoPoint = GeoPoint { lat: 51.8773_f64, long: -1.2475878_f64 };
-        const NEW_YORK_CITY: GeoPoint = GeoPoint { lat: 40.7128_f64, long: -74.006_f64 };
+        const LONDON: GeoPoint = GeoPoint {
+            lat: 51.5074_f64,
+            long: -0.1278_f64,
+        };
+        const OXFORD: GeoPoint = GeoPoint {
+            lat: 51.8773_f64,
+            long: -1.2475878_f64,
+        };
+        const NEW_YORK_CITY: GeoPoint = GeoPoint {
+            lat: 40.7128_f64,
+            long: -74.006_f64,
+        };
 
         let indexed_geo = [
             (
                 LONDON,
                 [
-                    (String::from("All in London"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly in London"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly in Oxford"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
+                    (
+                        String::from("All in London"),
+                        IndexedConclusion::Include(None),
+                    ),
+                    (
+                        String::from("Mostly in London"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly in Oxford"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
             ),
             (
                 OXFORD,
                 [
-                    (String::from("All in Oxford"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly in Oxford"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly in London"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
+                    (
+                        String::from("All in Oxford"),
+                        IndexedConclusion::Include(None),
+                    ),
+                    (
+                        String::from("Mostly in Oxford"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly in London"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
             ),
         ];
 
         for (geo_point, events) in indexed_geo.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_geo.insert(
-                    event_uid.to_string(),
-                    geo_point,
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_geo
+                    .insert(event_uid.to_string(), geo_point, conclusion)
+                    .unwrap();
             }
         }
 
@@ -912,7 +1095,10 @@ mod test {
             String::from("Other event 2"),
         ];
 
-        let accessor = EventInstanceQueryIndexAccessor { calendar: &calendar, event_uids };
+        let accessor = EventInstanceQueryIndexAccessor {
+            calendar: &calendar,
+            event_uids,
+        };
 
         let search_distance = GeoDistance::new_from_miles_float(10.0_f64);
 
@@ -921,9 +1107,18 @@ mod test {
             accessor.search_geo_index(&search_distance, &OXFORD),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("All in Oxford"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly in Oxford"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly in London"), IndexedConclusion::Exclude(Some([100].into()))),
+                    (
+                        String::from("All in Oxford"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly in Oxford"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Mostly in London"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
                 ]),
             }
         );
@@ -941,11 +1136,26 @@ mod test {
             accessor.search_not_geo_index(&search_distance, &OXFORD),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("Mostly in Oxford"), IndexedConclusion::Exclude(Some([100].into()))),
-                    (String::from("All in London"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly in London"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("Mostly in Oxford"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
+                    (
+                        String::from("All in London"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly in London"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ])
             }
         );
@@ -955,12 +1165,30 @@ mod test {
             accessor.search_not_geo_index(&search_distance, &NEW_YORK_CITY),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("All in London"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly in London"), IndexedConclusion::Include(None)),
-                    (String::from("All in Oxford"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly in Oxford"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("All in London"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly in London"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("All in Oxford"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly in Oxford"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ]),
             }
         );
@@ -975,27 +1203,41 @@ mod test {
                 String::from("PUBLIC"),
                 [
                     (String::from("All public"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly public"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly private"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
+                    (
+                        String::from("Mostly public"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly private"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
             ),
             (
                 String::from("PRIVATE"),
                 [
-                    (String::from("All private"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly private"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly public"), IndexedConclusion::Exclude(Some([100].into()))),
-                ]
+                    (
+                        String::from("All private"),
+                        IndexedConclusion::Include(None),
+                    ),
+                    (
+                        String::from("Mostly private"),
+                        IndexedConclusion::Include(Some([100].into())),
+                    ),
+                    (
+                        String::from("Mostly public"),
+                        IndexedConclusion::Exclude(Some([100].into())),
+                    ),
+                ],
             ),
         ];
 
         for (class, events) in indexed_class.iter() {
             for (event_uid, conclusion) in events.iter() {
-                calendar.indexed_class.insert(
-                    event_uid.to_string(),
-                    class.to_string(),
-                    conclusion
-                ).unwrap();
+                calendar
+                    .indexed_class
+                    .insert(event_uid.to_string(), class.to_string(), conclusion)
+                    .unwrap();
             }
         }
 
@@ -1009,16 +1251,28 @@ mod test {
             String::from("Other event 2"),
         ];
 
-        let accessor = EventInstanceQueryIndexAccessor { calendar: &calendar, event_uids };
+        let accessor = EventInstanceQueryIndexAccessor {
+            calendar: &calendar,
+            event_uids,
+        };
 
         // Positive matching: term exists
         assert_eq!(
             accessor.search_class_index("PRIVATE"),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("All private"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly private"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Mostly public"), IndexedConclusion::Exclude(Some([100].into()))),
+                    (
+                        String::from("All private"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly private"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Mostly public"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
                 ]),
             }
         );
@@ -1036,11 +1290,26 @@ mod test {
             accessor.search_not_class_index("PUBLIC"),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
-                    (String::from("Mostly public"), IndexedConclusion::Exclude(Some([100].into()))),
-                    (String::from("All private"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly private"), IndexedConclusion::Include(Some([100].into()))),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("Mostly public"),
+                        IndexedConclusion::Exclude(Some([100].into()))
+                    ),
+                    (
+                        String::from("All private"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly private"),
+                        IndexedConclusion::Include(Some([100].into()))
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ])
             }
         );
@@ -1051,11 +1320,26 @@ mod test {
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
                     (String::from("All public"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly public"), IndexedConclusion::Include(None)),
-                    (String::from("All private"), IndexedConclusion::Include(None)),
-                    (String::from("Mostly private"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 1"), IndexedConclusion::Include(None)),
-                    (String::from("Other event 2"), IndexedConclusion::Include(None)),
+                    (
+                        String::from("Mostly public"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("All private"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Mostly private"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 1"),
+                        IndexedConclusion::Include(None)
+                    ),
+                    (
+                        String::from("Other event 2"),
+                        IndexedConclusion::Include(None)
+                    ),
                 ]),
             }
         );
@@ -1066,88 +1350,194 @@ mod test {
         let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
 
         let categories_index_entries = [
-            (String::from("FULLY_INCLUDED_EVENT_UID"),     String::from("CATEGORY"), &IndexedConclusion::Include(None)),
-            (String::from("FULLY_EXCLUDED_EVENT_UID"),     String::from("CATEGORY"), &IndexedConclusion::Exclude(None)),
-            (String::from("PARTIALLY_INCLUDED_EVENT_UID"), String::from("CATEGORY"), &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-            (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), String::from("CATEGORY"), &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
+            (
+                String::from("FULLY_INCLUDED_EVENT_UID"),
+                String::from("CATEGORY"),
+                &IndexedConclusion::Include(None),
+            ),
+            (
+                String::from("FULLY_EXCLUDED_EVENT_UID"),
+                String::from("CATEGORY"),
+                &IndexedConclusion::Exclude(None),
+            ),
+            (
+                String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                String::from("CATEGORY"),
+                &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
+            (
+                String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                String::from("CATEGORY"),
+                &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
         ];
 
         let location_type_index_entries = [
-            (String::from("FULLY_INCLUDED_EVENT_UID"),     String::from("ONLINE"), &IndexedConclusion::Include(None)),
-            (String::from("FULLY_EXCLUDED_EVENT_UID"),     String::from("ONLINE"), &IndexedConclusion::Exclude(None)),
-            (String::from("PARTIALLY_INCLUDED_EVENT_UID"), String::from("ONLINE"), &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-            (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), String::from("ONLINE"), &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
+            (
+                String::from("FULLY_INCLUDED_EVENT_UID"),
+                String::from("ONLINE"),
+                &IndexedConclusion::Include(None),
+            ),
+            (
+                String::from("FULLY_EXCLUDED_EVENT_UID"),
+                String::from("ONLINE"),
+                &IndexedConclusion::Exclude(None),
+            ),
+            (
+                String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                String::from("ONLINE"),
+                &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
+            (
+                String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                String::from("ONLINE"),
+                &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
         ];
 
         let related_to_index_entries = [
-            (String::from("FULLY_INCLUDED_EVENT_UID"),     KeyValuePair::new(String::from("PARENT"), String::from("UID")), &IndexedConclusion::Include(None)),
-            (String::from("FULLY_EXCLUDED_EVENT_UID"),     KeyValuePair::new(String::from("PARENT"), String::from("UID")), &IndexedConclusion::Exclude(None)),
-            (String::from("PARTIALLY_INCLUDED_EVENT_UID"), KeyValuePair::new(String::from("PARENT"), String::from("UID")), &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-            (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), KeyValuePair::new(String::from("PARENT"), String::from("UID")), &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
+            (
+                String::from("FULLY_INCLUDED_EVENT_UID"),
+                KeyValuePair::new(String::from("PARENT"), String::from("UID")),
+                &IndexedConclusion::Include(None),
+            ),
+            (
+                String::from("FULLY_EXCLUDED_EVENT_UID"),
+                KeyValuePair::new(String::from("PARENT"), String::from("UID")),
+                &IndexedConclusion::Exclude(None),
+            ),
+            (
+                String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                KeyValuePair::new(String::from("PARENT"), String::from("UID")),
+                &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
+            (
+                String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                KeyValuePair::new(String::from("PARENT"), String::from("UID")),
+                &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
         ];
 
         let geo_index_entries = [
-            (String::from("FULLY_INCLUDED_EVENT_UID"),     GeoPoint::new(51.5074_f64, -0.1278_f64), &IndexedConclusion::Include(None)),
-            (String::from("FULLY_EXCLUDED_EVENT_UID"),     GeoPoint::new(51.5074_f64, -0.1278_f64), &IndexedConclusion::Exclude(None)),
-            (String::from("PARTIALLY_INCLUDED_EVENT_UID"), GeoPoint::new(51.5074_f64, -0.1278_f64), &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-            (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), GeoPoint::new(51.5074_f64, -0.1278_f64), &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
+            (
+                String::from("FULLY_INCLUDED_EVENT_UID"),
+                GeoPoint::new(51.5074_f64, -0.1278_f64),
+                &IndexedConclusion::Include(None),
+            ),
+            (
+                String::from("FULLY_EXCLUDED_EVENT_UID"),
+                GeoPoint::new(51.5074_f64, -0.1278_f64),
+                &IndexedConclusion::Exclude(None),
+            ),
+            (
+                String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                GeoPoint::new(51.5074_f64, -0.1278_f64),
+                &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
+            (
+                String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                GeoPoint::new(51.5074_f64, -0.1278_f64),
+                &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
         ];
 
         let class_index_entries = [
-            (String::from("FULLY_INCLUDED_EVENT_UID"),     String::from("PUBLIC"), &IndexedConclusion::Include(None)),
-            (String::from("FULLY_EXCLUDED_EVENT_UID"),     String::from("PUBLIC"), &IndexedConclusion::Exclude(None)),
-            (String::from("PARTIALLY_INCLUDED_EVENT_UID"), String::from("PUBLIC"), &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-            (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), String::from("PUBLIC"), &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
+            (
+                String::from("FULLY_INCLUDED_EVENT_UID"),
+                String::from("PUBLIC"),
+                &IndexedConclusion::Include(None),
+            ),
+            (
+                String::from("FULLY_EXCLUDED_EVENT_UID"),
+                String::from("PUBLIC"),
+                &IndexedConclusion::Exclude(None),
+            ),
+            (
+                String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                String::from("PUBLIC"),
+                &IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
+            (
+                String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                String::from("PUBLIC"),
+                &IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64]))),
+            ),
         ];
 
-        categories_index_entries
-            .into_iter()
-            .for_each(|(event_uid, category, indexed_conclusion)| {
-                let _ = calendar.indexed_categories.insert(event_uid, category, indexed_conclusion);
-            });
+        categories_index_entries.into_iter().for_each(
+            |(event_uid, category, indexed_conclusion)| {
+                let _ = calendar
+                    .indexed_categories
+                    .insert(event_uid, category, indexed_conclusion);
+            },
+        );
 
-        location_type_index_entries
-            .into_iter()
-            .for_each(|(event_uid, location_type, indexed_conclusion)| {
-                let _ = calendar.indexed_location_type.insert(event_uid, location_type, indexed_conclusion);
-            });
+        location_type_index_entries.into_iter().for_each(
+            |(event_uid, location_type, indexed_conclusion)| {
+                let _ = calendar.indexed_location_type.insert(
+                    event_uid,
+                    location_type,
+                    indexed_conclusion,
+                );
+            },
+        );
 
-        related_to_index_entries
-            .into_iter()
-            .for_each(|(event_uid, reltype_pair, indexed_conclusion)| {
-                let _ = calendar.indexed_related_to.insert(event_uid, reltype_pair, indexed_conclusion);
-            });
+        related_to_index_entries.into_iter().for_each(
+            |(event_uid, reltype_pair, indexed_conclusion)| {
+                let _ =
+                    calendar
+                        .indexed_related_to
+                        .insert(event_uid, reltype_pair, indexed_conclusion);
+            },
+        );
 
         geo_index_entries
             .into_iter()
             .for_each(|(event_uid, geo_point, indexed_conclusion)| {
-                let _ = calendar.indexed_geo.insert(event_uid, &geo_point, indexed_conclusion);
+                let _ = calendar
+                    .indexed_geo
+                    .insert(event_uid, &geo_point, indexed_conclusion);
             });
 
         class_index_entries
             .into_iter()
             .for_each(|(event_uid, class, indexed_conclusion)| {
-                let _ = calendar.indexed_class.insert(event_uid, class, indexed_conclusion);
+                let _ = calendar
+                    .indexed_class
+                    .insert(event_uid, class, indexed_conclusion);
             });
 
         let event_instance_query_index_accessor = EventInstanceQueryIndexAccessor::new(&calendar);
 
         assert_eq_sorted!(
             event_instance_query_index_accessor.search_uid_index("UID"),
-            InvertedCalendarIndexTerm::new_with_event(String::from("UID"), IndexedConclusion::Include(None)),
+            InvertedCalendarIndexTerm::new_with_event(
+                String::from("UID"),
+                IndexedConclusion::Include(None)
+            ),
         );
 
         // Test existing calendar categories index entry.
         assert_eq_sorted!(
             event_instance_query_index_accessor.search_categories_index("CATEGORY"),
-            InvertedCalendarIndexTerm::new_with_events(
-                vec![
-                    (String::from("FULLY_INCLUDED_EVENT_UID"),     IndexedConclusion::Include(None)),
-                    (String::from("FULLY_EXCLUDED_EVENT_UID"),     IndexedConclusion::Exclude(None)),
-                    (String::from("PARTIALLY_INCLUDED_EVENT_UID"), IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                    (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                ]
-            ),
+            InvertedCalendarIndexTerm::new_with_events(vec![
+                (
+                    String::from("FULLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(None)
+                ),
+                (
+                    String::from("FULLY_EXCLUDED_EVENT_UID"),
+                    IndexedConclusion::Exclude(None)
+                ),
+                (
+                    String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+                (
+                    String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                    IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+            ]),
         );
 
         // Test non-existent calendar categories index entry.
@@ -1159,14 +1549,24 @@ mod test {
         // Test existing calendar location type index entry.
         assert_eq_sorted!(
             event_instance_query_index_accessor.search_location_type_index("ONLINE"),
-            InvertedCalendarIndexTerm::new_with_events(
-                vec![
-                    (String::from("FULLY_INCLUDED_EVENT_UID"),     IndexedConclusion::Include(None)),
-                    (String::from("FULLY_EXCLUDED_EVENT_UID"),     IndexedConclusion::Exclude(None)),
-                    (String::from("PARTIALLY_INCLUDED_EVENT_UID"), IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                    (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                ]
-            ),
+            InvertedCalendarIndexTerm::new_with_events(vec![
+                (
+                    String::from("FULLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(None)
+                ),
+                (
+                    String::from("FULLY_EXCLUDED_EVENT_UID"),
+                    IndexedConclusion::Exclude(None)
+                ),
+                (
+                    String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+                (
+                    String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                    IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+            ]),
         );
 
         // Test non-existent calendar location type index entry.
@@ -1177,24 +1577,36 @@ mod test {
 
         // Test existing calendar related to index entry.
         assert_eq_sorted!(
-            event_instance_query_index_accessor.search_related_to_index(
-                &KeyValuePair::new(String::from("PARENT"), String::from("UID"))
-            ),
-            InvertedCalendarIndexTerm::new_with_events(
-                vec![
-                    (String::from("FULLY_INCLUDED_EVENT_UID"),     IndexedConclusion::Include(None)),
-                    (String::from("FULLY_EXCLUDED_EVENT_UID"),     IndexedConclusion::Exclude(None)),
-                    (String::from("PARTIALLY_INCLUDED_EVENT_UID"), IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                    (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                ]
-            ),
+            event_instance_query_index_accessor.search_related_to_index(&KeyValuePair::new(
+                String::from("PARENT"),
+                String::from("UID")
+            )),
+            InvertedCalendarIndexTerm::new_with_events(vec![
+                (
+                    String::from("FULLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(None)
+                ),
+                (
+                    String::from("FULLY_EXCLUDED_EVENT_UID"),
+                    IndexedConclusion::Exclude(None)
+                ),
+                (
+                    String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+                (
+                    String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                    IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+            ]),
         );
 
         // Test non-existent calendar related to index entry.
         assert_eq_sorted!(
-            event_instance_query_index_accessor.search_related_to_index(
-                &KeyValuePair::new(String::from("PARENT"), String::from("NON-EXISTENT-UID"))
-            ),
+            event_instance_query_index_accessor.search_related_to_index(&KeyValuePair::new(
+                String::from("PARENT"),
+                String::from("NON-EXISTENT-UID")
+            )),
             InvertedCalendarIndexTerm::new(),
         );
 
@@ -1204,13 +1616,20 @@ mod test {
                 &GeoDistance::new_from_miles_float(10.0_f64),
                 &GeoPoint::new(51.5074_f64, -0.1278_f64),
             ),
-            InvertedCalendarIndexTerm::new_with_events(
-                vec![
-                    (String::from("FULLY_INCLUDED_EVENT_UID"),     IndexedConclusion::Include(None)),
-                    (String::from("PARTIALLY_INCLUDED_EVENT_UID"), IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                    (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                ]
-            ),
+            InvertedCalendarIndexTerm::new_with_events(vec![
+                (
+                    String::from("FULLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(None)
+                ),
+                (
+                    String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+                (
+                    String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                    IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+            ]),
         );
 
         // Test non-existent calendar geo index entry.
@@ -1225,14 +1644,24 @@ mod test {
         // Test existing calendar class index entry.
         assert_eq_sorted!(
             event_instance_query_index_accessor.search_class_index("PUBLIC"),
-            InvertedCalendarIndexTerm::new_with_events(
-                vec![
-                    (String::from("FULLY_INCLUDED_EVENT_UID"),     IndexedConclusion::Include(None)),
-                    (String::from("FULLY_EXCLUDED_EVENT_UID"),     IndexedConclusion::Exclude(None)),
-                    (String::from("PARTIALLY_INCLUDED_EVENT_UID"), IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                    (String::from("PARTIALLY_EXCLUDED_EVENT_UID"), IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))),
-                ]
-            ),
+            InvertedCalendarIndexTerm::new_with_events(vec![
+                (
+                    String::from("FULLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(None)
+                ),
+                (
+                    String::from("FULLY_EXCLUDED_EVENT_UID"),
+                    IndexedConclusion::Exclude(None)
+                ),
+                (
+                    String::from("PARTIALLY_INCLUDED_EVENT_UID"),
+                    IndexedConclusion::Include(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+                (
+                    String::from("PARTIALLY_EXCLUDED_EVENT_UID"),
+                    IndexedConclusion::Exclude(Some(HashSet::from([100_i64, 200_i64, 300_i64])))
+                ),
+            ]),
         );
 
         // Test non-existent calendar class index entry.
@@ -1246,16 +1675,16 @@ mod test {
     fn test_from_str() {
         assert_eq!(
             EventInstanceQuery::from_str("X-LIMIT:50 UNCONSUMED_ENDING"),
-            Err(
-                String::from("Error - parse error Eof at \"UNCONSUMED_ENDING\"")
-            )
+            Err(String::from(
+                "Error - parse error Eof at \"UNCONSUMED_ENDING\""
+            ))
         );
 
         assert_eq!(
             EventInstanceQuery::from_str("INVALID"),
-            Err(
-                String::from("Error - expected '(' at \"INVALID\" -- Context: GROUP")
-            )
+            Err(String::from(
+                "Error - expected '(' at \"INVALID\" -- Context: GROUP"
+            ))
         );
 
         let query_string = [
@@ -1275,8 +1704,8 @@ mod test {
             EventInstanceQuery::from_str(query_string.as_str()),
             Ok(EventInstanceQuery {
                 where_conditional: Some(WhereConditional::Operator(
-                    Box::new(WhereConditional::Group(
-                        Box::new(WhereConditional::Operator(
+                    Box::new(WhereConditional::Group(Box::new(
+                        WhereConditional::Operator(
                             Box::new(WhereConditional::Property(
                                 WhereConditionalProperty::Categories(String::from("CATEGORY_ONE")),
                             )),
@@ -1284,8 +1713,8 @@ mod test {
                                 WhereConditionalProperty::Categories(String::from("CATEGORY_TWO")),
                             )),
                             WhereOperator::Or,
-                        )),
-                    )),
+                        )
+                    ),)),
                     Box::new(WhereConditional::Property(
                         WhereConditionalProperty::RelatedTo(KeyValuePair::new(
                             String::from("PARENT"),
@@ -1300,8 +1729,12 @@ mod test {
                     lat: 48.85299,
                 },),
 
-                lower_bound_range_condition: Some(LowerBoundRangeCondition::GreaterThan(RangeConditionProperty::DtStart(875779200))),
-                upper_bound_range_condition: Some(UpperBoundRangeCondition::LessEqualThan(RangeConditionProperty::DtStart(878461200))),
+                lower_bound_range_condition: Some(LowerBoundRangeCondition::GreaterThan(
+                    RangeConditionProperty::DtStart(875779200)
+                )),
+                upper_bound_range_condition: Some(UpperBoundRangeCondition::LessEqualThan(
+                    RangeConditionProperty::DtStart(878461200)
+                )),
 
                 in_timezone: chrono_tz::Tz::Europe__Vilnius,
 

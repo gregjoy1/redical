@@ -1,7 +1,9 @@
-use redis_module::{Context, NextArg, RedisError, RedisResult, RedisString, RedisValue, NotifyEvent, Status};
+use redis_module::{
+    Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
+};
 
-use redical_core::Calendar;
 use crate::datatype::CALENDAR_DATA_TYPE;
+use redical_core::Calendar;
 
 pub fn redical_calendar_idx_rebuild(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
     if args.is_empty() {
@@ -22,7 +24,9 @@ pub fn redical_calendar_idx_rebuild(ctx: &Context, args: Vec<RedisString>) -> Re
         )));
     };
 
-    calendar.validate_and_rebuild_indexes().map_err(RedisError::String)?;
+    calendar
+        .validate_and_rebuild_indexes()
+        .map_err(RedisError::String)?;
 
     notify_keyspace_event(ctx, &calendar_uid)?;
 
@@ -35,11 +39,10 @@ fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString) -> Result<()
     let event_message = "rdcl.cal_idx_rebuild";
 
     if ctx.notify_keyspace_event(NotifyEvent::MODULE, event_message, calendar_uid) == Status::Err {
-        return Err(
-            RedisError::String(
-                format!("Notify keyspace event \"rdcl.cal_idx_rebuild\" for calendar: \"{}\"", &calendar_uid)
-            )
-        );
+        return Err(RedisError::String(format!(
+            "Notify keyspace event \"rdcl.cal_idx_rebuild\" for calendar: \"{}\"",
+            calendar_uid
+        )));
     }
 
     Ok(())

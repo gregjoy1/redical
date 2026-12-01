@@ -20,7 +20,7 @@ pub fn redical_event_get(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
     let calendar_key = ctx.open_key(&calendar_uid);
 
     ctx.log_debug(
-        format!("rdcl.evt_get: calendar_uid: {calendar_uid} event_uid: {event_uid}").as_str()
+        format!("rdcl.evt_get: calendar_uid: {calendar_uid} event_uid: {event_uid}").as_str(),
     );
 
     let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
@@ -32,18 +32,13 @@ pub fn redical_event_get(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
     calendar
         .events
         .get(&event_uid)
-        .map_or(
-            Ok(RedisValue::Null),
-            |event| {
-                Ok(
-                    RedisValue::Array(
-                        event
-                            .to_rendered_content_lines()
-                            .into_iter()
-                            .map(RedisValue::SimpleString)
-                            .collect(),
-                    )
-                )
-            },
-        )
+        .map_or(Ok(RedisValue::Null), |event| {
+            Ok(RedisValue::Array(
+                event
+                    .to_rendered_content_lines()
+                    .into_iter()
+                    .map(RedisValue::SimpleString)
+                    .collect(),
+            ))
+        })
 }

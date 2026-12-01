@@ -1,10 +1,13 @@
-use nom::error::context;
 use nom::branch::alt;
 use nom::combinator::map;
+use nom::error::context;
 
 use crate::grammar::tag;
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits, map_err_message};
+use crate::{
+    impl_icalendar_entity_traits, map_err_message, ICalendarEntity, ParserInput, ParserResult,
+    RenderingContext,
+};
 
 // OP = "GT" / "GTE"
 //
@@ -31,8 +34,8 @@ impl ICalendarEntity for WhereFromRangeOperator {
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
         match self {
-           Self::GreaterThan => String::from("GT"),
-           Self::GreaterEqualThan => String::from("GTE"),
+            Self::GreaterThan => String::from("GT"),
+            Self::GreaterEqualThan => String::from("GTE"),
         }
     }
 }
@@ -64,8 +67,8 @@ impl ICalendarEntity for WhereUntilRangeOperator {
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
         match self {
-           Self::LessThan => String::from("LT"),
-           Self::LessEqualThan => String::from("LTE"),
+            Self::LessThan => String::from("LT"),
+            Self::LessEqualThan => String::from("LTE"),
         }
     }
 }
@@ -76,7 +79,7 @@ impl_icalendar_entity_traits!(WhereUntilRangeOperator);
 mod tests {
     use super::*;
 
-    use crate::tests::{assert_parser_output, assert_parser_error};
+    use crate::tests::{assert_parser_error, assert_parser_output};
 
     #[test]
     fn parse_ical_error() {

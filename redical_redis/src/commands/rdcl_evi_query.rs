@@ -1,22 +1,27 @@
-use redis_module::{Context, NextArg, RedisError, RedisResult, RedisString, RedisValue, ThreadSafeContext};
+use redis_module::{
+    Context, NextArg, RedisError, RedisResult, RedisString, RedisValue, ThreadSafeContext,
+};
 
 use std::str::FromStr;
 
-use redical_ical::{ICalendarComponent, RenderingContext};
-use crate::core::queries::query::Query;
 use crate::core::queries::event_instance_query::EventInstanceQuery;
+use crate::core::queries::query::Query;
+use crate::datatype::CALENDAR_DATA_TYPE;
 use crate::utils::{run_with_timeout, TimeoutError};
 use crate::CONFIGURATION_ICAL_PARSER_TIMEOUT_MS;
 use redical_core::Calendar;
-use crate::datatype::CALENDAR_DATA_TYPE;
+use redical_ical::{ICalendarComponent, RenderingContext};
 
-fn icalendar_component_to_redis_value_array<I: ICalendarComponent>(component: &I, rendering_context: &RenderingContext) -> RedisValue {
+fn icalendar_component_to_redis_value_array<I: ICalendarComponent>(
+    component: &I,
+    rendering_context: &RenderingContext,
+) -> RedisValue {
     RedisValue::Array(
         component
             .to_rendered_content_lines_with_context(Some(rendering_context))
             .iter()
             .map(|ical_part| RedisValue::SimpleString(ical_part.to_owned()))
-            .collect()
+            .collect(),
     )
 }
 
@@ -33,7 +38,10 @@ pub fn redical_event_instance_query(ctx: &Context, args: Vec<RedisString>) -> Re
 
     let calendar_key = ctx.open_key(&calendar_uid);
 
-    let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)?.cloned() else {
+    let Some(calendar) = calendar_key
+        .get_value::<Calendar>(&CALENDAR_DATA_TYPE)?
+        .cloned()
+    else {
         return Err(RedisError::String(format!(
             "rdcl.evi_query: No Calendar found on key: {calendar_uid}"
         )));
@@ -65,35 +73,34 @@ pub fn redical_event_instance_query(ctx: &Context, args: Vec<RedisString>) -> Re
 
         // Spawn the process of parsing the query into it's own timeout enforced thread to guard
         // against malicious payloads intended to cause hangs.
-        let mut parsed_query =
-            match run_with_timeout(
-                move || EventInstanceQuery::from_str(query_string.as_str()).map_err(RedisError::String),
-                std::time::Duration::from_millis(ical_parser_timeout_ms),
-            ) {
-                Ok(parser_result) => {
-                    match parser_result {
-                        Ok(parser_result) => parser_result,
+        let mut parsed_query = match run_with_timeout(
+            move || EventInstanceQuery::from_str(query_string.as_str()).map_err(RedisError::String),
+            std::time::Duration::from_millis(ical_parser_timeout_ms),
+        ) {
+            Ok(parser_result) => match parser_result {
+                Ok(parser_result) => parser_result,
 
-                        Err(parser_error) => {
-                            thread_ctx.reply(Err(parser_error));
+                Err(parser_error) => {
+                    thread_ctx.reply(Err(parser_error));
 
-                            return;
-                        }
-                    }
-                },
+                    return;
+                }
+            },
 
-                Err(TimeoutError) => {
-                    thread_ctx.lock().log_warning(
+            Err(TimeoutError) => {
+                thread_ctx.lock().log_warning(
                         format!(
                             "rdcl.evi_query: query iCal parser exceeded timeout -- calendar_uid: {calendar_uid}",
                         ).as_str()
                     );
 
-                    thread_ctx.reply(Err(RedisError::String(String::from("rdcl.evi_query: query iCal parser exceeded timeout"))));
+                thread_ctx.reply(Err(RedisError::String(String::from(
+                    "rdcl.evi_query: query iCal parser exceeded timeout",
+                ))));
 
-                    return;
-                },
-            };
+                return;
+            }
+        };
 
         thread_ctx.lock().log_debug(
             format!(
@@ -108,7 +115,7 @@ pub fn redical_event_instance_query(ctx: &Context, args: Vec<RedisString>) -> Re
                 thread_ctx.reply(Err(RedisError::String(error)));
 
                 return;
-            },
+            }
         };
 
         // TODO: Clean up and properly serialize this griminess
@@ -122,15 +129,19 @@ pub fn redical_event_instance_query(ctx: &Context, args: Vec<RedisString>) -> Re
                 };
 
                 RedisValue::Array(vec![
-                    icalendar_component_to_redis_value_array(&query_result.result_ordering, &rendering_context),
-                    icalendar_component_to_redis_value_array(&query_result.result, &rendering_context),
+                    icalendar_component_to_redis_value_array(
+                        &query_result.result_ordering,
+                        &rendering_context,
+                    ),
+                    icalendar_component_to_redis_value_array(
+                        &query_result.result,
+                        &rendering_context,
+                    ),
                 ])
             })
             .collect();
 
-        thread_ctx.reply(
-            Ok(RedisValue::Array(query_result_items))
-        );
+        thread_ctx.reply(Ok(RedisValue::Array(query_result_items)));
     });
 
     // We will reply later, from the thread

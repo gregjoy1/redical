@@ -1,13 +1,13 @@
 use std::ops::Deref;
 
-use nom::multi::separated_list0;
 use nom::combinator::map;
+use nom::multi::separated_list0;
 
 use crate::grammar::comma;
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult};
+use crate::{ICalendarEntity, ParserInput, ParserResult, RenderingContext};
 
 /// Parses and serializes a list of values
 ///
@@ -55,8 +55,7 @@ use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult};
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct List<T>(pub Vec<T>)
 where
-    T: std::fmt::Debug + Clone + ICalendarEntity + Eq + PartialEq + std::hash::Hash,
-;
+    T: std::fmt::Debug + Clone + ICalendarEntity + Eq + PartialEq + std::hash::Hash;
 
 impl<T> Deref for List<T>
 where
@@ -75,22 +74,19 @@ where
 {
     fn parse_ical(input: ParserInput) -> ParserResult<Self>
     where
-        Self: Sized
+        Self: Sized,
     {
-        map(
-            separated_list0(comma, T::parse_ical),
-            |parsed_list| {
-                List(parsed_list)
-            },
-        )(input)
+        map(separated_list0(comma, T::parse_ical), |parsed_list| {
+            List(parsed_list)
+        })(input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
-        let mut list_elements =
-            self.0
-                .iter()
-                .map(|value| value.render_ical())
-                .collect::<Vec<String>>();
+        let mut list_elements = self
+            .0
+            .iter()
+            .map(|value| value.render_ical())
+            .collect::<Vec<String>>();
 
         list_elements.sort();
 

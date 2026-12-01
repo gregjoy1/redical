@@ -1,13 +1,13 @@
 use anyhow::{Context, Result};
 
-use redis::Connection;
+use redis::{Connection, RedisError};
+use std::collections::VecDeque;
 use std::fs;
-use std::thread;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
 use std::time::Duration;
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, mpsc};
 
 /// Ensure child process is killed both on normal exit and when panicking due to a failed test.
 pub struct ChildGuard {
@@ -25,6 +25,56 @@ impl Drop for ChildGuard {
             println!("Could not wait for {}: {e}", self.name);
         }
     }
+}
+
+const DEFAULT_TEST_PORT: u16 = 6480;
+
+/// Port for the main test redis server. Set `REDICAL_TEST_PORT` to run separate test runs at
+/// the same time. The restore test server uses this port + 1.
+pub fn test_port() -> u16 {
+    match std::env::var("REDICAL_TEST_PORT") {
+        Ok(port) => port
+            .parse()
+            .unwrap_or_else(|_| panic!("REDICAL_TEST_PORT is not a valid port: {port}")),
+        Err(_) => DEFAULT_TEST_PORT,
+    }
+}
+
+/// Temporary directory that holds the RDB dumps of the test redis servers for one test run.
+/// The directory is removed when this guard drops.
+pub struct TestDumpDir {
+    path: PathBuf,
+}
+
+impl TestDumpDir {
+    pub fn create() -> Result<Self> {
+        let path = test_dump_dir_path();
+
+        // A previous run with the same process id may have been killed before it could clean up.
+        if fs::metadata(&path).is_ok() {
+            fs::remove_dir_all(&path)
+                .with_context(|| format!("Removing old test dump dir: {}", path.display()))?;
+        }
+
+        fs::create_dir_all(&path)
+            .with_context(|| format!("Creating test dump dir: {}", path.display()))?;
+
+        Ok(TestDumpDir { path })
+    }
+}
+
+impl Drop for TestDumpDir {
+    fn drop(&mut self) {
+        if let Err(e) = fs::remove_dir_all(&self.path) {
+            println!("Could not remove {}: {e}", self.path.display());
+        }
+    }
+}
+
+// Every server in one test run shares this directory, so the restore test server loads the dump
+// that the main test server saved.
+fn test_dump_dir_path() -> PathBuf {
+    std::env::temp_dir().join(format!("redical-test-{}", std::process::id()))
 }
 
 pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<ChildGuard> {
@@ -64,6 +114,16 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
 
     let test_config_path = format!("{}", test_config_path.display());
     let module_path = format!("{}", module_path.display());
+    let dump_dir = test_dump_dir_path();
+
+    assert!(fs::metadata(&dump_dir)
+        .with_context(|| format!(
+            "Loading test dump dir: {} (create it with `TestDumpDir::create`)",
+            dump_dir.display()
+        ))?
+        .is_dir());
+
+    let dump_dir = format!("{}", dump_dir.display());
 
     let args = &[
         test_config_path.as_str(),
@@ -71,6 +131,8 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
         &port.to_string(),
         "--loadmodule",
         module_path.as_str(),
+        "--dir",
+        dump_dir.as_str(),
     ];
 
     let redis_server = Command::new("redis-server")
@@ -84,21 +146,13 @@ pub fn start_redis_server_with_module(module_name: &str, port: u16) -> Result<Ch
     Ok(redis_server)
 }
 
-pub fn delete_existing_test_rdb_dump() -> Result<()> {
-    let test_rdb_dump_path: PathBuf = [
-        std::env::current_dir()?,
-        PathBuf::from("test_dump.rdb"),
-    ]
-    .iter()
-    .collect();
-
-    if fs::metadata(&test_rdb_dump_path).is_ok() {
-        if let Err(error) = fs::remove_file(&test_rdb_dump_path) {
-            panic!("There was a problem removing test_dump.rdb from path: {}, with error: {}", test_rdb_dump_path.display(), error);
-        }
+// redis 1.x quotes the error code when displaying a server error, e.g. `"Error": detail`.
+// Rebuild the unquoted `code: detail` format that the test assertions expect.
+pub fn redis_error_message(error: &RedisError) -> String {
+    match (error.code(), error.detail()) {
+        (Some(code), Some(detail)) => format!("{code}: {detail}"),
+        _ => error.to_string(),
     }
-
-    Ok(())
 }
 
 // Get connection to Redis
@@ -121,7 +175,10 @@ pub fn get_redis_connection(port: u16) -> Result<Connection> {
     }
 }
 
-pub fn listen_for_keyspace_events(port: u16, mut handler: impl FnMut(&mut Arc<Mutex<VecDeque<redis::Msg>>>) -> Result<()>) -> Result<()> {
+pub fn listen_for_keyspace_events(
+    port: u16,
+    mut handler: impl FnMut(&mut Arc<Mutex<VecDeque<redis::Msg>>>) -> Result<()>,
+) -> Result<()> {
     let (kill_tx, kill_rx): (mpsc::Sender<()>, mpsc::Receiver<()>) = mpsc::channel();
 
     let mut message_queue = Arc::new(Mutex::new(VecDeque::new()));
@@ -140,7 +197,7 @@ pub fn listen_for_keyspace_events(port: u16, mut handler: impl FnMut(&mut Arc<Mu
         .arg("SET")
         .arg(b"notify-keyspace-events")
         .arg("Kegd")
-        .execute(&mut connection);
+        .exec(&mut connection)?;
 
     let join_handle = thread::spawn(move || {
         let mut pub_sub = connection.as_pubsub();
@@ -157,13 +214,13 @@ pub fn listen_for_keyspace_events(port: u16, mut handler: impl FnMut(&mut Arc<Mu
             match pub_sub.get_message() {
                 Ok(message) => {
                     thread_message_queue.lock().unwrap().push_back(message);
-                },
+                }
 
-                Err(error) if error.is_timeout() => {},
+                Err(error) if error.is_timeout() => {}
 
                 Err(error) => {
                     panic!("Redis pub/sub listener get_message error: #{error}");
-                },
+                }
             }
         }
     });

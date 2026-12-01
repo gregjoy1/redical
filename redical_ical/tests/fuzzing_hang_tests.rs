@@ -35,7 +35,7 @@ mod tests {
 
             match done_rx.recv_timeout(std::time::Duration::from_millis(1000)) {
                 Ok(_) => handle.join().expect("Thread panicked"),
-                Err(_) => panic!("Thread took too long -- hang file: {}", &path.display()),
+                Err(_) => panic!("Thread took too long -- hang file: {}", path.display()),
             }
         }
     }

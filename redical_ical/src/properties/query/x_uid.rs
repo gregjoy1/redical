@@ -1,17 +1,19 @@
+use nom::combinator::{cut, map, opt};
 use nom::error::context;
 use nom::sequence::{pair, preceded};
-use nom::combinator::{map, cut, opt};
 
-use crate::grammar::{tag, colon};
+use crate::grammar::{colon, tag};
 
-use crate::values::text::Text;
 use crate::values::list::List;
+use crate::values::text::Text;
 
 use crate::properties::ICalendarProperty;
 
-use crate::content_line::{ContentLineParams, ContentLine};
+use crate::content_line::{ContentLine, ContentLineParams};
 
-use crate::{RenderingContext, ICalendarEntity, ParserInput, ParserResult, impl_icalendar_entity_traits};
+use crate::{
+    impl_icalendar_entity_traits, ICalendarEntity, ParserInput, ParserResult, RenderingContext,
+};
 
 /// Query UID where condition property.
 ///
@@ -31,21 +33,14 @@ impl ICalendarEntity for XUIDProperty {
             "X-UID",
             preceded(
                 tag("X-UID"),
-                cut(
-                    map(
-                        pair(
-                            opt(tag("-NOT")),
-                            preceded(colon, List::parse_ical),
-                        ),
-                        |(not, uids)| {
-                            XUIDProperty {
-                                uids,
-                                negated: not.is_some(),
-                            }
-                        }
-                    )
-                )
-            )
+                cut(map(
+                    pair(opt(tag("-NOT")), preceded(colon, List::parse_ical)),
+                    |(not, uids)| XUIDProperty {
+                        uids,
+                        negated: not.is_some(),
+                    },
+                )),
+            ),
         )(input)
     }
 
@@ -62,10 +57,7 @@ impl ICalendarProperty for XUIDProperty {
 
         ContentLine::from((
             property,
-            (
-                ContentLineParams::default(),
-                self.uids.to_string(),
-            )
+            (ContentLineParams::default(), self.uids.to_string()),
         ))
     }
 }
@@ -124,18 +116,26 @@ mod tests {
             (
                 " DESCRIPTION:Description text",
                 XUIDProperty {
-                    uids: List::from(vec![Text(String::from("UID_ONE")), Text(String::from("UID_TWO"))]),
+                    uids: List::from(vec![
+                        Text(String::from("UID_ONE")),
+                        Text(String::from("UID_TWO"))
+                    ]),
                     negated: false,
                 },
             ),
         );
 
         assert_parser_output!(
-            XUIDProperty::parse_ical("X-UID-NOT:UID_ONE,UID_TWO DESCRIPTION:Description text".into()),
+            XUIDProperty::parse_ical(
+                "X-UID-NOT:UID_ONE,UID_TWO DESCRIPTION:Description text".into()
+            ),
             (
                 " DESCRIPTION:Description text",
                 XUIDProperty {
-                    uids: List::from(vec![Text(String::from("UID_ONE")), Text(String::from("UID_TWO"))]),
+                    uids: List::from(vec![
+                        Text(String::from("UID_ONE")),
+                        Text(String::from("UID_TWO"))
+                    ]),
                     negated: true,
                 },
             ),
@@ -152,7 +152,8 @@ mod tests {
             XUIDProperty {
                 uids: List::from(vec![Text(String::from("UID_ONE"))]),
                 negated: false,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-UID:UID_ONE"),
         );
 
@@ -160,23 +161,32 @@ mod tests {
             XUIDProperty {
                 uids: List::from(vec![Text(String::from("UID_ONE"))]),
                 negated: true,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-UID-NOT:UID_ONE"),
         );
 
         assert_eq!(
             XUIDProperty {
-                uids: List::from(vec![Text(String::from("UID_ONE")), Text(String::from("UID_TWO"))]),
+                uids: List::from(vec![
+                    Text(String::from("UID_ONE")),
+                    Text(String::from("UID_TWO"))
+                ]),
                 negated: false,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-UID:UID_ONE,UID_TWO"),
         );
 
         assert_eq!(
             XUIDProperty {
-                uids: List::from(vec![Text(String::from("UID_ONE")), Text(String::from("UID_TWO"))]),
+                uids: List::from(vec![
+                    Text(String::from("UID_ONE")),
+                    Text(String::from("UID_TWO"))
+                ]),
                 negated: true,
-            }.render_ical(),
+            }
+            .render_ical(),
             String::from("X-UID-NOT:UID_ONE,UID_TWO"),
         );
     }

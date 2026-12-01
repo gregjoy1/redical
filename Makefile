@@ -1,4 +1,4 @@
-.PHONY: all run
+.PHONY: all run test clean distclean deps pack setup fmt check check-integration check-all
 
 module_name=libredical.so
 
@@ -44,3 +44,27 @@ deps:
 
 pack:
 	ramp pack -m ramp.yml target/release/libredical.so -o libredical.Linux-${OSNICK}-${ARCH}.${VERSION}.zip
+
+setup:
+	git config core.hooksPath .githooks
+
+fmt:
+	cargo fmt --all
+
+check:
+	cargo fmt --all --check
+	cargo clippy --workspace --all-targets -- -D warnings
+	cargo test
+	cargo machete
+
+# Integration tests use REDICAL_TEST_PORT and REDICAL_TEST_PORT + 1.
+REDICAL_TEST_PORT ?= 6480
+
+# The fuzz crate only links under cargo-afl, so check it instead of building it.
+# Integration tests need redis-server on PATH.
+check-integration:
+	cargo build
+	REDICAL_TEST_PORT=$(REDICAL_TEST_PORT) cargo test --all integration
+	cargo check -p redical_ical_afl_fuzz_target
+
+check-all: check check-integration
