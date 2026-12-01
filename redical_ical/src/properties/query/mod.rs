@@ -41,7 +41,8 @@ pub use x_until::{XUntilProperty, XUntilPropertyParams};
 
 use crate::values::where_operator::WhereOperator;
 use crate::{
-    convert_error, ICalendarEntity, ParserContext, ParserInput, ParserResult, RenderingContext,
+    convert_error, ICalendarEntity, ParserContext, ParserError, ParserInput, ParserResult,
+    RenderingContext,
 };
 
 #[derive(Debug, Eq, PartialEq, Clone)]
@@ -84,19 +85,24 @@ impl QueryProperty {
                     // * End of line
                     // * Content line
                     // * Opening bracket (grouped where property)
-                    recognize(pair(
-                        many1(recognize(pair(tag(")"), opt(wsp)))),
-                        alt((
-                            recognize(preceded(
-                                opt(wsp),
-                                alt((
-                                    recognize(WhereOperator::parse_ical),
-                                    recognize(contentline),
-                                    recognize(GroupedWhereProperty::parse_ical),
+                    //
+                    // Outside a Query Group, `)` is literal text (ADR 0002).
+                    recognize(preceded(
+                        inside_query_group,
+                        pair(
+                            many1(recognize(pair(tag(")"), opt(wsp)))),
+                            alt((
+                                recognize(preceded(
+                                    opt(wsp),
+                                    alt((
+                                        recognize(WhereOperator::parse_ical),
+                                        recognize(contentline),
+                                        recognize(GroupedWhereProperty::parse_ical),
+                                    )),
                                 )),
+                                eof,
                             )),
-                            eof,
-                        )),
+                        ),
                     )),
                     // Terminate on grouped where property
                     // e.g. `(X-CATEGORY:ONE)`
@@ -109,6 +115,17 @@ impl QueryProperty {
         )
         .parse(input)
     }
+}
+
+fn inside_query_group(input: ParserInput) -> ParserResult<()> {
+    if where_properties_group::CURRENT_NESTED_DEPTH.get() == 0 {
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("not inside a Query Group"),
+            input,
+        )));
+    }
+
+    Ok((input, ()))
 }
 
 impl ICalendarEntity for QueryProperty {
@@ -229,6 +246,8 @@ mod tests {
     use super::*;
 
     use crate::tests::assert_parser_output;
+    use crate::values::list::List;
+    use crate::values::text::Text;
 
     use std::str::FromStr;
 
@@ -355,6 +374,38 @@ mod tests {
                 " DESCRIPTION:Description text",
                 QueryProperty::XGeo(XGeoProperty::from_str("X-GEO:48.85299;2.36885").unwrap()),
             ),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_query_group_as_the_whole_query() {
+        assert_eq!(
+            QueryProperties::from_str("(X-CATEGORIES:A)").map(|query| query.render_ical()),
+            Ok(String::from("(X-CATEGORIES;OP=AND:A)")),
+        );
+
+        assert_eq!(
+            QueryProperties::from_str("(X-UID:a)").map(|query| query.render_ical()),
+            Ok(String::from("(X-UID:a)")),
+        );
+
+        assert_eq!(
+            QueryProperties::from_str("(X-CATEGORIES:A B)").map(|query| query.render_ical()),
+            Ok(String::from("(X-CATEGORIES;OP=AND:A B)")),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_closing_bracket_outside_a_query_group() {
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:Smile :)"),
+            Ok(QueryProperties(vec![QueryProperty::XCategories(
+                XCategoriesProperty {
+                    params: XCategoriesPropertyParams::default(),
+                    categories: List::from(vec![Text(String::from("Smile :)"))]),
+                    negated: false,
+                }
+            )])),
         );
     }
 }

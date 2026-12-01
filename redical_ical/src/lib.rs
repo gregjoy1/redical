@@ -316,7 +316,7 @@ where
         }
 
         // Return early if the parser terminates before the lookahead parser does (or at the same point).
-        if look_ahead_max_index >= max_index || look_ahead_max_index >= (input.input_len() - 1) {
+        if look_ahead_max_index >= max_index {
             return Ok((remaining, output));
         }
 

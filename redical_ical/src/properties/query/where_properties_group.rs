@@ -491,6 +491,30 @@ mod tests {
     }
 
     #[test]
+    fn parse_ical_with_value_ending_on_the_last_byte() {
+        let parse = |input| {
+            WherePropertiesGroup::parse_ical(ParserInput::new_extra(input, ParserContext::Query))
+                .map(|(remaining, group)| (remaining.to_string(), group.render_ical()))
+                .map_err(|error| error.to_string())
+        };
+
+        assert_eq!(
+            parse("(X-CATEGORIES:A)"),
+            Ok((String::new(), String::from("(X-CATEGORIES;OP=AND:A)"))),
+        );
+
+        assert_eq!(
+            parse("(X-UID:a)"),
+            Ok((String::new(), String::from("(X-UID:a)"))),
+        );
+
+        assert_eq!(
+            parse("(X-CATEGORIES:A B)"),
+            Ok((String::new(), String::from("(X-CATEGORIES;OP=AND:A B)"))),
+        );
+    }
+
+    #[test]
     fn render_ical() {
         assert_eq!(
             WherePropertiesGroup { properties: vec![] }.render_ical(),
