@@ -1466,6 +1466,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "redical_core",
+ "redis",
  "serde",
  "serde_json",
 ]

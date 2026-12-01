@@ -2,6 +2,7 @@
 //! that runs load scenarios against a redis-server with the module loaded.
 
 pub mod args;
+pub mod driver;
 pub mod generate;
 pub mod manifest;
 pub mod resp;
