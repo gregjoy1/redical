@@ -422,16 +422,94 @@ mod tests {
         );
     }
 
+    fn x_categories(category: &str) -> XCategoriesProperty {
+        XCategoriesProperty {
+            params: XCategoriesPropertyParams::default(),
+            categories: List::from(vec![Text(String::from(category))]),
+            negated: false,
+        }
+    }
+
+    #[test]
+    #[ignore = "issue 06: the lookahead matches a property name inside a word"]
+    fn query_properties_from_str_with_property_name_inside_a_category() {
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:MAX-LIMIT:5"),
+            Ok(QueryProperties(vec![QueryProperty::XCategories(
+                x_categories("MAX-LIMIT:5")
+            )])),
+        );
+
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:FOO-X-CLASS:PUBLIC"),
+            Ok(QueryProperties(vec![QueryProperty::XCategories(
+                x_categories("FOO-X-CLASS:PUBLIC")
+            )])),
+        );
+    }
+
+    #[test]
+    #[ignore = "issue 06: a malformed next property is read as part of the category"]
+    fn query_properties_from_str_with_malformed_property_after_a_category() {
+        let result = QueryProperties::from_str("X-CATEGORIES:foo X-LIMIT:abc");
+
+        assert!(
+            result
+                .as_ref()
+                .is_err_and(|error| error.contains("X-LIMIT")),
+            "expected an error at X-LIMIT, got {result:?}",
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_brackets_inside_a_category() {
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:Fun (for kids) Time:10"),
+            Ok(QueryProperties(vec![QueryProperty::XCategories(
+                x_categories("Fun (for kids) Time:10")
+            )])),
+        );
+    }
+
+    #[test]
+    #[ignore = "issue 07: OR ( ends the category before the bracketed text"]
+    fn query_properties_from_str_with_operator_and_brackets_inside_a_category() {
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:A OR (B) X-CLASS:PUBLIC"),
+            Ok(QueryProperties(vec![
+                QueryProperty::XCategories(x_categories("A OR (B)")),
+                QueryProperty::XClass(XClassProperty::from_str("X-CLASS:PUBLIC").unwrap()),
+            ])),
+        );
+    }
+
+    #[test]
+    #[ignore = "issue 07: a balanced closing bracket inside a Query Group ends the group"]
+    fn query_properties_from_str_with_balanced_brackets_inside_a_query_group() {
+        assert_eq!(
+            QueryProperties::from_str("(X-CATEGORIES:Fun (for kids))"),
+            Ok(QueryProperties(vec![QueryProperty::WherePropertiesGroup(
+                WherePropertiesGroup {
+                    properties: vec![GroupedWhereProperty::XCategories(
+                        None,
+                        x_categories("Fun (for kids)"),
+                    )],
+                }
+            )])),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_unbalanced_bracket_inside_a_query_group() {
+        assert!(QueryProperties::from_str("(X-CATEGORIES:Smile :))").is_err());
+    }
+
     #[test]
     fn query_properties_from_str_with_closing_bracket_outside_a_query_group() {
         assert_eq!(
             QueryProperties::from_str("X-CATEGORIES:Smile :)"),
             Ok(QueryProperties(vec![QueryProperty::XCategories(
-                XCategoriesProperty {
-                    params: XCategoriesPropertyParams::default(),
-                    categories: List::from(vec![Text(String::from("Smile :)"))]),
-                    negated: false,
-                }
+                x_categories("Smile :)")
             )])),
         );
     }

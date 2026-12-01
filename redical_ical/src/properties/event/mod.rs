@@ -419,4 +419,40 @@ mod tests {
             panic!("Expected map_err to return non-transformed nom::Err::Error(ParserError).");
         }
     }
+
+    #[test]
+    fn event_properties_from_str_with_colon_inside_a_description() {
+        assert_eq!(
+            EventProperties::from_str("DESCRIPTION:Please note: bring a pen SUMMARY:Hi"),
+            Ok(EventProperties(vec![
+                EventProperty::Passive(
+                    PassiveProperty::from_str("DESCRIPTION:Please note: bring a pen").unwrap()
+                ),
+                EventProperty::Passive(PassiveProperty::from_str("SUMMARY:Hi").unwrap()),
+            ])),
+        );
+    }
+
+    // ADR 0002: text that contains a known property head splits into two properties.
+    #[test]
+    fn event_properties_from_str_with_property_head_inside_a_description() {
+        assert_eq!(
+            EventProperties::from_str("DESCRIPTION:Bring CLASS:PUBLIC SUMMARY:Hi"),
+            Ok(EventProperties(vec![
+                EventProperty::Passive(PassiveProperty::from_str("DESCRIPTION:Bring").unwrap()),
+                EventProperty::Class(ClassProperty::from_str("CLASS:PUBLIC").unwrap()),
+                EventProperty::Passive(PassiveProperty::from_str("SUMMARY:Hi").unwrap()),
+            ])),
+        );
+    }
+
+    #[test]
+    fn event_properties_from_str_with_invalid_property_params_inside_a_description() {
+        assert_eq!(
+            EventProperties::from_str("DESCRIPTION:a CLASS;foo:bar"),
+            Ok(EventProperties(vec![EventProperty::Passive(
+                PassiveProperty::from_str("DESCRIPTION:a CLASS;foo:bar").unwrap()
+            )])),
+        );
+    }
 }
