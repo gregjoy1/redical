@@ -20,6 +20,14 @@ The iCalendar ([RFC-5545](https://datatracker.ietf.org/doc/html/rfc5545)) proper
 
 Whilst RediCal supports all [RFC-5545 component properties](https://datatracker.ietf.org/doc/html/rfc5545#section-3.8.1) for defining events, how it treats these properties may vary. 
 
+#### Free-text values end at the next property name
+
+Whitespace separates properties. A free-text value, such as `DESCRIPTION`, ends at whitespace followed by a known property name, any parameters, and `:`.
+
+So text that contains a property name splits into two properties. For example, RediCal stores `DESCRIPTION:Bring CLASS:PUBLIC` as a `DESCRIPTION` of `Bring` and a `CLASS` of `PUBLIC`.
+
+There is no way to escape this. To see why, read [ADR 0002](../adr/0002-free-text-ends-at-next-property-head.md).
+
 RediCal has the following types of property:
 
 #### General properties
