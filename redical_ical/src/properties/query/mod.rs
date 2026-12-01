@@ -357,4 +357,17 @@ mod tests {
             ),
         );
     }
+
+    #[test]
+    fn query_properties_from_str_with_multi_byte_character_in_error_span() {
+        let input = format!("X-LIMIT:{}éé", "a".repeat(44));
+
+        assert_eq!(
+            QueryProperties::from_str(&input),
+            Err(format!(
+                "Error - parse error Digit at \"{}é\" -- Context: X-LIMIT",
+                "a".repeat(44),
+            )),
+        );
+    }
 }
