@@ -339,8 +339,6 @@ mod load_tests {
         }
     }
 
-    // If this fails, the raw bincode layout of Calendar changed. Bump RAW_FORMAT_VERSION and add a
-    // fixture for the new version, so dumps saved with the old layout skip the fast path.
     #[test]
     fn raw_dump_matches_pinned_fixture_bytes() {
         let fixture = fixture_path(&format!("rdb_calendar_raw_dump_{RAW_FORMAT_VERSION}.bin"));
