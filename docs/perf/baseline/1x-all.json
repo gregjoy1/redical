@@ -1,0 +1,1858 @@
+{
+  "budget": "Iterations(300)",
+  "port": 6500,
+  "scenarios": [
+    {
+      "commands": {
+        "q_week": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 31,
+              "errors": 0,
+              "max_us": 31889.54,
+              "mean_us": 15807.93,
+              "p50_us": 22627.79,
+              "p90_us": 26681.04,
+              "p99_us": 31889.54
+            },
+            "medium(<1k events)": {
+              "count": 85,
+              "errors": 0,
+              "max_us": 5872.21,
+              "mean_us": 2355.67,
+              "p50_us": 1970.75,
+              "p90_us": 4072.04,
+              "p99_us": 5044.0
+            },
+            "small(<100 events)": {
+              "count": 184,
+              "errors": 0,
+              "max_us": 2799.75,
+              "mean_us": 995.39,
+              "p50_us": 1040.38,
+              "p90_us": 1766.29,
+              "p99_us": 2600.63
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 31889.54,
+          "mean_us": 2911.43,
+          "p50_us": 1293.13,
+          "p90_us": 4248.88,
+          "p99_us": 26681.04,
+          "throughput_per_sec": 343.0
+        }
+      },
+      "name": "q_week",
+      "server": {
+        "rdcl.evi_query": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 556188,
+          "usec_per_call": 1853.96
+        }
+      },
+      "wall_seconds": 0.875
+    },
+    {
+      "commands": {
+        "q_month_cats": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 43,
+              "errors": 0,
+              "max_us": 31893.96,
+              "mean_us": 17692.41,
+              "p50_us": 24583.63,
+              "p90_us": 29716.17,
+              "p99_us": 31893.96
+            },
+            "medium(<1k events)": {
+              "count": 77,
+              "errors": 0,
+              "max_us": 7810.67,
+              "mean_us": 3641.67,
+              "p50_us": 3416.75,
+              "p90_us": 6122.83,
+              "p99_us": 6784.17
+            },
+            "small(<100 events)": {
+              "count": 180,
+              "errors": 0,
+              "max_us": 3096.71,
+              "mean_us": 1282.44,
+              "p50_us": 1381.29,
+              "p90_us": 2080.58,
+              "p99_us": 2547.75
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 31893.96,
+          "mean_us": 4240.07,
+          "p50_us": 1854.38,
+          "p90_us": 6588.17,
+          "p99_us": 30097.79,
+          "throughput_per_sec": 235.0
+        }
+      },
+      "name": "q_month_cats",
+      "server": {
+        "rdcl.evi_query": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 715127,
+          "usec_per_call": 2383.76
+        }
+      },
+      "wall_seconds": 1.275
+    },
+    {
+      "commands": {
+        "q_year_deep_offset": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 36,
+              "errors": 0,
+              "max_us": 88240.71,
+              "mean_us": 55195.15,
+              "p50_us": 69941.38,
+              "p90_us": 81983.54,
+              "p99_us": 88240.71
+            },
+            "medium(<1k events)": {
+              "count": 69,
+              "errors": 0,
+              "max_us": 32029.58,
+              "mean_us": 20819.73,
+              "p50_us": 21210.04,
+              "p90_us": 26994.5,
+              "p99_us": 31884.08
+            },
+            "small(<100 events)": {
+              "count": 195,
+              "errors": 0,
+              "max_us": 18988.17,
+              "mean_us": 6564.03,
+              "p50_us": 6925.04,
+              "p90_us": 11566.42,
+              "p99_us": 17352.25
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 88240.71,
+          "mean_us": 15678.57,
+          "p50_us": 9117.46,
+          "p90_us": 29565.0,
+          "p99_us": 81983.54,
+          "throughput_per_sec": 64.0
+        }
+      },
+      "name": "q_year_deep_offset",
+      "server": {
+        "rdcl.evi_query": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 605602,
+          "usec_per_call": 2018.67
+        }
+      },
+      "wall_seconds": 4.706
+    },
+    {
+      "commands": {
+        "q_geo": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 29,
+              "errors": 0,
+              "max_us": 46778.0,
+              "mean_us": 27824.96,
+              "p50_us": 39546.0,
+              "p90_us": 46342.21,
+              "p99_us": 46778.0
+            },
+            "medium(<1k events)": {
+              "count": 86,
+              "errors": 0,
+              "max_us": 12135.71,
+              "mean_us": 4601.51,
+              "p50_us": 3600.79,
+              "p90_us": 8920.08,
+              "p99_us": 10200.13
+            },
+            "small(<100 events)": {
+              "count": 185,
+              "errors": 0,
+              "max_us": 3020.0,
+              "mean_us": 1198.47,
+              "p50_us": 1255.42,
+              "p90_us": 2117.71,
+              "p99_us": 2703.46
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 46778.0,
+          "mean_us": 4747.9,
+          "p50_us": 1890.17,
+          "p90_us": 9237.58,
+          "p99_us": 46342.21,
+          "throughput_per_sec": 210.0
+        }
+      },
+      "name": "q_geo",
+      "server": {
+        "rdcl.evi_query": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 511688,
+          "usec_per_call": 1705.63
+        }
+      },
+      "wall_seconds": 1.427
+    },
+    {
+      "commands": {
+        "q_distinct": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 31,
+              "errors": 0,
+              "max_us": 54946.75,
+              "mean_us": 34875.06,
+              "p50_us": 46849.5,
+              "p90_us": 54032.25,
+              "p99_us": 54946.75
+            },
+            "medium(<1k events)": {
+              "count": 79,
+              "errors": 0,
+              "max_us": 12827.88,
+              "mean_us": 5059.44,
+              "p50_us": 4230.5,
+              "p90_us": 10559.83,
+              "p99_us": 12377.13
+            },
+            "small(<100 events)": {
+              "count": 190,
+              "errors": 0,
+              "max_us": 2420.46,
+              "mean_us": 1001.38,
+              "p50_us": 1118.75,
+              "p90_us": 1595.38,
+              "p99_us": 1895.04
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 54946.75,
+          "mean_us": 5570.28,
+          "p50_us": 1308.13,
+          "p90_us": 11879.0,
+          "p99_us": 54032.25,
+          "throughput_per_sec": 179.0
+        }
+      },
+      "name": "q_distinct",
+      "server": {
+        "rdcl.evi_query": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 565038,
+          "usec_per_call": 1883.46
+        }
+      },
+      "wall_seconds": 1.673
+    },
+    {
+      "commands": {
+        "eq_week": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 33,
+              "errors": 0,
+              "max_us": 25608.29,
+              "mean_us": 10520.65,
+              "p50_us": 4285.92,
+              "p90_us": 24687.21,
+              "p99_us": 25608.29
+            },
+            "medium(<1k events)": {
+              "count": 89,
+              "errors": 0,
+              "max_us": 3762.63,
+              "mean_us": 1627.13,
+              "p50_us": 1431.58,
+              "p90_us": 3208.04,
+              "p99_us": 3497.42
+            },
+            "small(<100 events)": {
+              "count": 178,
+              "errors": 0,
+              "max_us": 775.38,
+              "mean_us": 446.69,
+              "p50_us": 455.21,
+              "p90_us": 587.83,
+              "p99_us": 755.83
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 25608.29,
+          "mean_us": 1905.02,
+          "p50_us": 569.96,
+          "p90_us": 3636.96,
+          "p99_us": 24687.21,
+          "throughput_per_sec": 524.0
+        }
+      },
+      "name": "eq_week",
+      "server": {
+        "rdcl.evt_query": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 473582,
+          "usec_per_call": 1578.61
+        }
+      },
+      "wall_seconds": 0.572
+    },
+    {
+      "commands": {
+        "eq_month_cats": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 38,
+              "errors": 0,
+              "max_us": 25563.92,
+              "mean_us": 13599.12,
+              "p50_us": 20428.63,
+              "p90_us": 24867.04,
+              "p99_us": 25563.92
+            },
+            "medium(<1k events)": {
+              "count": 86,
+              "errors": 0,
+              "max_us": 4396.71,
+              "mean_us": 1716.91,
+              "p50_us": 1403.54,
+              "p90_us": 3345.71,
+              "p99_us": 3838.08
+            },
+            "small(<100 events)": {
+              "count": 176,
+              "errors": 0,
+              "max_us": 1068.83,
+              "mean_us": 488.95,
+              "p50_us": 492.13,
+              "p90_us": 686.92,
+              "p99_us": 881.17
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 25563.92,
+          "mean_us": 2501.59,
+          "p50_us": 635.71,
+          "p90_us": 4028.96,
+          "p99_us": 24987.04,
+          "throughput_per_sec": 399.0
+        }
+      },
+      "name": "eq_month_cats",
+      "server": {
+        "rdcl.evt_query": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 616131,
+          "usec_per_call": 2053.77
+        }
+      },
+      "wall_seconds": 0.752
+    },
+    {
+      "commands": {
+        "evt_get": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 38,
+              "errors": 0,
+              "max_us": 133.25,
+              "mean_us": 111.15,
+              "p50_us": 113.46,
+              "p90_us": 127.79,
+              "p99_us": 133.25
+            },
+            "medium(<1k events)": {
+              "count": 103,
+              "errors": 0,
+              "max_us": 176.83,
+              "mean_us": 110.13,
+              "p50_us": 111.79,
+              "p90_us": 126.54,
+              "p99_us": 148.54
+            },
+            "small(<100 events)": {
+              "count": 159,
+              "errors": 0,
+              "max_us": 190.38,
+              "mean_us": 109.02,
+              "p50_us": 109.79,
+              "p90_us": 125.79,
+              "p99_us": 136.75
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 190.38,
+          "mean_us": 109.67,
+          "p50_us": 111.21,
+          "p90_us": 126.58,
+          "p99_us": 145.54,
+          "throughput_per_sec": 9029.0
+        }
+      },
+      "name": "evt_get",
+      "server": {
+        "rdcl.evt_get": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 5414,
+          "usec_per_call": 18.05
+        }
+      },
+      "wall_seconds": 0.033
+    },
+    {
+      "commands": {
+        "evo_list": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 37,
+              "errors": 0,
+              "max_us": 164.13,
+              "mean_us": 80.19,
+              "p50_us": 71.08,
+              "p90_us": 109.92,
+              "p99_us": 164.13
+            },
+            "medium(<1k events)": {
+              "count": 88,
+              "errors": 0,
+              "max_us": 282.17,
+              "mean_us": 74.96,
+              "p50_us": 71.29,
+              "p90_us": 85.75,
+              "p99_us": 113.0
+            },
+            "small(<100 events)": {
+              "count": 175,
+              "errors": 0,
+              "max_us": 217.25,
+              "mean_us": 76.48,
+              "p50_us": 72.92,
+              "p90_us": 90.79,
+              "p99_us": 178.17
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 282.17,
+          "mean_us": 76.49,
+          "p50_us": 72.0,
+          "p90_us": 89.17,
+          "p99_us": 178.17,
+          "throughput_per_sec": 12907.0
+        }
+      },
+      "name": "evo_list",
+      "server": {
+        "rdcl.evo_list": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 1846,
+          "usec_per_call": 6.15
+        }
+      },
+      "wall_seconds": 0.023
+    },
+    {
+      "commands": {
+        "cal_get": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 22,
+              "errors": 0,
+              "max_us": 80.25,
+              "mean_us": 68.36,
+              "p50_us": 67.25,
+              "p90_us": 77.58,
+              "p99_us": 80.25
+            },
+            "medium(<1k events)": {
+              "count": 84,
+              "errors": 0,
+              "max_us": 85.21,
+              "mean_us": 68.93,
+              "p50_us": 68.21,
+              "p90_us": 76.5,
+              "p99_us": 83.54
+            },
+            "small(<100 events)": {
+              "count": 194,
+              "errors": 0,
+              "max_us": 100.63,
+              "mean_us": 68.98,
+              "p50_us": 68.58,
+              "p90_us": 76.92,
+              "p99_us": 84.83
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 100.63,
+          "mean_us": 68.92,
+          "p50_us": 68.38,
+          "p90_us": 76.92,
+          "p99_us": 84.83,
+          "throughput_per_sec": 14407.0
+        }
+      },
+      "name": "cal_get",
+      "server": {
+        "rdcl.cal_get": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 360,
+          "usec_per_call": 1.2
+        }
+      },
+      "wall_seconds": 0.021
+    },
+    {
+      "commands": {
+        "evo_set": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 22,
+              "errors": 0,
+              "max_us": 873.46,
+              "mean_us": 202.05,
+              "p50_us": 169.67,
+              "p90_us": 193.13,
+              "p99_us": 873.46
+            },
+            "medium(<1k events)": {
+              "count": 77,
+              "errors": 0,
+              "max_us": 222.63,
+              "mean_us": 169.85,
+              "p50_us": 169.0,
+              "p90_us": 182.79,
+              "p99_us": 197.71
+            },
+            "small(<100 events)": {
+              "count": 201,
+              "errors": 0,
+              "max_us": 243.0,
+              "mean_us": 171.81,
+              "p50_us": 168.75,
+              "p90_us": 192.13,
+              "p99_us": 229.33
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 873.46,
+          "mean_us": 173.53,
+          "p50_us": 169.0,
+          "p90_us": 191.0,
+          "p99_us": 235.25,
+          "throughput_per_sec": 5662.0
+        }
+      },
+      "name": "evo_set",
+      "server": {
+        "rdcl.evo_set": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 30419,
+          "usec_per_call": 101.4
+        }
+      },
+      "wall_seconds": 0.053
+    },
+    {
+      "commands": {
+        "evt_set": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 37,
+              "errors": 0,
+              "max_us": 1379.04,
+              "mean_us": 402.87,
+              "p50_us": 319.75,
+              "p90_us": 479.25,
+              "p99_us": 1379.04
+            },
+            "medium(<1k events)": {
+              "count": 75,
+              "errors": 0,
+              "max_us": 892.96,
+              "mean_us": 345.97,
+              "p50_us": 315.71,
+              "p90_us": 450.25,
+              "p99_us": 589.46
+            },
+            "small(<100 events)": {
+              "count": 188,
+              "errors": 0,
+              "max_us": 1157.83,
+              "mean_us": 344.31,
+              "p50_us": 322.5,
+              "p90_us": 444.96,
+              "p99_us": 596.38
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 1379.04,
+          "mean_us": 351.95,
+          "p50_us": 320.25,
+          "p90_us": 450.25,
+          "p99_us": 1088.75,
+          "throughput_per_sec": 2817.0
+        }
+      },
+      "name": "evt_set",
+      "server": {
+        "rdcl.evt_set": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 83193,
+          "usec_per_call": 277.31
+        }
+      },
+      "wall_seconds": 0.107
+    },
+    {
+      "commands": {
+        "memory_usage": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 2,
+              "errors": 0,
+              "max_us": 9887.54,
+              "mean_us": 5390.9,
+              "p50_us": 9887.54,
+              "p90_us": 9887.54,
+              "p99_us": 9887.54
+            },
+            "medium(<1k events)": {
+              "count": 5,
+              "errors": 0,
+              "max_us": 746.88,
+              "mean_us": 442.19,
+              "p50_us": 349.5,
+              "p90_us": 746.88,
+              "p99_us": 746.88
+            },
+            "small(<100 events)": {
+              "count": 12,
+              "errors": 0,
+              "max_us": 211.29,
+              "mean_us": 146.72,
+              "p50_us": 140.75,
+              "p90_us": 184.25,
+              "p99_us": 211.29
+            }
+          },
+          "count": 19,
+          "errors": 0,
+          "max_us": 9887.54,
+          "mean_us": 776.49,
+          "p50_us": 179.83,
+          "p90_us": 746.88,
+          "p99_us": 9887.54,
+          "throughput_per_sec": 1275.0
+        }
+      },
+      "extra": {
+        "calendars": [
+          {
+            "events": 0,
+            "key": "cal-00",
+            "memory_usage_bytes": 423,
+            "overrides": 0
+          },
+          {
+            "events": 5,
+            "key": "cal-01",
+            "memory_usage_bytes": 109483,
+            "overrides": 0
+          },
+          {
+            "events": 12,
+            "key": "cal-02",
+            "memory_usage_bytes": 172900,
+            "overrides": 10
+          },
+          {
+            "events": 20,
+            "key": "cal-03",
+            "memory_usage_bytes": 269561,
+            "overrides": 20
+          },
+          {
+            "events": 30,
+            "key": "cal-04",
+            "memory_usage_bytes": 378706,
+            "overrides": 31
+          },
+          {
+            "events": 40,
+            "key": "cal-05",
+            "memory_usage_bytes": 527123,
+            "overrides": 45
+          },
+          {
+            "events": 50,
+            "key": "cal-06",
+            "memory_usage_bytes": 615425,
+            "overrides": 60
+          },
+          {
+            "events": 55,
+            "key": "cal-07",
+            "memory_usage_bytes": 703817,
+            "overrides": 70
+          },
+          {
+            "events": 60,
+            "key": "cal-08",
+            "memory_usage_bytes": 784405,
+            "overrides": 77
+          },
+          {
+            "events": 60,
+            "key": "cal-09",
+            "memory_usage_bytes": 798426,
+            "overrides": 79
+          },
+          {
+            "events": 70,
+            "key": "cal-10",
+            "memory_usage_bytes": 841564,
+            "overrides": 81
+          },
+          {
+            "events": 90,
+            "key": "cal-11",
+            "memory_usage_bytes": 1129111,
+            "overrides": 104
+          },
+          {
+            "events": 120,
+            "key": "cal-12",
+            "memory_usage_bytes": 1394385,
+            "overrides": 121
+          },
+          {
+            "events": 180,
+            "key": "cal-13",
+            "memory_usage_bytes": 1921586,
+            "overrides": 150
+          },
+          {
+            "events": 300,
+            "key": "cal-14",
+            "memory_usage_bytes": 3082995,
+            "overrides": 200
+          },
+          {
+            "events": 450,
+            "key": "cal-15",
+            "memory_usage_bytes": 4438574,
+            "overrides": 250
+          },
+          {
+            "events": 900,
+            "key": "cal-16",
+            "memory_usage_bytes": 8153875,
+            "overrides": 300
+          },
+          {
+            "events": 1100,
+            "key": "cal-17",
+            "memory_usage_bytes": 9787973,
+            "overrides": 350
+          },
+          {
+            "events": 2500,
+            "key": "cal-18",
+            "memory_usage_bytes": 74429594,
+            "overrides": 17000
+          }
+        ],
+        "used_memory": "155805792",
+        "used_memory_human": "148.59M",
+        "used_memory_rss_human": "317.20M"
+      },
+      "name": "memory",
+      "server": {
+        "memory|usage": {
+          "calls": 19,
+          "failed_calls": 0,
+          "usec": 13333,
+          "usec_per_call": 701.74
+        }
+      },
+      "wall_seconds": 0.015
+    },
+    {
+      "commands": {
+        "cal_idx_rebuild": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 2,
+              "errors": 0,
+              "max_us": 69984.92,
+              "mean_us": 40235.15,
+              "p50_us": 69984.92,
+              "p90_us": 69984.92,
+              "p99_us": 69984.92
+            },
+            "medium(<1k events)": {
+              "count": 5,
+              "errors": 0,
+              "max_us": 8146.33,
+              "mean_us": 3888.15,
+              "p50_us": 3537.83,
+              "p90_us": 8146.33,
+              "p99_us": 8146.33
+            },
+            "small(<100 events)": {
+              "count": 12,
+              "errors": 0,
+              "max_us": 1285.25,
+              "mean_us": 645.32,
+              "p50_us": 696.58,
+              "p90_us": 953.67,
+              "p99_us": 1285.25
+            }
+          },
+          "count": 19,
+          "errors": 0,
+          "max_us": 69984.92,
+          "mean_us": 5666.05,
+          "p50_us": 940.67,
+          "p90_us": 8146.33,
+          "p99_us": 69984.92,
+          "throughput_per_sec": 176.0
+        }
+      },
+      "extra": {
+        "calendars": [
+          {
+            "events": 0,
+            "key": "cal-00",
+            "ms": 0.074,
+            "overrides": 0
+          },
+          {
+            "events": 5,
+            "key": "cal-01",
+            "ms": 0.226,
+            "overrides": 0
+          },
+          {
+            "events": 12,
+            "key": "cal-02",
+            "ms": 0.348,
+            "overrides": 10
+          },
+          {
+            "events": 20,
+            "key": "cal-03",
+            "ms": 0.395,
+            "overrides": 20
+          },
+          {
+            "events": 30,
+            "key": "cal-04",
+            "ms": 0.567,
+            "overrides": 31
+          },
+          {
+            "events": 40,
+            "key": "cal-05",
+            "ms": 0.573,
+            "overrides": 45
+          },
+          {
+            "events": 50,
+            "key": "cal-06",
+            "ms": 0.774,
+            "overrides": 60
+          },
+          {
+            "events": 55,
+            "key": "cal-07",
+            "ms": 0.697,
+            "overrides": 70
+          },
+          {
+            "events": 60,
+            "key": "cal-08",
+            "ms": 0.91,
+            "overrides": 77
+          },
+          {
+            "events": 60,
+            "key": "cal-09",
+            "ms": 0.941,
+            "overrides": 79
+          },
+          {
+            "events": 70,
+            "key": "cal-10",
+            "ms": 0.954,
+            "overrides": 81
+          },
+          {
+            "events": 90,
+            "key": "cal-11",
+            "ms": 1.285,
+            "overrides": 104
+          },
+          {
+            "events": 120,
+            "key": "cal-12",
+            "ms": 1.525,
+            "overrides": 121
+          },
+          {
+            "events": 180,
+            "key": "cal-13",
+            "ms": 2.187,
+            "overrides": 150
+          },
+          {
+            "events": 300,
+            "key": "cal-14",
+            "ms": 3.538,
+            "overrides": 200
+          },
+          {
+            "events": 450,
+            "key": "cal-15",
+            "ms": 4.044,
+            "overrides": 250
+          },
+          {
+            "events": 900,
+            "key": "cal-16",
+            "ms": 8.146,
+            "overrides": 300
+          },
+          {
+            "events": 1100,
+            "key": "cal-17",
+            "ms": 10.485,
+            "overrides": 350
+          },
+          {
+            "events": 2500,
+            "key": "cal-18",
+            "ms": 69.985,
+            "overrides": 17000
+          }
+        ]
+      },
+      "name": "idx_rebuild",
+      "server": {
+        "rdcl.cal_idx_rebuild": {
+          "calls": 19,
+          "failed_calls": 0,
+          "usec": 106153,
+          "usec_per_call": 5587.0
+        }
+      },
+      "wall_seconds": 0.108
+    },
+    {
+      "commands": {
+        "save": {
+          "by_calendar_size": {
+            "all": {
+              "count": 3,
+              "errors": 0,
+              "max_us": 209911.08,
+              "mean_us": 199370.38,
+              "p50_us": 194115.88,
+              "p90_us": 209911.08,
+              "p99_us": 209911.08
+            }
+          },
+          "count": 3,
+          "errors": 0,
+          "max_us": 209911.08,
+          "mean_us": 199370.38,
+          "p50_us": 194115.88,
+          "p90_us": 209911.08,
+          "p99_us": 209911.08,
+          "throughput_per_sec": 5.0
+        }
+      },
+      "extra": {
+        "rdb_bytes": 6850190
+      },
+      "name": "save",
+      "server": {
+        "config|get": {
+          "calls": 2,
+          "failed_calls": 0,
+          "usec": 23,
+          "usec_per_call": 11.5
+        },
+        "save": {
+          "calls": 3,
+          "failed_calls": 0,
+          "usec": 597504,
+          "usec_per_call": 199168.0
+        }
+      },
+      "wall_seconds": 0.598
+    },
+    {
+      "commands": {
+        "debug_reload": {
+          "by_calendar_size": {
+            "all": {
+              "count": 2,
+              "errors": 0,
+              "max_us": 464189.42,
+              "mean_us": 458597.19,
+              "p50_us": 464189.42,
+              "p90_us": 464189.42,
+              "p99_us": 464189.42
+            }
+          },
+          "count": 2,
+          "errors": 0,
+          "max_us": 464189.42,
+          "mean_us": 458597.19,
+          "p50_us": 464189.42,
+          "p90_us": 464189.42,
+          "p99_us": 464189.42,
+          "throughput_per_sec": 2.0
+        }
+      },
+      "extra": {
+        "note": "DEBUG RELOAD saves then loads the RDB; the time covers both. Needs enable-debug-command.",
+        "used_memory_after": "147.41M",
+        "used_memory_before": "147.60M"
+      },
+      "name": "reload",
+      "server": {
+        "debug": {
+          "calls": 2,
+          "failed_calls": 0,
+          "usec": 916832,
+          "usec_per_call": 458416.0
+        }
+      },
+      "wall_seconds": 0.917
+    },
+    {
+      "commands": {
+        "cal_get": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 7,
+              "errors": 0,
+              "max_us": 1952.83,
+              "mean_us": 522.02,
+              "p50_us": 135.5,
+              "p90_us": 791.79,
+              "p99_us": 1952.83
+            },
+            "medium(<1k events)": {
+              "count": 15,
+              "errors": 0,
+              "max_us": 5430.13,
+              "mean_us": 539.42,
+              "p50_us": 142.38,
+              "p90_us": 393.08,
+              "p99_us": 5430.13
+            },
+            "small(<100 events)": {
+              "count": 24,
+              "errors": 0,
+              "max_us": 4149.54,
+              "mean_us": 403.57,
+              "p50_us": 146.33,
+              "p90_us": 699.17,
+              "p99_us": 4149.54
+            }
+          },
+          "count": 46,
+          "errors": 0,
+          "max_us": 5430.13,
+          "mean_us": 465.9,
+          "p50_us": 142.38,
+          "p90_us": 791.79,
+          "p99_us": 5430.13,
+          "throughput_per_sec": 18.0
+        },
+        "eq_month_cats": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 5,
+              "errors": 0,
+              "max_us": 26914.63,
+              "mean_us": 13602.33,
+              "p50_us": 5714.83,
+              "p90_us": 26914.63,
+              "p99_us": 26914.63
+            },
+            "medium(<1k events)": {
+              "count": 10,
+              "errors": 0,
+              "max_us": 55621.29,
+              "mean_us": 11142.29,
+              "p50_us": 3819.75,
+              "p90_us": 26098.58,
+              "p99_us": 55621.29
+            },
+            "small(<100 events)": {
+              "count": 39,
+              "errors": 0,
+              "max_us": 28225.33,
+              "mean_us": 2046.41,
+              "p50_us": 896.42,
+              "p90_us": 2503.08,
+              "p99_us": 28225.33
+            }
+          },
+          "count": 54,
+          "errors": 0,
+          "max_us": 55621.29,
+          "mean_us": 4800.82,
+          "p50_us": 1116.0,
+          "p90_us": 8759.25,
+          "p99_us": 28225.33,
+          "throughput_per_sec": 22.0
+        },
+        "eq_week": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 4,
+              "errors": 0,
+              "max_us": 25152.83,
+              "mean_us": 10242.61,
+              "p50_us": 6202.83,
+              "p90_us": 25152.83,
+              "p99_us": 25152.83
+            },
+            "medium(<1k events)": {
+              "count": 15,
+              "errors": 0,
+              "max_us": 4754.54,
+              "mean_us": 2036.15,
+              "p50_us": 1703.33,
+              "p90_us": 4234.63,
+              "p99_us": 4754.54
+            },
+            "small(<100 events)": {
+              "count": 39,
+              "errors": 0,
+              "max_us": 27525.08,
+              "mean_us": 2347.61,
+              "p50_us": 673.0,
+              "p90_us": 2957.33,
+              "p99_us": 27525.08
+            }
+          },
+          "count": 58,
+          "errors": 0,
+          "max_us": 27525.08,
+          "mean_us": 2811.55,
+          "p50_us": 943.0,
+          "p90_us": 4754.54,
+          "p99_us": 25152.83,
+          "throughput_per_sec": 23.0
+        },
+        "evo_del": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 1,
+              "errors": 0,
+              "max_us": 396.92,
+              "mean_us": 396.92,
+              "p50_us": 396.92,
+              "p90_us": 396.92,
+              "p99_us": 396.92
+            },
+            "medium(<1k events)": {
+              "count": 3,
+              "errors": 0,
+              "max_us": 19367.38,
+              "mean_us": 6780.0,
+              "p50_us": 805.21,
+              "p90_us": 19367.38,
+              "p99_us": 19367.38
+            },
+            "small(<100 events)": {
+              "count": 1,
+              "errors": 0,
+              "max_us": 154.5,
+              "mean_us": 154.5,
+              "p50_us": 154.5,
+              "p90_us": 154.5,
+              "p99_us": 154.5
+            }
+          },
+          "count": 5,
+          "errors": 0,
+          "max_us": 19367.38,
+          "mean_us": 4178.28,
+          "p50_us": 396.92,
+          "p90_us": 19367.38,
+          "p99_us": 19367.38,
+          "throughput_per_sec": 2.0
+        },
+        "evo_list": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 11,
+              "errors": 0,
+              "max_us": 377.29,
+              "mean_us": 176.94,
+              "p50_us": 127.83,
+              "p90_us": 311.21,
+              "p99_us": 377.29
+            },
+            "medium(<1k events)": {
+              "count": 9,
+              "errors": 0,
+              "max_us": 608.92,
+              "mean_us": 277.41,
+              "p50_us": 231.38,
+              "p90_us": 534.67,
+              "p99_us": 608.92
+            },
+            "small(<100 events)": {
+              "count": 18,
+              "errors": 0,
+              "max_us": 19496.08,
+              "mean_us": 1718.1,
+              "p50_us": 168.75,
+              "p90_us": 1256.25,
+              "p99_us": 19496.08
+            }
+          },
+          "count": 38,
+          "errors": 0,
+          "max_us": 19496.08,
+          "mean_us": 930.76,
+          "p50_us": 153.29,
+          "p90_us": 608.92,
+          "p99_us": 19496.08,
+          "throughput_per_sec": 15.0
+        },
+        "evo_set": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 13,
+              "errors": 0,
+              "max_us": 1045.79,
+              "mean_us": 417.17,
+              "p50_us": 297.29,
+              "p90_us": 619.88,
+              "p99_us": 1045.79
+            },
+            "medium(<1k events)": {
+              "count": 28,
+              "errors": 0,
+              "max_us": 4194.46,
+              "mean_us": 806.88,
+              "p50_us": 365.92,
+              "p90_us": 1473.25,
+              "p99_us": 4194.46
+            },
+            "small(<100 events)": {
+              "count": 47,
+              "errors": 0,
+              "max_us": 3625.13,
+              "mean_us": 494.02,
+              "p50_us": 323.04,
+              "p90_us": 654.67,
+              "p99_us": 3625.13
+            }
+          },
+          "count": 88,
+          "errors": 0,
+          "max_us": 4194.46,
+          "mean_us": 582.22,
+          "p50_us": 330.08,
+          "p90_us": 1045.79,
+          "p99_us": 4060.96,
+          "throughput_per_sec": 35.0
+        },
+        "evt_get": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 3,
+              "errors": 0,
+              "max_us": 633.67,
+              "mean_us": 441.32,
+              "p50_us": 506.04,
+              "p90_us": 633.67,
+              "p99_us": 633.67
+            },
+            "medium(<1k events)": {
+              "count": 12,
+              "errors": 0,
+              "max_us": 1323.5,
+              "mean_us": 368.9,
+              "p50_us": 289.83,
+              "p90_us": 895.67,
+              "p99_us": 1323.5
+            },
+            "small(<100 events)": {
+              "count": 20,
+              "errors": 0,
+              "max_us": 4621.71,
+              "mean_us": 496.41,
+              "p50_us": 158.79,
+              "p90_us": 650.08,
+              "p99_us": 4621.71
+            }
+          },
+          "count": 35,
+          "errors": 0,
+          "max_us": 4621.71,
+          "mean_us": 447.97,
+          "p50_us": 174.54,
+          "p90_us": 895.67,
+          "p99_us": 4621.71,
+          "throughput_per_sec": 14.0
+        },
+        "evt_set": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 2,
+              "errors": 0,
+              "max_us": 25057.75,
+              "mean_us": 13351.71,
+              "p50_us": 25057.75,
+              "p90_us": 25057.75,
+              "p99_us": 25057.75
+            },
+            "medium(<1k events)": {
+              "count": 4,
+              "errors": 0,
+              "max_us": 588.88,
+              "mean_us": 493.9,
+              "p50_us": 568.92,
+              "p90_us": 588.88,
+              "p99_us": 588.88
+            },
+            "small(<100 events)": {
+              "count": 9,
+              "errors": 0,
+              "max_us": 26451.29,
+              "mean_us": 3739.64,
+              "p50_us": 806.04,
+              "p90_us": 1746.79,
+              "p99_us": 26451.29
+            }
+          },
+          "count": 15,
+          "errors": 0,
+          "max_us": 26451.29,
+          "mean_us": 4155.72,
+          "p50_us": 683.08,
+          "p90_us": 25057.75,
+          "p99_us": 26451.29,
+          "throughput_per_sec": 6.0
+        },
+        "q_distinct": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 5,
+              "errors": 0,
+              "max_us": 90439.58,
+              "mean_us": 54845.49,
+              "p50_us": 54847.58,
+              "p90_us": 90439.58,
+              "p99_us": 90439.58
+            },
+            "medium(<1k events)": {
+              "count": 12,
+              "errors": 0,
+              "max_us": 33836.79,
+              "mean_us": 9085.64,
+              "p50_us": 6995.42,
+              "p90_us": 11650.75,
+              "p99_us": 33836.79
+            },
+            "small(<100 events)": {
+              "count": 35,
+              "errors": 0,
+              "max_us": 21110.17,
+              "mean_us": 2533.01,
+              "p50_us": 1643.21,
+              "p90_us": 4549.42,
+              "p99_us": 21110.17
+            }
+          },
+          "count": 52,
+          "errors": 0,
+          "max_us": 90439.58,
+          "mean_us": 9075.2,
+          "p50_us": 2699.54,
+          "p90_us": 21110.17,
+          "p99_us": 58854.08,
+          "throughput_per_sec": 21.0
+        },
+        "q_geo": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 13,
+              "errors": 0,
+              "max_us": 74279.79,
+              "mean_us": 40742.38,
+              "p50_us": 45984.96,
+              "p90_us": 73634.17,
+              "p99_us": 74279.79
+            },
+            "medium(<1k events)": {
+              "count": 26,
+              "errors": 0,
+              "max_us": 31425.54,
+              "mean_us": 9208.56,
+              "p50_us": 6511.71,
+              "p90_us": 28359.58,
+              "p99_us": 31425.54
+            },
+            "small(<100 events)": {
+              "count": 65,
+              "errors": 0,
+              "max_us": 27885.71,
+              "mean_us": 3877.51,
+              "p50_us": 2406.75,
+              "p90_us": 6786.33,
+              "p99_us": 24655.83
+            }
+          },
+          "count": 104,
+          "errors": 0,
+          "max_us": 74279.79,
+          "mean_us": 9818.38,
+          "p50_us": 4116.08,
+          "p90_us": 28359.58,
+          "p99_us": 73634.17,
+          "throughput_per_sec": 42.0
+        },
+        "q_month_cats": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 17,
+              "errors": 0,
+              "max_us": 54189.96,
+              "mean_us": 17528.18,
+              "p50_us": 9202.58,
+              "p90_us": 33000.25,
+              "p99_us": 54189.96
+            },
+            "medium(<1k events)": {
+              "count": 48,
+              "errors": 0,
+              "max_us": 32454.29,
+              "mean_us": 7639.24,
+              "p50_us": 5096.38,
+              "p90_us": 25366.08,
+              "p99_us": 32454.29
+            },
+            "small(<100 events)": {
+              "count": 95,
+              "errors": 0,
+              "max_us": 28878.13,
+              "mean_us": 4128.12,
+              "p50_us": 1974.96,
+              "p90_us": 5601.21,
+              "p99_us": 26541.83
+            }
+          },
+          "count": 160,
+          "errors": 0,
+          "max_us": 54189.96,
+          "mean_us": 6605.21,
+          "p50_us": 3168.67,
+          "p90_us": 25366.08,
+          "p99_us": 33000.25,
+          "throughput_per_sec": 64.0
+        },
+        "q_week": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 45,
+              "errors": 0,
+              "max_us": 66283.33,
+              "mean_us": 23867.44,
+              "p50_us": 27022.96,
+              "p90_us": 42852.92,
+              "p99_us": 66283.33
+            },
+            "medium(<1k events)": {
+              "count": 108,
+              "errors": 0,
+              "max_us": 34146.88,
+              "mean_us": 5323.36,
+              "p50_us": 3775.33,
+              "p90_us": 7189.21,
+              "p99_us": 27866.04
+            },
+            "small(<100 events)": {
+              "count": 264,
+              "errors": 0,
+              "max_us": 42709.08,
+              "mean_us": 3948.06,
+              "p50_us": 1818.13,
+              "p90_us": 5834.04,
+              "p99_us": 28308.96
+            }
+          },
+          "count": 417,
+          "errors": 0,
+          "max_us": 66283.33,
+          "mean_us": 6453.83,
+          "p50_us": 2405.83,
+          "p90_us": 25233.17,
+          "p99_us": 42852.92,
+          "throughput_per_sec": 166.0
+        },
+        "q_year_deep_offset": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 12,
+              "errors": 0,
+              "max_us": 121537.25,
+              "mean_us": 65775.76,
+              "p50_us": 55877.5,
+              "p90_us": 97555.04,
+              "p99_us": 121537.25
+            },
+            "medium(<1k events)": {
+              "count": 41,
+              "errors": 0,
+              "max_us": 53154.71,
+              "mean_us": 33095.33,
+              "p50_us": 31846.5,
+              "p90_us": 47620.17,
+              "p99_us": 53154.71
+            },
+            "small(<100 events)": {
+              "count": 75,
+              "errors": 0,
+              "max_us": 57328.13,
+              "mean_us": 14300.27,
+              "p50_us": 11234.08,
+              "p90_us": 33763.33,
+              "p99_us": 41411.5
+            }
+          },
+          "count": 128,
+          "errors": 0,
+          "max_us": 121537.25,
+          "mean_us": 25146.39,
+          "p50_us": 21665.67,
+          "p90_us": 46854.83,
+          "p99_us": 97555.04,
+          "throughput_per_sec": 51.0
+        }
+      },
+      "extra": {
+        "clients": 4,
+        "total_commands": 1200
+      },
+      "name": "mixed",
+      "server": {
+        "client|setinfo": {
+          "calls": 8,
+          "failed_calls": 0,
+          "usec": 1,
+          "usec_per_call": 0.12
+        },
+        "rdcl.cal_get": {
+          "calls": 46,
+          "failed_calls": 0,
+          "usec": 132,
+          "usec_per_call": 2.87
+        },
+        "rdcl.evi_query": {
+          "calls": 861,
+          "failed_calls": 0,
+          "usec": 1708434,
+          "usec_per_call": 1984.24
+        },
+        "rdcl.evo_del": {
+          "calls": 5,
+          "failed_calls": 0,
+          "usec": 197,
+          "usec_per_call": 39.4
+        },
+        "rdcl.evo_list": {
+          "calls": 38,
+          "failed_calls": 0,
+          "usec": 398,
+          "usec_per_call": 10.47
+        },
+        "rdcl.evo_set": {
+          "calls": 88,
+          "failed_calls": 0,
+          "usec": 14157,
+          "usec_per_call": 160.88
+        },
+        "rdcl.evt_get": {
+          "calls": 35,
+          "failed_calls": 0,
+          "usec": 845,
+          "usec_per_call": 24.14
+        },
+        "rdcl.evt_query": {
+          "calls": 112,
+          "failed_calls": 0,
+          "usec": 152209,
+          "usec_per_call": 1359.01
+        },
+        "rdcl.evt_set": {
+          "calls": 15,
+          "failed_calls": 0,
+          "usec": 8403,
+          "usec_per_call": 560.2
+        }
+      },
+      "wall_seconds": 2.505
+    },
+    {
+      "commands": {
+        "evo_del": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 33,
+              "errors": 0,
+              "max_us": 248.67,
+              "mean_us": 171.6,
+              "p50_us": 169.83,
+              "p90_us": 227.04,
+              "p99_us": 248.67
+            },
+            "medium(<1k events)": {
+              "count": 88,
+              "errors": 0,
+              "max_us": 170.83,
+              "mean_us": 117.08,
+              "p50_us": 119.08,
+              "p90_us": 136.71,
+              "p99_us": 156.63
+            },
+            "small(<100 events)": {
+              "count": 179,
+              "errors": 0,
+              "max_us": 243.0,
+              "mean_us": 123.46,
+              "p50_us": 121.67,
+              "p90_us": 148.96,
+              "p99_us": 190.46
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 248.67,
+          "mean_us": 126.88,
+          "p50_us": 121.92,
+          "p90_us": 161.42,
+          "p99_us": 243.0,
+          "throughput_per_sec": 7773.0
+        }
+      },
+      "name": "evo_del",
+      "server": {
+        "rdcl.evo_del": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 9692,
+          "usec_per_call": 32.31
+        }
+      },
+      "wall_seconds": 0.039
+    },
+    {
+      "commands": {
+        "evo_prune": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 31,
+              "errors": 0,
+              "max_us": 171.63,
+              "mean_us": 102.61,
+              "p50_us": 94.96,
+              "p90_us": 136.08,
+              "p99_us": 171.63
+            },
+            "medium(<1k events)": {
+              "count": 90,
+              "errors": 0,
+              "max_us": 143.58,
+              "mean_us": 91.33,
+              "p50_us": 90.75,
+              "p90_us": 101.92,
+              "p99_us": 112.54
+            },
+            "small(<100 events)": {
+              "count": 179,
+              "errors": 0,
+              "max_us": 126.0,
+              "mean_us": 93.72,
+              "p50_us": 92.33,
+              "p90_us": 107.21,
+              "p99_us": 123.58
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 171.63,
+          "mean_us": 93.92,
+          "p50_us": 91.88,
+          "p90_us": 107.92,
+          "p99_us": 143.58,
+          "throughput_per_sec": 10418.0
+        }
+      },
+      "name": "evo_prune",
+      "server": {
+        "rdcl.evo_prune": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 7764,
+          "usec_per_call": 25.88
+        }
+      },
+      "wall_seconds": 0.029
+    },
+    {
+      "commands": {
+        "evt_del": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 31,
+              "errors": 0,
+              "max_us": 126.79,
+              "mean_us": 81.53,
+              "p50_us": 78.92,
+              "p90_us": 86.63,
+              "p99_us": 126.79
+            },
+            "medium(<1k events)": {
+              "count": 85,
+              "errors": 0,
+              "max_us": 89.33,
+              "mean_us": 76.89,
+              "p50_us": 76.71,
+              "p90_us": 83.63,
+              "p99_us": 87.5
+            },
+            "small(<100 events)": {
+              "count": 184,
+              "errors": 0,
+              "max_us": 93.38,
+              "mean_us": 76.65,
+              "p50_us": 77.0,
+              "p90_us": 83.75,
+              "p99_us": 91.38
+            }
+          },
+          "count": 300,
+          "errors": 0,
+          "max_us": 126.79,
+          "mean_us": 77.22,
+          "p50_us": 77.38,
+          "p90_us": 83.92,
+          "p99_us": 91.54,
+          "throughput_per_sec": 12755.0
+        }
+      },
+      "name": "evt_del",
+      "server": {
+        "rdcl.evt_del": {
+          "calls": 300,
+          "failed_calls": 0,
+          "usec": 3032,
+          "usec_per_call": 10.11
+        }
+      },
+      "wall_seconds": 0.024
+    },
+    {
+      "commands": {
+        "evt_prune": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 20,
+              "errors": 0,
+              "max_us": 18980.79,
+              "mean_us": 6711.52,
+              "p50_us": 8833.58,
+              "p90_us": 11848.83,
+              "p99_us": 18980.79
+            },
+            "medium(<1k events)": {
+              "count": 50,
+              "errors": 0,
+              "max_us": 3784.42,
+              "mean_us": 774.15,
+              "p50_us": 580.5,
+              "p90_us": 1503.29,
+              "p99_us": 3784.42
+            },
+            "small(<100 events)": {
+              "count": 110,
+              "errors": 0,
+              "max_us": 375.75,
+              "mean_us": 136.92,
+              "p50_us": 122.46,
+              "p90_us": 245.83,
+              "p99_us": 365.54
+            }
+          },
+          "count": 180,
+          "errors": 0,
+          "max_us": 18980.79,
+          "mean_us": 1044.44,
+          "p50_us": 191.42,
+          "p90_us": 1806.88,
+          "p99_us": 11848.83,
+          "throughput_per_sec": 956.0
+        }
+      },
+      "name": "evt_prune",
+      "server": {
+        "rdcl.evt_prune": {
+          "calls": 180,
+          "failed_calls": 0,
+          "usec": 174764,
+          "usec_per_call": 970.91
+        }
+      },
+      "wall_seconds": 0.188
+    }
+  ],
+  "seed": 20260601,
+  "tier": "1x"
+}

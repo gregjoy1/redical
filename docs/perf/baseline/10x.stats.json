@@ -1,0 +1,100 @@
+{
+  "bound_shares_of_rules": {
+    "COUNT": 0.122,
+    "UNBOUNDED": 0.72,
+    "UNTIL": 0.157
+  },
+  "calendars": 19,
+  "categories_per_event_when_any": {
+    "count": 50740,
+    "max": 22,
+    "p50": 1,
+    "p90": 4,
+    "p99": 10,
+    "total": 106689
+  },
+  "categories_share": 0.84,
+  "dtstart_2026_share": 0.729,
+  "duration_minute_shares": {
+    "120": 0.121,
+    "1440": 0.02,
+    "150": 0.019,
+    "180": 0.03,
+    "240": 0.06,
+    "30": 0.05,
+    "300": 0.01,
+    "360": 0.01,
+    "420": 0.04,
+    "45": 0.347,
+    "480": 0.01,
+    "525600": 0.02,
+    "60": 0.202,
+    "600": 0.011,
+    "90": 0.049
+  },
+  "events_per_calendar": {
+    "count": 19,
+    "max": 25000,
+    "p50": 600,
+    "p90": 9000,
+    "p99": 25000,
+    "total": 60420
+  },
+  "events_without_overrides_share": 0.539,
+  "exdate_share": 0.296,
+  "exdates_per_event_when_any": {
+    "count": 17899,
+    "max": 334,
+    "p50": 2,
+    "p90": 7,
+    "p99": 39,
+    "total": 89029
+  },
+  "frequency_shares_of_rules": {
+    "DAILY": 0.033,
+    "HOURLY": 0.012,
+    "MONTHLY": 0.017,
+    "WEEKLY": 0.929,
+    "YEARLY": 0.008
+  },
+  "geo_share": 0.871,
+  "location_type_shares": {
+    "IN-PERSON": 0.706,
+    "ONLINE": 0.028,
+    "ONLINE-GEO": 0.206
+  },
+  "overrides_per_calendar": {
+    "count": 19,
+    "max": 170000,
+    "p50": 770,
+    "p90": 3000,
+    "p99": 170000,
+    "total": 189396
+  },
+  "overrides_per_event_when_any": {
+    "count": 27872,
+    "max": 615,
+    "p50": 1,
+    "p90": 20,
+    "p99": 87,
+    "total": 189396
+  },
+  "properties_per_event": {
+    "count": 60420,
+    "max": 29,
+    "p50": 18,
+    "p90": 23,
+    "p99": 27,
+    "total": 1134750
+  },
+  "public_class_share": 0.94,
+  "recurring_share": 0.485,
+  "timezone_shares": {
+    "America/Los_Angeles": 0.002,
+    "America/New_York": 0.002,
+    "Australia/Melbourne": 0.002,
+    "Australia/Sydney": 0.004,
+    "Europe/London": 0.939,
+    "Pacific/Auckland": 0.05
+  }
+}

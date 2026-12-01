@@ -1,0 +1,565 @@
+{
+  "budget": "Iterations(50)",
+  "port": 6501,
+  "scenarios": [
+    {
+      "commands": {
+        "q_week": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 19,
+              "errors": 0,
+              "max_us": 395340.21,
+              "mean_us": 67075.62,
+              "p50_us": 16881.96,
+              "p90_us": 263497.79,
+              "p99_us": 395340.21
+            },
+            "medium(<1k events)": {
+              "count": 29,
+              "errors": 0,
+              "max_us": 7176.04,
+              "mean_us": 3450.16,
+              "p50_us": 3010.67,
+              "p90_us": 6202.71,
+              "p99_us": 7176.04
+            },
+            "small(<100 events)": {
+              "count": 2,
+              "errors": 0,
+              "max_us": 1300.33,
+              "mean_us": 1169.85,
+              "p50_us": 1300.33,
+              "p90_us": 1300.33,
+              "p99_us": 1300.33
+            }
+          },
+          "count": 50,
+          "errors": 0,
+          "max_us": 395340.21,
+          "mean_us": 27536.62,
+          "p50_us": 4569.21,
+          "p90_us": 32161.17,
+          "p99_us": 395340.21,
+          "throughput_per_sec": 36.0
+        }
+      },
+      "name": "q_week",
+      "server": {
+        "rdcl.evi_query": {
+          "calls": 50,
+          "failed_calls": 0,
+          "usec": 1263291,
+          "usec_per_call": 25265.82
+        }
+      },
+      "wall_seconds": 1.378
+    },
+    {
+      "commands": {
+        "q_year_deep_offset": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 17,
+              "errors": 0,
+              "max_us": 656012.29,
+              "mean_us": 171765.47,
+              "p50_us": 74535.75,
+              "p90_us": 591516.63,
+              "p99_us": 656012.29
+            },
+            "medium(<1k events)": {
+              "count": 28,
+              "errors": 0,
+              "max_us": 35143.46,
+              "mean_us": 17232.25,
+              "p50_us": 17096.92,
+              "p90_us": 21019.04,
+              "p99_us": 35143.46
+            },
+            "small(<100 events)": {
+              "count": 5,
+              "errors": 0,
+              "max_us": 5535.67,
+              "mean_us": 5388.37,
+              "p50_us": 5405.92,
+              "p90_us": 5535.67,
+              "p99_us": 5535.67
+            }
+          },
+          "count": 50,
+          "errors": 0,
+          "max_us": 656012.29,
+          "mean_us": 68589.16,
+          "p50_us": 18683.54,
+          "p90_us": 127134.92,
+          "p99_us": 656012.29,
+          "throughput_per_sec": 15.0
+        }
+      },
+      "name": "q_year_deep_offset",
+      "server": {
+        "rdcl.evi_query": {
+          "calls": 50,
+          "failed_calls": 0,
+          "usec": 943804,
+          "usec_per_call": 18876.08
+        }
+      },
+      "wall_seconds": 3.43
+    },
+    {
+      "commands": {
+        "evo_set": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 16,
+              "errors": 0,
+              "max_us": 482.75,
+              "mean_us": 276.61,
+              "p50_us": 234.13,
+              "p90_us": 453.75,
+              "p99_us": 482.75
+            },
+            "medium(<1k events)": {
+              "count": 28,
+              "errors": 0,
+              "max_us": 280.58,
+              "mean_us": 234.49,
+              "p50_us": 232.08,
+              "p90_us": 252.63,
+              "p99_us": 280.58
+            },
+            "small(<100 events)": {
+              "count": 6,
+              "errors": 0,
+              "max_us": 245.13,
+              "mean_us": 216.47,
+              "p50_us": 210.25,
+              "p90_us": 245.13,
+              "p99_us": 245.13
+            }
+          },
+          "count": 50,
+          "errors": 0,
+          "max_us": 482.75,
+          "mean_us": 245.81,
+          "p50_us": 232.08,
+          "p90_us": 280.58,
+          "p99_us": 482.75,
+          "throughput_per_sec": 3895.0
+        }
+      },
+      "name": "evo_set",
+      "server": {
+        "rdcl.evo_set": {
+          "calls": 50,
+          "failed_calls": 0,
+          "usec": 6081,
+          "usec_per_call": 121.62
+        }
+      },
+      "wall_seconds": 0.013
+    },
+    {
+      "commands": {
+        "evt_set": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 19,
+              "errors": 0,
+              "max_us": 475.5,
+              "mean_us": 344.1,
+              "p50_us": 337.13,
+              "p90_us": 378.75,
+              "p99_us": 475.5
+            },
+            "medium(<1k events)": {
+              "count": 30,
+              "errors": 0,
+              "max_us": 465.92,
+              "mean_us": 338.89,
+              "p50_us": 328.92,
+              "p90_us": 418.5,
+              "p99_us": 465.92
+            },
+            "small(<100 events)": {
+              "count": 1,
+              "errors": 0,
+              "max_us": 273.46,
+              "mean_us": 273.46,
+              "p50_us": 273.46,
+              "p90_us": 273.46,
+              "p99_us": 273.46
+            }
+          },
+          "count": 50,
+          "errors": 0,
+          "max_us": 475.5,
+          "mean_us": 339.56,
+          "p50_us": 330.38,
+          "p90_us": 418.5,
+          "p99_us": 475.5,
+          "throughput_per_sec": 2908.0
+        }
+      },
+      "name": "evt_set",
+      "server": {
+        "rdcl.evt_set": {
+          "calls": 50,
+          "failed_calls": 0,
+          "usec": 11495,
+          "usec_per_call": 229.9
+        }
+      },
+      "wall_seconds": 0.017
+    },
+    {
+      "commands": {
+        "memory_usage": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 7,
+              "errors": 0,
+              "max_us": 65427.58,
+              "mean_us": 12945.41,
+              "p50_us": 3992.33,
+              "p90_us": 8527.38,
+              "p99_us": 65427.58
+            },
+            "medium(<1k events)": {
+              "count": 10,
+              "errors": 0,
+              "max_us": 978.67,
+              "mean_us": 575.66,
+              "p50_us": 656.04,
+              "p90_us": 775.0,
+              "p99_us": 978.67
+            },
+            "small(<100 events)": {
+              "count": 2,
+              "errors": 0,
+              "max_us": 140.75,
+              "mean_us": 120.69,
+              "p50_us": 140.75,
+              "p90_us": 140.75,
+              "p99_us": 140.75
+            }
+          },
+          "count": 19,
+          "errors": 0,
+          "max_us": 65427.58,
+          "mean_us": 5085.04,
+          "p50_us": 695.08,
+          "p90_us": 6877.25,
+          "p99_us": 65427.58,
+          "throughput_per_sec": 196.0
+        }
+      },
+      "extra": {
+        "calendars": [
+          {
+            "events": 0,
+            "key": "cal-00",
+            "memory_usage_bytes": 423,
+            "overrides": 0
+          },
+          {
+            "events": 50,
+            "key": "cal-01",
+            "memory_usage_bytes": 405174,
+            "overrides": 0
+          },
+          {
+            "events": 120,
+            "key": "cal-02",
+            "memory_usage_bytes": 1281517,
+            "overrides": 100
+          },
+          {
+            "events": 200,
+            "key": "cal-03",
+            "memory_usage_bytes": 2235420,
+            "overrides": 200
+          },
+          {
+            "events": 300,
+            "key": "cal-04",
+            "memory_usage_bytes": 3366200,
+            "overrides": 300
+          },
+          {
+            "events": 400,
+            "key": "cal-05",
+            "memory_usage_bytes": 4529597,
+            "overrides": 450
+          },
+          {
+            "events": 500,
+            "key": "cal-06",
+            "memory_usage_bytes": 5886003,
+            "overrides": 600
+          },
+          {
+            "events": 550,
+            "key": "cal-07",
+            "memory_usage_bytes": 6603081,
+            "overrides": 700
+          },
+          {
+            "events": 600,
+            "key": "cal-08",
+            "memory_usage_bytes": 7206239,
+            "overrides": 770
+          },
+          {
+            "events": 600,
+            "key": "cal-09",
+            "memory_usage_bytes": 7170053,
+            "overrides": 770
+          },
+          {
+            "events": 700,
+            "key": "cal-10",
+            "memory_usage_bytes": 8154185,
+            "overrides": 800
+          },
+          {
+            "events": 900,
+            "key": "cal-11",
+            "memory_usage_bytes": 10471497,
+            "overrides": 1000
+          },
+          {
+            "events": 1200,
+            "key": "cal-12",
+            "memory_usage_bytes": 13373005,
+            "overrides": 1200
+          },
+          {
+            "events": 1800,
+            "key": "cal-13",
+            "memory_usage_bytes": 19030115,
+            "overrides": 1500
+          },
+          {
+            "events": 3000,
+            "key": "cal-14",
+            "memory_usage_bytes": 30362323,
+            "overrides": 2000
+          },
+          {
+            "events": 4500,
+            "key": "cal-15",
+            "memory_usage_bytes": 43943286,
+            "overrides": 2506
+          },
+          {
+            "events": 9000,
+            "key": "cal-16",
+            "memory_usage_bytes": 81077219,
+            "overrides": 3000
+          },
+          {
+            "events": 11000,
+            "key": "cal-17",
+            "memory_usage_bytes": 98574023,
+            "overrides": 3500
+          },
+          {
+            "events": 25000,
+            "key": "cal-18",
+            "memory_usage_bytes": 762609847,
+            "overrides": 170000
+          }
+        ],
+        "used_memory": "1564750976",
+        "used_memory_human": "1.46G",
+        "used_memory_rss_human": "3.07G"
+      },
+      "name": "memory",
+      "server": {
+        "memory|usage": {
+          "calls": 19,
+          "failed_calls": 0,
+          "usec": 94323,
+          "usec_per_call": 4964.37
+        }
+      },
+      "wall_seconds": 0.097
+    },
+    {
+      "commands": {
+        "cal_idx_rebuild": {
+          "by_calendar_size": {
+            "large(>=1k events)": {
+              "count": 7,
+              "errors": 0,
+              "max_us": 731393.54,
+              "mean_us": 142972.94,
+              "p50_us": 41386.58,
+              "p90_us": 96012.92,
+              "p99_us": 731393.54
+            },
+            "medium(<1k events)": {
+              "count": 10,
+              "errors": 0,
+              "max_us": 9837.88,
+              "mean_us": 5071.86,
+              "p50_us": 5821.75,
+              "p90_us": 7005.71,
+              "p99_us": 9837.88
+            },
+            "small(<100 events)": {
+              "count": 2,
+              "errors": 0,
+              "max_us": 546.0,
+              "mean_us": 329.0,
+              "p50_us": 546.0,
+              "p90_us": 546.0,
+              "p99_us": 546.0
+            }
+          },
+          "count": 19,
+          "errors": 0,
+          "max_us": 731393.54,
+          "mean_us": 55378.27,
+          "p50_us": 6489.96,
+          "p90_us": 75494.96,
+          "p99_us": 731393.54,
+          "throughput_per_sec": 18.0
+        }
+      },
+      "extra": {
+        "calendars": [
+          {
+            "events": 0,
+            "key": "cal-00",
+            "ms": 0.112,
+            "overrides": 0
+          },
+          {
+            "events": 50,
+            "key": "cal-01",
+            "ms": 0.546,
+            "overrides": 0
+          },
+          {
+            "events": 120,
+            "key": "cal-02",
+            "ms": 1.378,
+            "overrides": 100
+          },
+          {
+            "events": 200,
+            "key": "cal-03",
+            "ms": 2.16,
+            "overrides": 200
+          },
+          {
+            "events": 300,
+            "key": "cal-04",
+            "ms": 3.144,
+            "overrides": 300
+          },
+          {
+            "events": 400,
+            "key": "cal-05",
+            "ms": 3.935,
+            "overrides": 450
+          },
+          {
+            "events": 500,
+            "key": "cal-06",
+            "ms": 4.806,
+            "overrides": 600
+          },
+          {
+            "events": 550,
+            "key": "cal-07",
+            "ms": 5.822,
+            "overrides": 700
+          },
+          {
+            "events": 600,
+            "key": "cal-08",
+            "ms": 6.49,
+            "overrides": 770
+          },
+          {
+            "events": 600,
+            "key": "cal-09",
+            "ms": 6.141,
+            "overrides": 770
+          },
+          {
+            "events": 700,
+            "key": "cal-10",
+            "ms": 7.006,
+            "overrides": 800
+          },
+          {
+            "events": 900,
+            "key": "cal-11",
+            "ms": 9.838,
+            "overrides": 1000
+          },
+          {
+            "events": 1200,
+            "key": "cal-12",
+            "ms": 11.975,
+            "overrides": 1200
+          },
+          {
+            "events": 1800,
+            "key": "cal-13",
+            "ms": 17.219,
+            "overrides": 1500
+          },
+          {
+            "events": 3000,
+            "key": "cal-14",
+            "ms": 27.329,
+            "overrides": 2000
+          },
+          {
+            "events": 4500,
+            "key": "cal-15",
+            "ms": 41.387,
+            "overrides": 2506
+          },
+          {
+            "events": 9000,
+            "key": "cal-16",
+            "ms": 75.495,
+            "overrides": 3000
+          },
+          {
+            "events": 11000,
+            "key": "cal-17",
+            "ms": 96.013,
+            "overrides": 3500
+          },
+          {
+            "events": 25000,
+            "key": "cal-18",
+            "ms": 731.394,
+            "overrides": 170000
+          }
+        ]
+      },
+      "name": "idx_rebuild",
+      "server": {
+        "rdcl.cal_idx_rebuild": {
+          "calls": 19,
+          "failed_calls": 0,
+          "usec": 1049301,
+          "usec_per_call": 55226.37
+        }
+      },
+      "wall_seconds": 1.052
+    }
+  ],
+  "seed": 20260601,
+  "tier": "10x"
+}

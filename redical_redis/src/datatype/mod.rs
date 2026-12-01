@@ -13,6 +13,7 @@ use std::{
     ptr::null_mut,
 };
 
+mod mem_usage;
 mod rdb_codec;
 mod rdb_data;
 
@@ -218,10 +219,12 @@ unsafe extern "C" fn aof_rewrite(
     // until a multi-command emit strategy is designed in a future version.
 }
 
-/// Redis memory usage callback. Returns 0 as accurate Calendar memory
-/// accounting is not yet implemented.
-unsafe extern "C" fn mem_usage(_value: *const c_void) -> usize {
-    0
+/// Redis memory usage callback for `MEMORY USAGE`. Returns an estimate of the
+/// heap bytes the Calendar holds.
+unsafe extern "C" fn mem_usage(value: *const c_void) -> usize {
+    let calendar = unsafe { &*(value as *const Calendar) };
+
+    mem_usage::estimate_calendar_heap_size(calendar)
 }
 
 /// Redis free callback. Reclaims the heap-allocated Calendar when Redis
