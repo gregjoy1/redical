@@ -1,4 +1,5 @@
 use nom::{Input, Parser};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 pub mod content_line;
@@ -12,8 +13,7 @@ use content_line::ContentLine;
 /// common messages stay unformatted until something shows them.
 #[derive(Clone)]
 enum ErrorMessage {
-    Text(String),
-    Static(&'static str),
+    Text(Cow<'static, str>),
     ErrorKind(nom::error::ErrorKind),
     UnexpectedChar(char),
     ExpectedTag(&'static str),
@@ -23,7 +23,6 @@ impl std::fmt::Display for ErrorMessage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ErrorMessage::Text(message) => f.write_str(message),
-            ErrorMessage::Static(message) => f.write_str(message),
             ErrorMessage::ErrorKind(kind) => write!(f, "parse error {kind:?}"),
             ErrorMessage::UnexpectedChar(char) => write!(f, "unexpected character '{char}'"),
             ErrorMessage::ExpectedTag(tag) => write!(f, "expected '{tag}'"),
@@ -64,10 +63,9 @@ impl std::fmt::Display for ParserError<'_> {
 
 impl<'a> ParserError<'a> {
     pub fn new(message: String, span: ParserInput<'a>) -> Self {
-        Self::with_message(ErrorMessage::Text(message), span)
+        Self::with_message(ErrorMessage::Text(message.into()), span)
     }
 
-    /// Builds the error for input that does not start with `tag`.
     pub fn expected_tag(tag: &'static str, span: ParserInput<'a>) -> Self {
         Self::with_message(ErrorMessage::ExpectedTag(tag), span)
     }
@@ -84,12 +82,8 @@ impl<'a> ParserError<'a> {
         self.context.clear();
     }
 
-    pub fn set_message(&mut self, message: String) {
-        self.message = Some(ErrorMessage::Text(message));
-    }
-
-    pub fn set_static_message(&mut self, message: &'static str) {
-        self.message = Some(ErrorMessage::Static(message));
+    pub fn set_message(&mut self, message: impl Into<Cow<'static, str>>) {
+        self.message = Some(ErrorMessage::Text(message.into()));
     }
 
     pub fn message(&self) -> Option<String> {
@@ -446,7 +440,7 @@ macro_rules! map_err_message {
     ($parser:expr, $error_message:expr $(,)*) => {
         $crate::map_err($parser, |mut error: $crate::ParserError| {
             error.clear_context();
-            error.set_static_message($error_message);
+            error.set_message($error_message);
 
             error
         })
@@ -608,7 +602,7 @@ mod tests {
 
         let error = super::ParserError {
             span: super::ParserInput::new_extra(&input, super::ParserContext::None),
-            message: Some(super::ErrorMessage::Static("bad input")),
+            message: Some(super::ErrorMessage::Text("bad input".into())),
             context: vec![],
         };
 
