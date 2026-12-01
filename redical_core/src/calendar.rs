@@ -109,6 +109,7 @@ impl Calendar {
 
     fn clear_indexes(&mut self) {
         self.indexed_categories = InvertedCalendarIndex::new();
+        self.indexed_location_type = InvertedCalendarIndex::new();
         self.indexed_related_to = InvertedCalendarIndex::new();
         self.indexed_geo = GeoSpatialCalendarIndex::new();
         self.indexed_class = InvertedCalendarIndex::new();
@@ -433,6 +434,59 @@ mod tests {
         calendar.insert_event(event.clone());
 
         event
+    }
+
+    fn build_indexed_calendar_with_location_types() -> Calendar {
+        let mut calendar = Calendar::new("CALENDAR_UID".to_string());
+
+        for (uid, location_type) in [("EVENT_ONE", "ONLINE"), ("EVENT_TWO", "HOTEL")] {
+            let ical = format!(
+                "DTSTART:20250101T090000Z RDATE:20250101T090000Z LOCATION-TYPE:{location_type}"
+            );
+
+            calendar.insert_event(Event::parse_ical(uid, &ical).unwrap());
+        }
+
+        calendar.validate_and_rebuild_indexes().unwrap();
+
+        calendar
+    }
+
+    fn indexed_location_type_terms(calendar: &Calendar) -> BTreeSet<String> {
+        calendar
+            .indexed_location_type
+            .terms
+            .keys()
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn it_clears_the_location_type_index_when_indexes_are_disabled() {
+        let mut calendar = build_indexed_calendar_with_location_types();
+
+        assert_eq!(
+            indexed_location_type_terms(&calendar),
+            BTreeSet::from(["HOTEL".to_string(), "ONLINE".to_string()]),
+        );
+
+        calendar.disable_indexes();
+
+        assert_eq!(indexed_location_type_terms(&calendar), BTreeSet::new());
+    }
+
+    #[test]
+    fn it_rebuilds_the_location_type_index_without_events_deleted_while_disabled() {
+        let mut calendar = build_indexed_calendar_with_location_types();
+
+        calendar.disable_indexes();
+        calendar.remove_event(&"EVENT_TWO".to_string());
+        calendar.validate_and_rebuild_indexes().unwrap();
+
+        assert_eq!(
+            indexed_location_type_terms(&calendar),
+            BTreeSet::from(["ONLINE".to_string()]),
+        );
     }
 
     #[test]
