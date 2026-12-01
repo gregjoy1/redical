@@ -39,3 +39,8 @@ default-members = [
     "redical_ical",
     "redical_redis",
 ]
+
+# Release build with debug symbols, for benchmarks and profiling.
+[profile.bench-release]
+inherits = "release"
+debug = true
