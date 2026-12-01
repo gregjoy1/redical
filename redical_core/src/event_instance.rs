@@ -318,7 +318,7 @@ impl Ord for EventInstance {
 #[derive(Debug)]
 pub struct EventInstanceIterator<'a> {
     event: &'a Event,
-    internal_iter: EventOccurrenceIterator,
+    internal_iter: EventOccurrenceIterator<'a>,
 }
 
 impl<'a> EventInstanceIterator<'a> {
@@ -353,11 +353,7 @@ impl Iterator for EventInstanceIterator<'_> {
         // present, else include all.
         self.internal_iter.next().map(
             |(dtstart_timestamp, _dtend_timestamp, event_occurrence_override)| {
-                EventInstance::new(
-                    &dtstart_timestamp,
-                    self.event,
-                    event_occurrence_override.as_ref(),
-                )
+                EventInstance::new(&dtstart_timestamp, self.event, event_occurrence_override)
             },
         )
     }

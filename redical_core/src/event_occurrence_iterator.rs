@@ -56,8 +56,8 @@ impl UpperBoundFilterCondition {
 }
 
 #[derive(Debug)]
-pub struct EventOccurrenceIterator {
-    event_occurrence_overrides: BTreeMap<i64, EventOccurrenceOverride>,
+pub struct EventOccurrenceIterator<'a> {
+    event_occurrence_overrides: &'a BTreeMap<i64, EventOccurrenceOverride>,
     rrule_set_iter: Option<rrule::RRuleSetIter>,
     base_duration: i64,
     limit: Option<usize>,
@@ -69,15 +69,15 @@ pub struct EventOccurrenceIterator {
     internal_min_max_bounds: Option<(i64, i64)>,
 }
 
-impl EventOccurrenceIterator {
+impl<'a> EventOccurrenceIterator<'a> {
     pub fn new(
         schedule_properties: &ScheduleProperties,
-        event_occurrence_overrides: &BTreeMap<i64, EventOccurrenceOverride>,
+        event_occurrence_overrides: &'a BTreeMap<i64, EventOccurrenceOverride>,
         limit: Option<usize>,
         filter_from: Option<LowerBoundFilterCondition>,
         filter_until: Option<UpperBoundFilterCondition>,
         filtering_indexed_conclusion: Option<IndexedConclusion>,
-    ) -> Result<EventOccurrenceIterator, String> {
+    ) -> Result<EventOccurrenceIterator<'a>, String> {
         let rrule_set_iter = schedule_properties
             .parsed_rrule_set
             .as_ref()
@@ -100,7 +100,7 @@ impl EventOccurrenceIterator {
                 });
 
         Ok(EventOccurrenceIterator {
-            event_occurrence_overrides: event_occurrence_overrides.clone(),
+            event_occurrence_overrides,
             rrule_set_iter,
             base_duration,
             limit,
@@ -294,8 +294,8 @@ impl EventOccurrenceIterator {
     }
 }
 
-impl Iterator for EventOccurrenceIterator {
-    type Item = (i64, i64, Option<EventOccurrenceOverride>);
+impl<'a> Iterator for EventOccurrenceIterator<'a> {
+    type Item = (i64, i64, Option<&'a EventOccurrenceOverride>);
     fn next(&mut self) -> Option<Self::Item> {
         if self.is_ended {
             return None;
@@ -345,7 +345,7 @@ impl Iterator for EventOccurrenceIterator {
                 return Some((
                     dtstart_timestamp,
                     dtstart_timestamp + duration,
-                    event_occurrenece_override.cloned(),
+                    event_occurrenece_override,
                 ));
             } else {
                 self.is_ended = true;
@@ -543,28 +543,28 @@ mod test {
 
         assert_eq!(
             event_occurrence_iterator.next(),
-            Some((300, 305, Some(build_event_occurrence_override_300())))
+            Some((300, 305, Some(&build_event_occurrence_override_300())))
         );
 
         assert_eq!(event_occurrence_iterator.next(), Some((400, 405, None)));
 
         assert_eq!(
             event_occurrence_iterator.next(),
-            Some((500, 510, Some(build_event_occurrence_override_500())))
+            Some((500, 510, Some(&build_event_occurrence_override_500())))
         );
 
         assert_eq!(event_occurrence_iterator.next(), Some((600, 605, None)));
 
         assert_eq!(
             event_occurrence_iterator.next(),
-            Some((700, 705, Some(build_event_occurrence_override_700())))
+            Some((700, 705, Some(&build_event_occurrence_override_700())))
         );
 
         assert_eq!(event_occurrence_iterator.next(), Some((800, 805, None)));
 
         assert_eq!(
             event_occurrence_iterator.next(),
-            Some((900, 915, Some(build_event_occurrence_override_900())))
+            Some((900, 915, Some(&build_event_occurrence_override_900())))
         );
 
         assert_eq!(event_occurrence_iterator.next(), None);
@@ -625,7 +625,7 @@ mod test {
 
         assert_eq!(
             event_occurrence_iterator.next(),
-            Some((900, 915, Some(build_event_occurrence_override_900())))
+            Some((900, 915, Some(&build_event_occurrence_override_900())))
         );
 
         assert_eq!(event_occurrence_iterator.next(), None);
@@ -679,7 +679,7 @@ mod test {
 
         assert_eq!(
             event_occurrence_iterator.next(),
-            Some((300, 305, Some(build_event_occurrence_override_300())))
+            Some((300, 305, Some(&build_event_occurrence_override_300())))
         );
 
         assert_eq!(event_occurrence_iterator.next(), Some((400, 405, None)));
@@ -712,7 +712,7 @@ mod test {
 
         assert_eq!(
             event_occurrence_iterator.next(),
-            Some((300, 305, Some(build_event_occurrence_override_300())))
+            Some((300, 305, Some(&build_event_occurrence_override_300())))
         );
 
         assert_eq!(event_occurrence_iterator.next(), Some((400, 405, None)));
@@ -802,7 +802,7 @@ mod test {
 
         assert_eq!(
             event_occurrence_iterator.next(),
-            Some((300, 305, Some(build_event_occurrence_override_300())))
+            Some((300, 305, Some(&build_event_occurrence_override_300())))
         );
 
         assert_eq!(event_occurrence_iterator.next(), None);
