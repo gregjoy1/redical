@@ -138,6 +138,7 @@ impl ICalendarEntity for QueryProperty {
             map(XUntilProperty::parse_ical, Self::XUntil),
             map(XTzidProperty::parse_ical, Self::XTzid),
             map(XOrderByProperty::parse_ical, Self::XOrderBy),
+            map(XUIDProperty::parse_ical, Self::XUID),
             map(XCategoriesProperty::parse_ical, Self::XCategories),
             map(XLocationTypeProperty::parse_ical, Self::XLocationType),
             map(XRelatedToProperty::parse_ical, Self::XRelatedTo),
@@ -374,6 +375,32 @@ mod tests {
                 " DESCRIPTION:Description text",
                 QueryProperty::XGeo(XGeoProperty::from_str("X-GEO:48.85299;2.36885").unwrap()),
             ),
+        );
+
+        assert_parser_output!(
+            QueryProperty::parse_ical("X-UID:a,b DESCRIPTION:Description text".into()),
+            (
+                " DESCRIPTION:Description text",
+                QueryProperty::XUID(XUIDProperty::from_str("X-UID:a,b").unwrap()),
+            ),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_top_level_x_uid() {
+        assert_eq!(
+            QueryProperties::from_str("X-UID:a,b X-LIMIT:5"),
+            Ok(QueryProperties(vec![
+                QueryProperty::XUID(XUIDProperty::from_str("X-UID:a,b").unwrap()),
+                QueryProperty::XLimit(XLimitProperty::from_str("X-LIMIT:5").unwrap()),
+            ])),
+        );
+
+        assert_eq!(
+            QueryProperties::from_str("X-UID-NOT:a"),
+            Ok(QueryProperties(vec![QueryProperty::XUID(
+                XUIDProperty::from_str("X-UID-NOT:a").unwrap()
+            )])),
         );
     }
 

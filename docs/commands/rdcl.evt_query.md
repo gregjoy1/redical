@@ -186,7 +186,7 @@ X-CATEGORIES:MEETING X-CATEGORIES;OP=OR:APPOINTMENT,EDUCATION
 ```
 
 #### `X-UID` property
-This property defines the `UID` values on each event instance to query. This can be specified multiple times and outside of a where query group all properties will be queried with the `OR` operator (an event cannot have multiple UIDs defined which precludes the use of the `AND` operator).
+This property defines the `UID` values on each event instance to query. The values in one property always combine with the `OR` operator, because an event has only one `UID`. This property has no `OP` parameter. Outside a where query group, separate `X-UID` properties combine with the `AND` operator, like the other where properties. So two `X-UID` properties with different values match no events. To match any of several UIDs, list them in one property.
 
 ##### Usage:
 ```
