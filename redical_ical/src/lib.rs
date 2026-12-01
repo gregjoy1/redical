@@ -567,4 +567,65 @@ mod tests {
             format!("Error - bad input at \"{}é\"", "a".repeat(44)),
         );
     }
+
+    fn error_text<'a, O>(
+        mut parser: impl nom::Parser<super::ParserInput<'a>, Output = O, Error = super::ParserError<'a>>,
+        input: &'a str,
+    ) -> String {
+        let input = super::ParserInput::new_extra(input, super::ParserContext::None);
+
+        match parser.parse(input) {
+            Err(nom::Err::Error(error)) | Err(nom::Err::Failure(error)) => error.to_string(),
+            _ => panic!("Expected the parser to fail."),
+        }
+    }
+
+    #[test]
+    fn parser_error_text_for_each_kind_of_message() {
+        use nom::error::context;
+
+        assert_eq!(
+            error_text(nom::character::complete::digit1, "abc"),
+            "Error - parse error Digit at \"abc\"",
+        );
+
+        assert_eq!(
+            error_text(nom::character::complete::char('a'), "xyz"),
+            "Error - unexpected character 'a' at \"xyz\"",
+        );
+
+        assert_eq!(
+            error_text(crate::grammar::tag("DTSTART"), "DTEND"),
+            "Error - expected 'DTSTART' at \"DTEND\"",
+        );
+
+        assert_eq!(
+            error_text(
+                crate::map_err_message!(nom::character::complete::digit1, "expected a digit"),
+                "abc",
+            ),
+            "Error - expected a digit at \"abc\"",
+        );
+
+        assert_eq!(
+            error_text(
+                nom::combinator::map_res(nom::character::complete::alpha1, |_| {
+                    Err::<(), _>("external error")
+                }),
+                "abc",
+            ),
+            "Error - external error at \"abc\"",
+        );
+
+        assert_eq!(
+            error_text(
+                context(
+                    "OUTER",
+                    context("INNER", nom::character::complete::char('a')),
+                ),
+                "xyz",
+            ),
+            "Error - unexpected character 'a' at \"xyz\" -- Context: OUTER -> INNER",
+        );
+    }
 }
