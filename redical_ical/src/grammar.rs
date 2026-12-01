@@ -44,23 +44,17 @@ use crate::{
 ///     ),
 /// );
 /// ```
-#[allow(clippy::needless_lifetimes)]
-pub fn tag<'a>(tag: &'a str) -> impl Fn(ParserInput) -> ParserResult<ParserInput> + 'a {
-    move |input: ParserInput| match nom::bytes::complete::tag::<&'a str, ParserInput, ParserError>(
-        tag,
-    )(input)
-    {
+pub fn tag(tag: &'static str) -> impl Fn(ParserInput) -> ParserResult<ParserInput> {
+    move |input: ParserInput| match nom::bytes::complete::tag::<&str, ParserInput, ParserError>(tag)(
+        input,
+    ) {
         Ok(result) => Ok(result),
 
-        Err(nom::Err::Error(_error)) => Err(nom::Err::Error(ParserError::new(
-            format!("expected '{tag}'"),
-            input,
-        ))),
+        Err(nom::Err::Error(_error)) => Err(nom::Err::Error(ParserError::expected_tag(tag, input))),
 
-        Err(nom::Err::Failure(_error)) => Err(nom::Err::Failure(ParserError::new(
-            format!("expected '{tag}'"),
-            input,
-        ))),
+        Err(nom::Err::Failure(_error)) => {
+            Err(nom::Err::Failure(ParserError::expected_tag(tag, input)))
+        }
 
         Err(nom::Err::Incomplete(error)) => Err(nom::Err::Incomplete(error)),
     }

@@ -1,4 +1,5 @@
 use nom::{Input, Parser};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 pub mod content_line;
@@ -8,11 +9,46 @@ pub mod values;
 
 use content_line::ContentLine;
 
+/// The message of a `ParserError`. Parsers discard most errors when they backtrack, so the
+/// common messages stay unformatted until something shows them.
+#[derive(Clone)]
+enum ErrorMessage {
+    Text(Cow<'static, str>),
+    ErrorKind(nom::error::ErrorKind),
+    UnexpectedChar(char),
+    ExpectedTag(&'static str),
+}
+
+impl std::fmt::Display for ErrorMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ErrorMessage::Text(message) => f.write_str(message),
+            ErrorMessage::ErrorKind(kind) => write!(f, "parse error {kind:?}"),
+            ErrorMessage::UnexpectedChar(char) => write!(f, "unexpected character '{char}'"),
+            ErrorMessage::ExpectedTag(tag) => write!(f, "expected '{tag}'"),
+        }
+    }
+}
+
+// Debug and PartialEq use the rendered text, so two errors with the same text match whichever
+// variant holds the message.
+impl std::fmt::Debug for ErrorMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.to_string(), f)
+    }
+}
+
+impl PartialEq for ErrorMessage {
+    fn eq(&self, other: &Self) -> bool {
+        self.to_string() == other.to_string()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParserError<'a> {
     span: ParserInput<'a>,
-    message: Option<String>,
-    context: Vec<String>,
+    message: Option<ErrorMessage>,
+    context: Vec<&'static str>,
 }
 
 impl std::fmt::Display for ParserError<'_> {
@@ -27,6 +63,14 @@ impl std::fmt::Display for ParserError<'_> {
 
 impl<'a> ParserError<'a> {
     pub fn new(message: String, span: ParserInput<'a>) -> Self {
+        Self::with_message(ErrorMessage::Text(message.into()), span)
+    }
+
+    pub fn expected_tag(tag: &'static str, span: ParserInput<'a>) -> Self {
+        Self::with_message(ErrorMessage::ExpectedTag(tag), span)
+    }
+
+    fn with_message(message: ErrorMessage, span: ParserInput<'a>) -> Self {
         Self {
             span,
             message: Some(message),
@@ -38,12 +82,12 @@ impl<'a> ParserError<'a> {
         self.context.clear();
     }
 
-    pub fn set_message(&mut self, message: String) {
-        self.message = Some(message);
+    pub fn set_message(&mut self, message: impl Into<Cow<'static, str>>) {
+        self.message = Some(ErrorMessage::Text(message.into()));
     }
 
-    pub fn message(&self) -> &Option<String> {
-        &self.message
+    pub fn message(&self) -> Option<String> {
+        self.message.as_ref().map(ErrorMessage::to_string)
     }
 
     pub fn span(&self) -> &ParserInput<'_> {
@@ -61,7 +105,7 @@ impl<'a> ParserError<'a> {
 
 impl<'a> nom::error::ParseError<ParserInput<'a>> for ParserError<'a> {
     fn from_error_kind(input: ParserInput<'a>, kind: nom::error::ErrorKind) -> Self {
-        Self::new(format!("parse error {kind:?}"), input)
+        Self::with_message(ErrorMessage::ErrorKind(kind), input)
     }
 
     fn append(_input: ParserInput<'a>, _kind: nom::error::ErrorKind, other: Self) -> Self {
@@ -69,13 +113,13 @@ impl<'a> nom::error::ParseError<ParserInput<'a>> for ParserError<'a> {
     }
 
     fn from_char(input: ParserInput<'a>, unexpected: char) -> Self {
-        Self::new(format!("unexpected character '{unexpected}'"), input)
+        Self::with_message(ErrorMessage::UnexpectedChar(unexpected), input)
     }
 }
 
 impl<'a> nom::error::ContextError<ParserInput<'a>> for ParserError<'a> {
     fn add_context(_input: ParserInput, context: &'static str, mut other: Self) -> Self {
-        other.context.insert(0, String::from(context));
+        other.context.insert(0, context);
         other
     }
 }
@@ -98,7 +142,7 @@ pub fn convert_error<I: core::ops::Deref<Target = str>>(
     error: ParserError,
 ) -> std::string::String {
     // TODO: Implement this...
-    let error_message = error.message.unwrap_or(String::from("no error"));
+    let error_message = error.message().unwrap_or(String::from("no error"));
     let invalid_span: String = error.span.trim().chars().take(45).collect();
 
     if error.context.is_empty() {
@@ -226,7 +270,7 @@ impl UnicodeSegmentation for &str {
 ///     );
 ///
 /// if let Err(nom::Err::Error(error)) = mapped_err_parser(":".into()) {
-///     assert_eq!(error.message(), &Some(String::from("Transformed Error Message")));
+///     assert_eq!(error.message(), Some(String::from("Transformed Error Message")));
 /// } else {
 ///     panic!("Expected map_err to return transformed nom::Err::Error(ParserError).");
 /// }
@@ -242,7 +286,7 @@ impl UnicodeSegmentation for &str {
 ///     );
 ///
 /// if let Err(nom::Err::Failure(error)) = non_mapped_err_parser(":".into()) {
-///     assert_eq!(error.message(), &Some(String::from("parse error Tag")));
+///     assert_eq!(error.message(), Some(String::from("parse error Tag")));
 /// } else {
 ///     panic!("Expected map_err to return non-transformed nom::Err::Error(ParserError).");
 /// }
@@ -396,7 +440,7 @@ macro_rules! map_err_message {
     ($parser:expr, $error_message:expr $(,)*) => {
         $crate::map_err($parser, |mut error: $crate::ParserError| {
             error.clear_context();
-            error.message = Some(String::from($error_message));
+            error.set_message($error_message);
 
             error
         })
@@ -517,7 +561,7 @@ mod tests {
             };
 
             pretty_assertions_sorted::assert_eq!(parser_error.span.to_string(), String::from($span));
-            pretty_assertions_sorted::assert_eq!(parser_error.message, Some(String::from($message)));
+            pretty_assertions_sorted::assert_eq!(parser_error.message(), Some(String::from($message)));
 
             pretty_assertions_sorted::assert_eq!(
                 parser_error.context,
@@ -537,7 +581,7 @@ mod tests {
             };
 
             pretty_assertions_sorted::assert_eq!(parser_error.span.to_string(), String::from($span));
-            pretty_assertions_sorted::assert_eq!(parser_error.message, Some(String::from($message)));
+            pretty_assertions_sorted::assert_eq!(parser_error.message(), Some(String::from($message)));
 
             pretty_assertions_sorted::assert_eq!(
                 parser_error.context,
@@ -558,13 +602,74 @@ mod tests {
 
         let error = super::ParserError {
             span: super::ParserInput::new_extra(&input, super::ParserContext::None),
-            message: Some(String::from("bad input")),
+            message: Some(super::ErrorMessage::Text("bad input".into())),
             context: vec![],
         };
 
         assert_eq!(
             super::convert_error(input.as_str(), error),
             format!("Error - bad input at \"{}é\"", "a".repeat(44)),
+        );
+    }
+
+    fn error_text<'a, O>(
+        mut parser: impl nom::Parser<super::ParserInput<'a>, Output = O, Error = super::ParserError<'a>>,
+        input: &'a str,
+    ) -> String {
+        let input = super::ParserInput::new_extra(input, super::ParserContext::None);
+
+        match parser.parse(input) {
+            Err(nom::Err::Error(error)) | Err(nom::Err::Failure(error)) => error.to_string(),
+            _ => panic!("Expected the parser to fail."),
+        }
+    }
+
+    #[test]
+    fn parser_error_text_for_each_kind_of_message() {
+        use nom::error::context;
+
+        assert_eq!(
+            error_text(nom::character::complete::digit1, "abc"),
+            "Error - parse error Digit at \"abc\"",
+        );
+
+        assert_eq!(
+            error_text(nom::character::complete::char('a'), "xyz"),
+            "Error - unexpected character 'a' at \"xyz\"",
+        );
+
+        assert_eq!(
+            error_text(crate::grammar::tag("DTSTART"), "DTEND"),
+            "Error - expected 'DTSTART' at \"DTEND\"",
+        );
+
+        assert_eq!(
+            error_text(
+                crate::map_err_message!(nom::character::complete::digit1, "expected a digit"),
+                "abc",
+            ),
+            "Error - expected a digit at \"abc\"",
+        );
+
+        assert_eq!(
+            error_text(
+                nom::combinator::map_res(nom::character::complete::alpha1, |_| {
+                    Err::<(), _>("external error")
+                }),
+                "abc",
+            ),
+            "Error - external error at \"abc\"",
+        );
+
+        assert_eq!(
+            error_text(
+                context(
+                    "OUTER",
+                    context("INNER", nom::character::complete::char('a')),
+                ),
+                "xyz",
+            ),
+            "Error - unexpected character 'a' at \"xyz\" -- Context: OUTER -> INNER",
         );
     }
 }
