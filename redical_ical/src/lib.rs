@@ -99,9 +99,7 @@ pub fn convert_error<I: core::ops::Deref<Target = str>>(
 ) -> std::string::String {
     // TODO: Implement this...
     let error_message = error.message.unwrap_or(String::from("no error"));
-    let mut invalid_span = error.span.trim().to_string();
-
-    invalid_span.truncate(45);
+    let invalid_span: String = error.span.trim().chars().take(45).collect();
 
     if error.context.is_empty() {
         format!("Error - {error_message} at \"{invalid_span}\"")
@@ -522,4 +520,20 @@ mod tests {
     }
 
     pub use assert_parser_error;
+
+    #[test]
+    fn convert_error_truncates_span_with_multi_byte_character_across_byte_45() {
+        let input = format!("{}éé", "a".repeat(44));
+
+        let error = super::ParserError {
+            span: super::ParserInput::new_extra(&input, super::ParserContext::None),
+            message: Some(String::from("bad input")),
+            context: vec![],
+        };
+
+        assert_eq!(
+            super::convert_error(input.as_str(), error),
+            format!("Error - bad input at \"{}é\"", "a".repeat(44)),
+        );
+    }
 }
