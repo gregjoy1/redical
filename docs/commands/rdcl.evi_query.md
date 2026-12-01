@@ -161,7 +161,7 @@ X-TZID:Europe/London
 ```
 
 #### `X-CATEGORIES` property
-This property defines the `CATEGORIES` values on each event instance to query. This can be specified multiple times and outside of a where query group all properties default to the `AND` operator.
+This property defines the `CATEGORIES` values on each event instance to query. This can be specified multiple times and outside of a [Query Group](#query-group) all properties default to the `AND` operator.
 
 ##### Usage:
 ```
@@ -195,7 +195,7 @@ X-CATEGORIES:MEETING X-CATEGORIES;OP=OR:APPOINTMENT,EDUCATION
 ```
 
 #### `X-UID` property
-This property defines the `UID` values on each event instance to query. This can be specified multiple times and outside of a where query group all properties will be queried with the `OR` operator (an event cannot have multiple UIDs defined which precludes the use of the `AND` operator).
+This property defines the `UID` values on each event instance to query. The values in one property always combine with the `OR` operator, because an event has only one `UID`. This property has no `OP` parameter. Outside a [Query Group](#query-group), separate `X-UID` properties combine with the `AND` operator, like the other where properties. So two `X-UID` properties with different values match no events. To match any of several UIDs, list them in one property.
 
 ##### Usage:
 ```
@@ -215,7 +215,7 @@ X-UID:UID_ONE,UID_TWO
 ```
 
 #### `X-LOCATION-TYPE` property
-This property defines the `LOCATION-TYPE` values on each event instance to query. This can be specified multiple times and outside of a where query group all properties default to the `AND` operator.
+This property defines the `LOCATION-TYPE` values on each event instance to query. This can be specified multiple times and outside of a [Query Group](#query-group) all properties default to the `AND` operator.
 
 ##### Usage:
 ```
@@ -249,7 +249,7 @@ X-LOCATION-TYPE:ONLINE X-LOCATION-TYPE;OP=OR:ZOOM,HANGOUTS
 ```
 
 #### `X-RELATED` property
-This property defines the `RELATED-TO` values on each event instance to query. This can be specified multiple times and outside of a where query group all properties default to the `AND` operator.
+This property defines the `RELATED-TO` values on each event instance to query. This can be specified multiple times and outside of a [Query Group](#query-group) all properties default to the `AND` operator.
 
 ##### Usage:
 ```
@@ -283,7 +283,7 @@ X-RELATED-TO:parent.uid X-RELATED-TO;RELTYPE=X-RELTYPE;OP=OR:x-reltype.uid.one,x
 ```
 
 #### `X-CLASS` property
-This property defines the `CLASS` values on each event instance to query. This can be specified multiple times and outside of a where query group all properties default to the `AND` operator.
+This property defines the `CLASS` values on each event instance to query. This can be specified multiple times and outside of a [Query Group](#query-group) all properties default to the `AND` operator.
 
 ##### Usage:
 ```
