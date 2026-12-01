@@ -23,10 +23,15 @@ fn main() {
         .args(["rev-parse", "--short", "HEAD"])
         .output();
 
-    if let Ok(sha) = git_sha {
-        let sha = String::from_utf8(sha.stdout).unwrap();
+    // Outside a git checkout, git exits with an error and prints nothing. Leave GIT_SHA unset
+    // then, so the module reports "unknown" instead of an empty SHA.
+    if let Some(output) = git_sha.ok().filter(|output| output.status.success()) {
+        let sha = String::from_utf8(output.stdout).unwrap();
+        let sha = sha.trim();
 
-        println!("cargo:rustc-env=GIT_SHA={sha}");
+        if !sha.is_empty() {
+            println!("cargo:rustc-env=GIT_SHA={sha}");
+        }
     }
 
     // Fetch latest git tags
