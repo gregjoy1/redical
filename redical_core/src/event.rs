@@ -775,6 +775,10 @@ impl Event {
             return Err(message);
         }
 
+        if self.has_unbounded_rrule() {
+            return Ok(false);
+        }
+
         let mut result = false;
 
         let iter_from_lower = EventOccurrenceIterator::new(
@@ -801,6 +805,19 @@ impl Event {
         }
 
         Ok(result)
+    }
+
+    // An RRULE with neither COUNT nor UNTIL repeats forever, so it has no last occurrence.
+    fn has_unbounded_rrule(&self) -> bool {
+        self.schedule_properties
+            .parsed_rrule_set
+            .as_ref()
+            .is_some_and(|rrule_set| {
+                rrule_set
+                    .get_rrule()
+                    .iter()
+                    .any(|rrule| rrule.get_count().is_none() && rrule.get_until().is_none())
+            })
     }
 }
 
@@ -1892,6 +1909,13 @@ mod test {
 
         // And last extrapolated date can't be calculated
         let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY"
+            .parse()
+            .unwrap();
+        event.schedule_properties.parsed_rrule_set = Some(rrule_set);
+        assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
+
+        // And the RRULE starts long before `lower`, so walking it would take too long
+        let rrule_set = "DTSTART:19700101T000000Z\nRRULE:FREQ=SECONDLY"
             .parse()
             .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
