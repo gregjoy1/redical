@@ -49,7 +49,7 @@ impl PartialEq for ErrorMessage {
 pub struct ParserError<'a> {
     span: ParserInput<'a>,
     message: Option<ErrorMessage>,
-    context: Vec<String>,
+    context: Vec<&'static str>,
 }
 
 impl std::fmt::Display for ParserError<'_> {
@@ -125,7 +125,7 @@ impl<'a> nom::error::ParseError<ParserInput<'a>> for ParserError<'a> {
 
 impl<'a> nom::error::ContextError<ParserInput<'a>> for ParserError<'a> {
     fn add_context(_input: ParserInput, context: &'static str, mut other: Self) -> Self {
-        other.context.insert(0, String::from(context));
+        other.context.insert(0, context);
         other
     }
 }
