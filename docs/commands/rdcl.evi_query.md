@@ -340,7 +340,7 @@ Restrict event instances to 30 miles from latitude: `48.85299` and longitude: `2
 X-GEO;DIST=30MI:48.85299;2.36885
 ```
 
-#### Where group group
+#### Query Group
 This allows the following properties to be grouped into sub-queries which can be delimited by either `AND`/`OR` operators:
 * `X-CATEGORIES`
 * `X-UID`
