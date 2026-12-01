@@ -418,12 +418,7 @@ impl EventQuery {
             }
         }
 
-        sorted_events.sort_by(|event, other_event| {
-            let timestamp = event.schedule_properties.get_dtstart_timestamp();
-            let other_timestamp = other_event.schedule_properties.get_dtstart_timestamp();
-
-            timestamp.cmp(&other_timestamp)
-        });
+        sort_by_dtstart_then_uid(&mut sorted_events);
 
         Ok(sorted_events)
     }
@@ -546,6 +541,22 @@ impl EventQuery {
 
         Ok(())
     }
+}
+
+/// Sorts events by DTSTART, then by UID to break ties.
+///
+/// The events come from `HashMap`s, which iterate in a random order. X-LIMIT and X-OFFSET cut
+/// this list by position, so ties left in random order make the query return a random subset.
+#[allow(clippy::borrowed_box)]
+fn sort_by_dtstart_then_uid(events: &mut [&Box<Event>]) {
+    events.sort_by(|event, other_event| {
+        let timestamp = event.schedule_properties.get_dtstart_timestamp();
+        let other_timestamp = other_event.schedule_properties.get_dtstart_timestamp();
+
+        timestamp
+            .cmp(&other_timestamp)
+            .then_with(|| event.uid.uid.0.cmp(&other_event.uid.uid.0))
+    });
 }
 
 impl Default for EventQuery {
@@ -1674,6 +1685,100 @@ mod test {
         assert_eq_sorted!(
             event_query_index_accessor.search_class_index("NON-EXISTENT"),
             InvertedCalendarIndexTerm::new(),
+        );
+    }
+
+    // Builds a fresh Calendar each time, so every HashMap inside it gets a new random seed and
+    // iterates in a different order. Events are inserted in reverse UID order on purpose.
+    fn build_calendar_with_events_sharing_dtstart() -> Calendar {
+        let mut calendar = Calendar::new(String::from("CALENDAR_UID"));
+
+        let events = [
+            (
+                "EVENT_G",
+                "DTSTART:19700101T000500Z CLASS:PUBLIC GEO:51.5;-0.1",
+            ),
+            (
+                "EVENT_F",
+                "DTSTART:19700101T000500Z CLASS:PUBLIC GEO:51.5;-0.1",
+            ),
+            (
+                "EVENT_E",
+                "DTSTART:19700101T000500Z CLASS:PUBLIC GEO:51.5;-0.1",
+            ),
+            (
+                "EVENT_D",
+                "DTSTART:19700101T000500Z CLASS:PUBLIC GEO:51.5;-0.1",
+            ),
+            (
+                "EVENT_C",
+                "DTSTART:19700101T000500Z CLASS:PUBLIC GEO:51.5;-0.1",
+            ),
+            (
+                "EVENT_B",
+                "DTSTART:19700101T000500Z CLASS:PUBLIC GEO:51.5;-0.1",
+            ),
+            (
+                "EVENT_A",
+                "DTSTART:19700101T000500Z CLASS:PUBLIC GEO:51.5;-0.1",
+            ),
+            (
+                "EVENT_EARLY",
+                "DTSTART:19700101T000100Z CLASS:PUBLIC GEO:51.5;-0.1",
+            ),
+        ];
+
+        for (uid, ical) in events {
+            calendar.insert_event(Event::parse_ical(uid, ical).unwrap());
+        }
+
+        calendar.validate_and_rebuild_indexes().unwrap();
+
+        calendar
+    }
+
+    fn query_result_uids(query_string: &str) -> Vec<String> {
+        let calendar = build_calendar_with_events_sharing_dtstart();
+
+        let mut query = EventQuery::from_str(query_string).unwrap();
+
+        query
+            .execute(&calendar)
+            .unwrap()
+            .results
+            .iter()
+            .map(|query_result| query_result.result.uid.uid.to_string())
+            .collect()
+    }
+
+    fn assert_query_always_returns(query_string: &str, expected_uids: &[&str]) {
+        for _ in 0..50 {
+            assert_eq!(query_result_uids(query_string), expected_uids);
+        }
+    }
+
+    #[test]
+    fn test_limit_breaks_dtstart_ties_by_uid() {
+        assert_query_always_returns(
+            "X-CLASS:PUBLIC X-LIMIT:3",
+            &["EVENT_EARLY", "EVENT_A", "EVENT_B"],
+        );
+
+        assert_query_always_returns(
+            "X-CLASS:PUBLIC X-LIMIT:3 X-OFFSET:3",
+            &["EVENT_C", "EVENT_D", "EVENT_E"],
+        );
+
+        assert_query_always_returns("X-LIMIT:3", &["EVENT_EARLY", "EVENT_A", "EVENT_B"]);
+
+        assert_query_always_returns("X-LIMIT:3 X-OFFSET:3", &["EVENT_C", "EVENT_D", "EVENT_E"]);
+    }
+
+    #[test]
+    fn test_limit_breaks_dtstart_geo_dist_ties_by_uid() {
+        assert_query_always_returns(
+            "X-CLASS:PUBLIC X-LIMIT:3 X-OFFSET:3 X-ORDER-BY:DTSTART-GEO-DIST;51.5;-0.1",
+            &["EVENT_C", "EVENT_D", "EVENT_E"],
         );
     }
 
