@@ -76,6 +76,10 @@ A query that returns matching **Event Instances**, within an optional time range
 A RediCal-specific `X-` property that expresses one part of a query, such as a filter, a time bound, an order, or a limit.
 _Avoid_: Query parameter, filter argument
 
+**Query Group**:
+A bracketed set of **Query Properties** joined by `AND` or `OR`. Query Groups can nest.
+_Avoid_: Where group, grouped where property
+
 ## Housekeeping
 
 **Pruning**:

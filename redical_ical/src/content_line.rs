@@ -1,4 +1,4 @@
-use nom::combinator::{cut, map};
+use nom::combinator::{cut, map, recognize};
 use nom::error::context;
 use nom::multi::many0;
 use nom::sequence::preceded;
@@ -9,8 +9,8 @@ use crate::grammar::{colon, name, param, semicolon, tag, value, x_name};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    impl_icalendar_entity_traits, terminated_lookahead, ICalendarEntity, ParserInput, ParserResult,
-    RenderingContext,
+    impl_icalendar_entity_traits, terminated_at_property_head, ICalendarEntity, ParserError,
+    ParserInput, ParserResult, RenderingContext,
 };
 
 #[derive(Debug, Clone, Eq, PartialEq, Default, Ord, PartialOrd, Serialize, Deserialize)]
@@ -134,21 +134,7 @@ impl From<(&str, Vec<(&str, &str)>, &str)> for ContentLine {
 
 impl ICalendarEntity for ContentLine {
     fn parse_ical(input: ParserInput) -> ParserResult<Self> {
-        context(
-            "CONTENTLINE",
-            map(
-                (
-                    name,
-                    ContentLineParams::parse_ical,
-                    preceded(
-                        colon,
-                        terminated_lookahead(value, input.extra.terminating_property_lookahead()),
-                    ),
-                ),
-                ContentLine::from,
-            ),
-        )
-        .parse(input)
+        Self::parse_ical_with_name(name, input)
     }
 
     fn render_ical_with_context(&self, _context: Option<&RenderingContext>) -> String {
@@ -163,29 +149,7 @@ impl ICalendarEntity for ContentLine {
 impl ContentLine {
     pub fn parse_ical_for_x_property() -> impl FnMut(ParserInput) -> ParserResult<Self> {
         move |input: ParserInput| {
-            let (remaining, value) = context(
-                "X",
-                context(
-                    "CONTENTLINE",
-                    map(
-                        (
-                            x_name,
-                            ContentLineParams::parse_ical,
-                            preceded(
-                                colon,
-                                terminated_lookahead(
-                                    value,
-                                    input.extra.terminating_property_lookahead(),
-                                ),
-                            ),
-                        ),
-                        ContentLine::from,
-                    ),
-                ),
-            )
-            .parse(input)?;
-
-            Ok((remaining, value))
+            context("X", |input| Self::parse_ical_with_name(x_name, input)).parse(input)
         }
     }
 
@@ -193,31 +157,41 @@ impl ContentLine {
         property_name: &'static str,
     ) -> impl FnMut(ParserInput) -> ParserResult<Self> {
         move |input: ParserInput| {
-            let (remaining, value) = context(
-                property_name,
-                context(
-                    "CONTENTLINE",
-                    map(
-                        (
-                            tag(property_name),
-                            ContentLineParams::parse_ical,
-                            preceded(
-                                colon,
-                                terminated_lookahead(
-                                    value,
-                                    input.extra.terminating_property_lookahead(),
-                                ),
-                            ),
-                        ),
-                        ContentLine::from,
-                    ),
-                ),
-            )
-            .parse(input)?;
-
-            Ok((remaining, value))
+            context(property_name, |input| {
+                Self::parse_ical_with_name(tag(property_name), input)
+            })
+            .parse(input)
         }
     }
+
+    fn parse_ical_with_name<'a, N>(name_parser: N, input: ParserInput<'a>) -> ParserResult<'a, Self>
+    where
+        N: Parser<ParserInput<'a>, Output = ParserInput<'a>, Error = ParserError<'a>>,
+    {
+        context(
+            "CONTENTLINE",
+            map(
+                (
+                    name_parser,
+                    ContentLineParams::parse_ical,
+                    preceded(colon, terminated_at_property_head(value)),
+                ),
+                ContentLine::from,
+            ),
+        )
+        .parse(input)
+    }
+}
+
+/// Parses a property head: a name from `name_parser`, any params, and `:`. A head never
+/// includes the value.
+pub(crate) fn property_head<'a, N>(
+    name_parser: N,
+) -> impl Parser<ParserInput<'a>, Output = ParserInput<'a>, Error = ParserError<'a>>
+where
+    N: Parser<ParserInput<'a>, Output = ParserInput<'a>, Error = ParserError<'a>>,
+{
+    recognize((name_parser, ContentLineParams::parse_ical, colon))
 }
 
 impl ContentLine {

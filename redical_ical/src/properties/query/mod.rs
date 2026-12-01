@@ -1,10 +1,9 @@
 use std::str::FromStr;
 
 use nom::branch::alt;
-use nom::combinator::{all_consuming, eof, map, opt, recognize};
-use nom::error::context;
-use nom::multi::{many1, separated_list1};
-use nom::sequence::{pair, preceded};
+use nom::combinator::{all_consuming, map, opt, peek, recognize, value, verify};
+use nom::multi::{many0, separated_list1};
+use nom::sequence::preceded;
 use nom::Parser;
 
 pub mod where_properties_group;
@@ -22,7 +21,8 @@ pub mod x_tzid;
 pub mod x_uid;
 pub mod x_until;
 
-use crate::grammar::{contentline, tag, wsp, wsp_1_1};
+use crate::content_line::property_head;
+use crate::grammar::{iana_token, tag, wsp};
 
 pub use where_properties_group::{GroupedWhereProperty, WherePropertiesGroup};
 pub use x_categories::{XCategoriesProperty, XCategoriesPropertyParams};
@@ -41,7 +41,8 @@ pub use x_until::{XUntilProperty, XUntilPropertyParams};
 
 use crate::values::where_operator::WhereOperator;
 use crate::{
-    convert_error, ICalendarEntity, ParserContext, ParserInput, ParserResult, RenderingContext,
+    convert_error, ICalendarEntity, ParserContext, ParserError, ParserInput, ParserResult,
+    RenderingContext,
 };
 
 #[derive(Debug, Eq, PartialEq, Clone)]
@@ -62,53 +63,80 @@ pub enum QueryProperty {
     WherePropertiesGroup(WherePropertiesGroup),
 }
 
+/// The property names that `QueryProperty::parse_ical` and `GroupedWhereProperty::parse_ical`
+/// accept. The `-NOT` forms are left out, so a head parser must match them separately.
+pub(crate) const QUERY_PROPERTY_NAMES: &[&str] = &[
+    "X-OFFSET",
+    "X-LIMIT",
+    "X-DISTINCT",
+    "X-FROM",
+    "X-UNTIL",
+    "X-TZID",
+    "X-ORDER-BY",
+    "X-UID",
+    "X-CATEGORIES",
+    "X-LOCATION-TYPE",
+    "X-RELATED-TO",
+    "X-GEO",
+    "X-CLASS",
+];
+
 impl QueryProperty {
-    pub fn parser_context_property_lookahead(input: ParserInput) -> ParserResult<ParserInput> {
-        context(
-            "QUERY PARSER CONTEXT",
-            recognize(preceded(
-                opt(wsp_1_1),
-                alt((
-                    // Terminate on operator and opening bracket (grouped where property)
-                    // e.g. `OR (` or `AND (`
-                    recognize((WhereOperator::parse_ical, opt(wsp), tag("("))),
-                    // Terminate on multiple opening brackets (grouped where property)
-                    // e.g. `( ((`
-                    recognize((
-                        opt(wsp),
-                        tag("("),
-                        opt(wsp),
-                        GroupedWhereProperty::parse_ical,
-                    )),
-                    // Terminate on closing bracket(s) found followed by:
-                    // * End of line
-                    // * Content line
-                    // * Opening bracket (grouped where property)
-                    recognize(pair(
-                        many1(recognize(pair(tag(")"), opt(wsp)))),
-                        alt((
-                            recognize(preceded(
-                                opt(wsp),
-                                alt((
-                                    recognize(WhereOperator::parse_ical),
-                                    recognize(contentline),
-                                    recognize(GroupedWhereProperty::parse_ical),
-                                )),
-                            )),
-                            eof,
-                        )),
-                    )),
-                    // Terminate on grouped where property
-                    // e.g. `(X-CATEGORY:ONE)`
-                    recognize(GroupedWhereProperty::parse_ical),
-                    // Terminate on query property
-                    // e.g. `X-CATEGORY:ONE`
-                    recognize(QueryProperty::parse_ical),
-                )),
-            )),
-        )
+    /// Checks whether a free-text value ends here, at whitespace or a `)`.
+    ///
+    /// Inside a Query Group, a `)` ends the value when the value's own brackets are balanced, so
+    /// the `)` closes the group. Outside a Query Group, `)` is literal text (ADR 0002).
+    pub(crate) fn boundary_lookahead(
+        input: ParserInput,
+        brackets_balanced: bool,
+    ) -> ParserResult<()> {
+        let closes_query_group = |input| {
+            if !brackets_balanced {
+                return Err(nom::Err::Error(ParserError::new(
+                    String::from("brackets in the value are not balanced"),
+                    input,
+                )));
+            }
+
+            value((), (opt(wsp), inside_query_group, tag(")"))).parse(input)
+        };
+
+        alt((
+            value((), preceded(wsp, Self::parse_head)),
+            closes_query_group,
+        ))
         .parse(input)
     }
+
+    /// Parses the head of a query property: an optional `AND` or `OR`, any number of `(`, a
+    /// name from `QUERY_PROPERTY_NAMES` with an optional `-NOT`, any params, and `:`.
+    fn parse_head(input: ParserInput) -> ParserResult<ParserInput> {
+        let is_query_property_name = |name: &ParserInput| {
+            let name = name.fragment();
+            let name = name.strip_suffix("-NOT").unwrap_or(name);
+
+            QUERY_PROPERTY_NAMES.contains(&name)
+        };
+
+        recognize((
+            opt((WhereOperator::parse_ical, alt((wsp, peek(tag("(")))))),
+            many0((opt(wsp), tag("("))),
+            opt(wsp),
+            property_head(verify(iana_token, is_query_property_name)),
+        ))
+        .parse(input)
+    }
+}
+
+fn inside_query_group(input: ParserInput) -> ParserResult<()> {
+    if where_properties_group::CURRENT_NESTED_DEPTH.get() == 0 {
+        return Err(nom::Err::Error(ParserError::new(
+            String::from("not inside a Query Group"),
+            input,
+        )));
+    }
+
+    Ok((input, ()))
 }
 
 impl ICalendarEntity for QueryProperty {
@@ -121,6 +149,7 @@ impl ICalendarEntity for QueryProperty {
             map(XUntilProperty::parse_ical, Self::XUntil),
             map(XTzidProperty::parse_ical, Self::XTzid),
             map(XOrderByProperty::parse_ical, Self::XOrderBy),
+            map(XUIDProperty::parse_ical, Self::XUID),
             map(XCategoriesProperty::parse_ical, Self::XCategories),
             map(XLocationTypeProperty::parse_ical, Self::XLocationType),
             map(XRelatedToProperty::parse_ical, Self::XRelatedTo),
@@ -228,8 +257,11 @@ impl FromStr for QueryProperties {
 mod tests {
     use super::*;
 
-    use crate::tests::assert_parser_output;
+    use crate::tests::{assert_parser_output, missing_variants};
+    use crate::values::list::List;
+    use crate::values::text::Text;
 
+    use std::collections::HashSet;
     use std::str::FromStr;
 
     #[test]
@@ -355,6 +387,254 @@ mod tests {
                 " DESCRIPTION:Description text",
                 QueryProperty::XGeo(XGeoProperty::from_str("X-GEO:48.85299;2.36885").unwrap()),
             ),
+        );
+
+        assert_parser_output!(
+            QueryProperty::parse_ical("X-UID:a,b DESCRIPTION:Description text".into()),
+            (
+                " DESCRIPTION:Description text",
+                QueryProperty::XUID(XUIDProperty::from_str("X-UID:a,b").unwrap()),
+            ),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_top_level_x_uid() {
+        assert_eq!(
+            QueryProperties::from_str("X-UID:a,b X-LIMIT:5"),
+            Ok(QueryProperties(vec![
+                QueryProperty::XUID(XUIDProperty::from_str("X-UID:a,b").unwrap()),
+                QueryProperty::XLimit(XLimitProperty::from_str("X-LIMIT:5").unwrap()),
+            ])),
+        );
+
+        assert_eq!(
+            QueryProperties::from_str("X-UID-NOT:a"),
+            Ok(QueryProperties(vec![QueryProperty::XUID(
+                XUIDProperty::from_str("X-UID-NOT:a").unwrap()
+            )])),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_query_group_as_the_whole_query() {
+        assert_eq!(
+            QueryProperties::from_str("(X-CATEGORIES:A)").map(|query| query.render_ical()),
+            Ok(String::from("(X-CATEGORIES;OP=AND:A)")),
+        );
+
+        assert_eq!(
+            QueryProperties::from_str("(X-UID:a)").map(|query| query.render_ical()),
+            Ok(String::from("(X-UID:a)")),
+        );
+
+        assert_eq!(
+            QueryProperties::from_str("(X-CATEGORIES:A B)").map(|query| query.render_ical()),
+            Ok(String::from("(X-CATEGORIES;OP=AND:A B)")),
+        );
+    }
+
+    fn x_categories(category: &str) -> XCategoriesProperty {
+        XCategoriesProperty {
+            params: XCategoriesPropertyParams::default(),
+            categories: List::from(vec![Text(String::from(category))]),
+            negated: false,
+        }
+    }
+
+    #[test]
+    fn query_properties_from_str_with_property_name_inside_a_category() {
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:MAX-LIMIT:5"),
+            Ok(QueryProperties(vec![QueryProperty::XCategories(
+                x_categories("MAX-LIMIT:5")
+            )])),
+        );
+
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:FOO-X-CLASS:PUBLIC"),
+            Ok(QueryProperties(vec![QueryProperty::XCategories(
+                x_categories("FOO-X-CLASS:PUBLIC")
+            )])),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_malformed_property_after_a_category() {
+        let result = QueryProperties::from_str("X-CATEGORIES:foo X-LIMIT:abc");
+
+        assert!(
+            result
+                .as_ref()
+                .is_err_and(|error| error.contains("X-LIMIT")),
+            "expected an error at X-LIMIT, got {result:?}",
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_brackets_inside_a_category() {
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:Fun (for kids) Time:10"),
+            Ok(QueryProperties(vec![QueryProperty::XCategories(
+                x_categories("Fun (for kids) Time:10")
+            )])),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_operator_and_brackets_inside_a_category() {
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:A OR (B) X-CLASS:PUBLIC"),
+            Ok(QueryProperties(vec![
+                QueryProperty::XCategories(x_categories("A OR (B)")),
+                QueryProperty::XClass(XClassProperty::from_str("X-CLASS:PUBLIC").unwrap()),
+            ])),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_balanced_brackets_inside_a_query_group() {
+        assert_eq!(
+            QueryProperties::from_str("(X-CATEGORIES:Fun (for kids))"),
+            Ok(QueryProperties(vec![QueryProperty::WherePropertiesGroup(
+                WherePropertiesGroup {
+                    properties: vec![GroupedWhereProperty::XCategories(
+                        None,
+                        x_categories("Fun (for kids)"),
+                    )],
+                }
+            )])),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_balanced_brackets_in_each_category_inside_a_query_group() {
+        assert_eq!(
+            QueryProperties::from_str("(X-CATEGORIES:Fun (for kids),Art (paint))")
+                .map(|query| query.render_ical()),
+            Ok(String::from(
+                "(X-CATEGORIES;OP=AND:Art (paint),Fun (for kids))"
+            )),
+        );
+    }
+
+    #[test]
+    fn query_properties_from_str_with_unbalanced_bracket_inside_a_query_group() {
+        assert!(QueryProperties::from_str("(X-CATEGORIES:Smile :))").is_err());
+    }
+
+    #[test]
+    fn query_properties_from_str_with_closing_bracket_outside_a_query_group() {
+        assert_eq!(
+            QueryProperties::from_str("X-CATEGORIES:Smile :)"),
+            Ok(QueryProperties(vec![QueryProperty::XCategories(
+                x_categories("Smile :)")
+            )])),
+        );
+    }
+
+    crate::tests::define_variant_names!(
+        QueryProperty,
+        QUERY_VARIANTS,
+        query_variant_of,
+        [
+            XOffset,
+            XLimit,
+            XDistinct,
+            XFrom,
+            XUntil,
+            XTzid,
+            XOrderBy,
+            XUID,
+            XCategories,
+            XLocationType,
+            XRelatedTo,
+            XGeo,
+            XClass,
+            WherePropertiesGroup,
+        ]
+    );
+
+    crate::tests::define_variant_names!(
+        GroupedWhereProperty,
+        GROUPED_VARIANTS,
+        grouped_variant_of,
+        [
+            XUID,
+            XGeo,
+            XClass,
+            XRelatedTo,
+            XCategories,
+            XLocationType,
+            WherePropertiesGroup,
+        ]
+    );
+
+    fn sample_value(property_name: &str) -> &'static str {
+        match property_name {
+            "X-OFFSET" | "X-LIMIT" => "5",
+            "X-DISTINCT" => "UID",
+            "X-FROM" | "X-UNTIL" => "19960401T150000Z",
+            "X-TZID" => "UTC",
+            "X-ORDER-BY" => "DTSTART",
+            "X-GEO" => "48.85299;2.36885",
+            "X-CLASS" => "PUBLIC",
+            _ => "value",
+        }
+    }
+
+    // Each name must parse to its own variant, and every variant must be reached, both at the top
+    // level and inside a Query Group. So a variant that `parse_ical` accepts fails this test until
+    // its name is in `QUERY_PROPERTY_NAMES`.
+    #[test]
+    fn query_property_names_cover_every_variant() {
+        let mut seen_query_variants = HashSet::new();
+        let mut seen_grouped_variants = HashSet::new();
+
+        // A Query Group has no name, so reach its variants with a nested group.
+        let nested_group = QueryProperty::from_str("(())").unwrap();
+
+        seen_query_variants.insert(query_variant_of(&nested_group));
+
+        if let QueryProperty::WherePropertiesGroup(group) = &nested_group {
+            for grouped_property in &group.properties {
+                seen_grouped_variants.insert(grouped_variant_of(grouped_property));
+            }
+        }
+
+        for name in QUERY_PROPERTY_NAMES {
+            let input = format!("{name}:{}", sample_value(name));
+
+            let property = QueryProperty::from_str(&input)
+                .unwrap_or_else(|error| panic!("{input} does not parse: {error}"));
+
+            let rendered = property.render_ical();
+
+            assert!(
+                rendered.starts_with(&format!("{name}:"))
+                    || rendered.starts_with(&format!("{name};")),
+                "{input} renders as {rendered}",
+            );
+
+            seen_query_variants.insert(query_variant_of(&property));
+
+            if let Ok(QueryProperty::WherePropertiesGroup(group)) =
+                QueryProperty::from_str(&format!("({input})"))
+            {
+                for grouped_property in &group.properties {
+                    seen_grouped_variants.insert(grouped_variant_of(grouped_property));
+                }
+            }
+        }
+
+        assert_eq!(
+            missing_variants(QUERY_VARIANTS, &seen_query_variants),
+            Vec::<&str>::new(),
+        );
+
+        assert_eq!(
+            missing_variants(GROUPED_VARIANTS, &seen_grouped_variants),
+            Vec::<&str>::new(),
         );
     }
 

@@ -2540,6 +2540,55 @@ mod integration {
             ],
         );
 
+        // Assert top-level X-UID query (no surrounding brackets)
+        query_calendar_and_assert_matching_events!(
+            connection,
+            "TEST_CALENDAR_UID",
+            [
+                "X-UID:EVENT_IN_CHELTENHAM_TUE_THU,EVENT_IN_READING_TUE_THU",
+                "X-LIMIT:50",
+                "X-OFFSET:0",
+                "X-TZID:Europe/Vilnius",
+                "X-ORDER-BY:DTSTART-GEO-DIST;51.55577390;-1.77971760",
+            ],
+            [
+                [
+                    [
+                        "DTSTART;TZID=Europe/Vilnius:20201231T200000",
+                        "X-GEO-DIST:56.538417KM",
+                    ],
+                    [
+                        "DTEND;TZID=Europe/Vilnius:20201231T203000",
+                        "DTSTART;TZID=Europe/Vilnius:20201231T200000",
+                        "GEO:51.45442303961853;-0.9792277140273513",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                        "SUMMARY:Event in Reading on Tuesdays and Thursdays at 6:00PM",
+                        "UID:EVENT_IN_READING_TUE_THU",
+                    ],
+                ],
+                [
+                    [
+                        "DTSTART;TZID=Europe/Vilnius:20201231T203000",
+                        "X-GEO-DIST:43.390803KM",
+                    ],
+                    [
+                        "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
+                        "CLASS:PUBLIC",
+                        "DTEND;TZID=Europe/Vilnius:20201231T210000",
+                        "DTSTART;TZID=Europe/Vilnius:20201231T203000",
+                        "GEO:51.89936851432488;-2.078357552295971",
+                        "LAST-MODIFIED:20210501T090000Z",
+                        "LOCATION-TYPE:HALL",
+                        "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                        "RRULE:BYDAY=TH,TU;COUNT=3;FREQ=WEEKLY;INTERVAL=1",
+                        "SUMMARY:Event in Cheltenham on Tuesdays and Thursdays at 6:30PM",
+                        "UID:EVENT_IN_CHELTENHAM_TUE_THU",
+                    ],
+                ],
+            ],
+        );
+
         // Assert comprehensive impossible query
         query_calendar_and_assert_matching_events!(
             connection,

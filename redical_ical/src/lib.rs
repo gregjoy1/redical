@@ -1,4 +1,4 @@
-use nom::Parser;
+use nom::{Input, Parser};
 use std::collections::BTreeSet;
 
 pub mod content_line;
@@ -134,31 +134,35 @@ pub enum ParserContext {
 impl Copy for ParserContext {}
 
 impl ParserContext {
-    fn terminating_property_lookahead(
-        &self,
-    ) -> impl FnMut(ParserInput) -> ParserResult<ParserInput> + '_ {
-        move |mut input: ParserInput| {
-            input.extra = ParserContext::None;
+    /// Parses the head of the property that ends a free-text value: whitespace (or a `)` in a
+    /// Query Group), a known property name, any params, and `:`. It never parses the value, so
+    /// each check stays short (ADR 0002).
+    ///
+    /// `brackets_balanced` says whether the `(` and `)` in the value so far are balanced.
+    fn property_head_lookahead(
+        self,
+        input: ParserInput,
+        brackets_balanced: bool,
+    ) -> ParserResult<()> {
+        use grammar::{iana_token, wsp, wsp_1_1};
+        use nom::combinator::value;
+        use nom::sequence::preceded;
+        use properties::event::EventProperty;
+        use properties::query::QueryProperty;
 
-            use grammar::{contentline, wsp};
-            use nom::combinator::recognize;
-            use nom::error::context;
-            use nom::sequence::preceded;
-            use properties::event::EventProperty;
-            use properties::query::QueryProperty;
+        match self {
+            ParserContext::Event => preceded(wsp_1_1, EventProperty::parse_head).parse(input),
 
-            match self {
-                ParserContext::Event => EventProperty::parser_context_property_lookahead(input),
+            ParserContext::Query => QueryProperty::boundary_lookahead(input, brackets_balanced),
 
-                ParserContext::Query => QueryProperty::parser_context_property_lookahead(input),
-
-                _ => context(
-                    "UNDEFINED PARSER CONTEXT",
-                    recognize(preceded(wsp, contentline)),
-                )
-                .parse(input),
+            ParserContext::None => {
+                value((), preceded(wsp, content_line::property_head(iana_token))).parse(input)
             }
         }
+    }
+
+    fn is_boundary_char(self, char: char) -> bool {
+        grammar::is_wsp_char(char) || (self == ParserContext::Query && char == ')')
     }
 }
 
@@ -258,76 +262,73 @@ where
     }
 }
 
-/// A parser that greedily matches from the primary parser, then finds the earliest match from the
-/// lookahead parser and returns the shortest result.
+/// Runs `value_parser` on a free-text value that ends at the next property head (ADR 0002).
 ///
-/// # Arguments
-/// * `first` The first parser to apply.
-/// * `second` The lookahead parser to terminate at.
+/// Only a grapheme that starts with a boundary char can start a head, so only those positions
+/// are checked. The earliest head found is the boundary. Then `value_parser` runs once on the
+/// input before the boundary, and the rest of the input is returned from the boundary.
 ///
-/// ```rust
-/// use nom::{Err, error::ErrorKind, Needed};
-/// use nom::bytes::complete::tag;
-/// use nom::character::complete::alpha1;
-/// use redical_ical::terminated_lookahead;
-///
-/// let mut parser = terminated_lookahead(alpha1, tag("END"));
-///
-/// assert_eq!(parser("abcdefgEND"), Ok(("END", "abcdefg")));
-/// assert_eq!(parser("abcdefg END"), Ok((" END", "abcdefg")));
-/// assert_eq!(parser(""), Err(Err::Error(("", ErrorKind::Alpha))));
-/// assert_eq!(parser("123"), Err(Err::Error(("123", ErrorKind::Alpha))));
-/// ```
-pub fn terminated_lookahead<I, O, O2, E, F, F2>(
-    mut parser: F,
-    mut look_ahead_parser: F2,
-) -> impl FnMut(I) -> nom::IResult<I, O, E>
+/// To find out whether the value reaches the next candidate position, `value_parser` also runs
+/// on each stretch between candidates. This keeps parsing linear. It assumes no value token
+/// spans a boundary char, which holds for `grammar::value` and `values::text::text`.
+pub fn terminated_at_property_head<'a, O, F>(
+    mut value_parser: F,
+) -> impl FnMut(ParserInput<'a>) -> ParserResult<'a, O>
 where
-    O: std::fmt::Debug,
-    E: std::fmt::Debug,
-    I: Clone + UnicodeSegmentation + nom::Input + std::fmt::Debug + Copy,
-    F: nom::Parser<I, Output = O, Error = E>,
-    F2: nom::Parser<I, Output = O2, Error = E>,
+    F: Parser<ParserInput<'a>, Output = O, Error = ParserError<'a>>,
 {
-    move |input: I| {
-        let (remaining, output) = parser.parse(input)?;
+    move |input: ParserInput<'a>| {
+        let value_end = find_value_end(&mut value_parser, input);
 
-        let parser_max_index = input.input_len() - remaining.input_len();
-        let input_max_index = input.input_len();
+        let (unparsed, output) = value_parser.parse(input.take(value_end))?;
 
-        let max_index = std::cmp::max(input_max_index, parser_max_index);
+        Ok((input.take_from(value_end - unparsed.len()), output))
+    }
+}
 
-        let mut look_ahead_max_index = max_index;
+fn find_value_end<'a, O, F>(value_parser: &mut F, input: ParserInput<'a>) -> usize
+where
+    F: Parser<ParserInput<'a>, Output = O, Error = ParserError<'a>>,
+{
+    let context = input.extra;
 
-        for (index, _element) in input.wrapped_grapheme_indices(true) {
-            if index >= parser_max_index {
-                break;
+    // Slicing a `ParserInput` counts the lines it skips, so each slice starts from the previous
+    // candidate, not from the start of the input. This keeps the scan linear.
+    let mut stretch = input;
+    let mut stretch_start = 0;
+
+    // Counted as the scan goes, so the balance check never re-reads the value.
+    let mut open_brackets: usize = 0;
+
+    for (candidate, grapheme) in input.wrapped_grapheme_indices(true) {
+        if grapheme.starts_with(|char| context.is_boundary_char(char)) {
+            match value_parser.parse(stretch.take(candidate - stretch_start)) {
+                Ok((unparsed, _)) if unparsed.is_empty() => {}
+                Ok((unparsed, _)) => return candidate - unparsed.len(),
+                Err(_) => return stretch_start,
             }
 
-            let sliced_input = input.take_from(index).take(max_index - index);
+            stretch = stretch.take_from(candidate - stretch_start);
+            stretch_start = candidate;
 
-            if look_ahead_parser.parse(sliced_input).is_ok() {
-                look_ahead_max_index = index;
-
-                break;
+            if context
+                .property_head_lookahead(stretch, open_brackets == 0)
+                .is_ok()
+            {
+                return candidate;
             }
         }
 
-        // Return early if the parser terminates before the lookahead parser does (or at the same point).
-        if look_ahead_max_index >= max_index || look_ahead_max_index >= (input.input_len() - 1) {
-            return Ok((remaining, output));
+        match grapheme {
+            "(" => open_brackets += 1,
+            ")" => open_brackets = open_brackets.saturating_sub(1),
+            _ => {}
         }
+    }
 
-        // If the lookahead parser finds a match before the parser terminates, then we terminate
-        // the input to the point the lookahead parser matches, provide that to the parser so it
-        // does not overrun, then return the result and the remaining input sliced from the point
-        // of the lookahead parser match.
-        let look_ahead_restricted_input = input.take(look_ahead_max_index);
-
-        let (_, refined_output) = parser.parse(look_ahead_restricted_input)?;
-        let refined_remaining = input.take_from(look_ahead_max_index);
-
-        Ok((refined_remaining, refined_output))
+    match value_parser.parse(stretch) {
+        Ok((unparsed, _)) => input.len() - unparsed.len(),
+        Err(_) => stretch_start,
     }
 }
 
@@ -475,6 +476,36 @@ mod tests {
     }
 
     pub use assert_parser_output;
+
+    /// Defines `$all_variants`, the name of every variant of `$enum`, and `$variant_of`, which
+    /// returns the variant name of a value. The `match` in `$variant_of` is exhaustive, so a
+    /// new variant fails to compile until it is listed here.
+    #[macro_export]
+    macro_rules! define_variant_names {
+        ($enum:ident, $all_variants:ident, $variant_of:ident, [$($variant:ident),* $(,)?]) => {
+            const $all_variants: &[&str] = &[$(stringify!($variant)),*];
+
+            fn $variant_of(value: &$enum) -> &'static str {
+                match value {
+                    $($enum::$variant(..) => stringify!($variant),)*
+                }
+            }
+        };
+    }
+
+    pub use define_variant_names;
+
+    /// Returns the variants in `all_variants` that are not in `seen`.
+    pub fn missing_variants(
+        all_variants: &[&'static str],
+        seen: &std::collections::HashSet<&'static str>,
+    ) -> Vec<&'static str> {
+        all_variants
+            .iter()
+            .copied()
+            .filter(|variant| !seen.contains(variant))
+            .collect()
+    }
 
     #[macro_export]
     macro_rules! assert_parser_error {

@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::grammar::{colon, dquote, is_safe_char};
 use crate::{
-    impl_icalendar_entity_traits, terminated_lookahead, ICalendarEntity, ParserInput, ParserResult,
-    RenderingContext,
+    impl_icalendar_entity_traits, terminated_at_property_head, ICalendarEntity, ParserInput,
+    ParserResult, RenderingContext,
 };
 
 // text       = *(TSAFE-CHAR / ":" / DQUOTE / ESCAPED-CHAR)
@@ -84,10 +84,8 @@ impl ICalendarEntity for Text {
         Self: Sized,
     {
         map(
-            // Prevent greedily over consuming the text including following properties by looking
-            // ahead for properties relevant to the parsing context and terminating where they
-            // begin.
-            terminated_lookahead(text, input.extra.terminating_property_lookahead()),
+            // Spaces are text, so the value ends at the next property head instead (ADR 0002).
+            terminated_at_property_head(text),
             |value| Self(value.to_string()),
         )
         .parse(input)

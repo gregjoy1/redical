@@ -154,7 +154,7 @@ redical/                              # Workspace root
 - `redical_core/src/geo_index.rs`: Geospatial index (`rstar` R-tree)
 
 **Parsing Foundations:**
-- `redical_ical/src/lib.rs`: `ICalendarEntity`, `ICalendarComponent`, `ParserInput`, `ParserResult`, `ParserError`, `map_err`, `terminated_lookahead`, `impl_icalendar_entity_traits!` macro
+- `redical_ical/src/lib.rs`: `ICalendarEntity`, `ICalendarComponent`, `ParserInput`, `ParserResult`, `ParserError`, `map_err`, `terminated_at_property_head`, `impl_icalendar_entity_traits!` macro
 - `redical_ical/src/grammar.rs`: Fundamental nom combinators used by all property parsers
 
 **Persistence:**
