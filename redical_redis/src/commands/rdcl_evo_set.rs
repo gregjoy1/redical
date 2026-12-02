@@ -163,8 +163,10 @@ fn store_override(
         }
     }
 
+    let update_indexes = calendar.indexes_active;
+
     Arc::make_mut(calendar)
-        .change_event_overrides(event_uid, &[override_timestamp], |event, update_indexes| {
+        .change_event_overrides(event_uid, &[override_timestamp], |event| {
             event.override_occurrence(event_occurrence_override, update_indexes)
         })
         .map_err(RedisError::String)?;

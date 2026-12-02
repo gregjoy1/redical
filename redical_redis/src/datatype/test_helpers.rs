@@ -88,8 +88,10 @@ pub fn add_test_override(calendar: &mut Calendar, event_uid: &str, date_string: 
 
     let timestamp = event_occurrence_override.get_dtstart_timestamp().unwrap();
 
+    let update_indexes = calendar.indexes_active;
+
     calendar
-        .change_event_overrides(event_uid, &[timestamp], |event, update_indexes| {
+        .change_event_overrides(event_uid, &[timestamp], |event| {
             event.override_occurrence(&event_occurrence_override, update_indexes)
         })
         .unwrap();

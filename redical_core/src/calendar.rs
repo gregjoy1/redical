@@ -95,8 +95,9 @@ impl Calendar {
         self.events.remove(event_uid)
     }
 
-    /// Runs `change` on one Event in place, then updates the Calendar indexes. `change` gets
-    /// whether the indexes are active, and must add or remove Overrides only at `timestamps`.
+    /// Runs `change` on one Event in place, then updates the Calendar indexes. `change` must add
+    /// or remove Overrides only at `timestamps`. It must update the Event's indexes only when
+    /// `indexes_active` is set.
     ///
     /// The Event is copied only if a query shares it. Only the index terms that name one of the
     /// timestamps are diffed, so the cost does not grow with the Event's other Overrides.
@@ -104,7 +105,7 @@ impl Calendar {
         &mut self,
         event_uid: &str,
         timestamps: &[i64],
-        change: impl FnOnce(&mut Event, bool) -> Result<T, String>,
+        change: impl FnOnce(&mut Event) -> Result<T, String>,
     ) -> Result<T, String> {
         let indexes_active = self.indexes_active;
 
@@ -115,7 +116,7 @@ impl Calendar {
         let event = Arc::make_mut(event);
 
         if !indexes_active {
-            return change(event, false);
+            return change(event);
         }
 
         let categories = touched_terms(&event.indexed_categories, timestamps);
@@ -124,7 +125,7 @@ impl Calendar {
         let geo = touched_terms(&event.indexed_geo, timestamps);
         let class = touched_terms(&event.indexed_class, timestamps);
 
-        let result = change(event, true)?;
+        let result = change(event)?;
 
         let categories = touched_terms_diff(categories, &event.indexed_categories, timestamps);
         let location_type =

@@ -219,17 +219,12 @@ mod tests {
     fn pruning_several_overrides_leaves_the_indexes_equal_to_a_full_rebuild() {
         let mut calendar = build_indexed_test_calendar();
 
-        let event_occurrence_override = EventOccurrenceOverride::parse_ical(
+        add_test_override(
+            &mut calendar,
+            "EVENT_UID",
             "19700115T000500Z",
-            "CATEGORIES:CATEGORY_FOUR GEO:40.7;-74.0 LAST-MODIFIED:19700101T020500Z",
-        )
-        .unwrap();
-
-        calendar
-            .change_event_overrides("EVENT_UID", &[1209900], |event, update_indexes| {
-                event.override_occurrence(&event_occurrence_override, update_indexes)
-            })
-            .unwrap();
+            "CATEGORIES:CATEGORY_FOUR GEO:40.7;-74.0",
+        );
 
         let mut calendar = Arc::new(calendar);
 
