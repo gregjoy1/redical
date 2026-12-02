@@ -40,7 +40,7 @@ const EVENTS_PER_SAMPLE: usize = 20;
 // Each Redis sample measures up to this many Overrides and index terms in each measured Event.
 const MAX_NESTED_ITEMS_PER_EVENT_PER_SAMPLE: usize = 4;
 
-// An `Arc` allocation holds a strong and a weak count ahead of the Calendar.
+// An `Arc` allocation holds a strong and a weak count ahead of its value.
 const ARC_COUNTS_SIZE: usize = 2 * size_of::<usize>();
 
 /// Estimate the heap bytes of a stored key: the `Box` that holds the `Arc`, the `Arc` counts, and
@@ -168,7 +168,8 @@ impl EventsEstimate {
         event_indexes.add(&event.indexed_geo);
         event_indexes.add(&event.indexed_class);
 
-        self.shape_bytes += size_of::<Event>()
+        self.shape_bytes += ARC_COUNTS_SIZE
+            + size_of::<Event>()
             + key
             + overrides
             + exdates
@@ -459,11 +460,21 @@ mod tests {
         calendar
     }
 
+    // `Calendar::clone` shares the Events, so copy each Event and rebuild the indexes to measure
+    // every byte the Calendar holds.
     fn measured_heap_size(calendar: &Calendar) -> usize {
         let mut cloned = None;
 
         net_bytes_allocated_during(|| {
-            cloned = Some(calendar.clone());
+            let mut copy = calendar.clone();
+
+            for event in copy.events.values_mut() {
+                *event = Arc::new(event.as_ref().clone());
+            }
+
+            copy.validate_and_rebuild_indexes().unwrap();
+
+            cloned = Some(copy);
         })
     }
 

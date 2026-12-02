@@ -6,7 +6,8 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-serde = { workspace = true }
+# `rc` serializes `Arc<Event>` as the plain Event, so the raw RDB dump stays the same.
+serde = { workspace = true, features = ["rc"] }
 rrule = { version = "0.14", features = ["serde", "exrule"] }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
