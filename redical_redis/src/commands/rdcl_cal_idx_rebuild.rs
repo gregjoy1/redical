@@ -55,28 +55,14 @@ fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString) -> Result<()
 #[cfg(test)]
 mod tests {
     use crate::datatype::test_helpers::{
-        add_test_override, build_indexed_test_calendar, index_contents,
+        add_test_override, build_indexed_test_calendar_with_overrides, index_contents,
     };
 
     use redical_core::Calendar;
 
     // Builds the indexes one write at a time, as the commands do.
     fn calendar_indexed_one_write_at_a_time() -> Calendar {
-        let mut calendar = build_indexed_test_calendar();
-
-        add_test_override(
-            &mut calendar,
-            "EVENT_UID",
-            "19700115T000500Z",
-            "CATEGORIES:CATEGORY_ONE RELATED-TO;RELTYPE=X-BOOKED:BOOKED_UID GEO:;",
-        );
-
-        add_test_override(
-            &mut calendar,
-            "EVENT_UID",
-            "19700122T000500Z",
-            "CLASS:PRIVATE LOCATION-TYPE:ONLINE,IN-PERSON",
-        );
+        let mut calendar = build_indexed_test_calendar_with_overrides();
 
         add_test_override(
             &mut calendar,
