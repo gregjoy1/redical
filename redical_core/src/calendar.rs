@@ -85,6 +85,22 @@ impl Calendar {
         self.events.get(event_uid).map(|event| event.as_ref())
     }
 
+    /// Returns the Event, or the error the commands reply with when no Event has the UID.
+    pub fn try_get_event(&self, event_uid: &str) -> Result<&Event, String> {
+        self.events
+            .get(event_uid)
+            .map(|event| event.as_ref())
+            .ok_or_else(|| missing_event_error(event_uid))
+    }
+
+    // Returns the Event to change in place, copying it first if a query shares it.
+    fn try_get_event_mut(&mut self, event_uid: &str) -> Result<&mut Event, String> {
+        self.events
+            .get_mut(event_uid)
+            .map(Arc::make_mut)
+            .ok_or_else(|| missing_event_error(event_uid))
+    }
+
     /// Stores the Event and returns the Event it replaces, if any.
     pub fn insert_event(&mut self, event: Event) -> Option<Arc<Event>> {
         self.events
@@ -109,11 +125,7 @@ impl Calendar {
     ) -> Result<T, String> {
         let indexes_active = self.indexes_active;
 
-        let Some(event) = self.events.get_mut(event_uid) else {
-            return Err(format!("No event with UID: '{event_uid}' found"));
-        };
-
-        let event = Arc::make_mut(event);
+        let event = self.try_get_event_mut(event_uid)?;
 
         if !indexes_active {
             return change(event);
@@ -157,11 +169,7 @@ impl Calendar {
     ) -> Result<Vec<(i64, EventOccurrenceOverride)>, String> {
         let indexes_active = self.indexes_active;
 
-        let Some(event) = self.events.get_mut(event_uid) else {
-            return Err(format!("No event with UID: '{event_uid}' found"));
-        };
-
-        let event = Arc::make_mut(event);
+        let event = self.try_get_event_mut(event_uid)?;
 
         let removed_overrides = timestamps
             .iter()
@@ -404,6 +412,10 @@ where
     *index(event) = Some(built_index);
 
     changed_terms
+}
+
+fn missing_event_error(event_uid: &str) -> String {
+    format!("No event with UID: '{event_uid}' found")
 }
 
 fn is_prunable(event: &Event, from: i64, until: i64) -> bool {

@@ -65,11 +65,9 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
         )));
     };
 
-    if calendar.get_event(&event_uid).is_none() {
-        return Err(RedisError::String(format!(
-            "No event with UID: '{event_uid}' found",
-        )));
-    }
+    calendar
+        .try_get_event(&event_uid)
+        .map_err(RedisError::String)?;
 
     // Spawn the process of parsing the query into it's own timeout enforced thread to guard
     // against malicious payloads intended to cause hangs.
@@ -147,11 +145,9 @@ fn store_override(
     override_timestamp: i64,
     event_occurrence_override: &EventOccurrenceOverride,
 ) -> Result<StoreOutcome, RedisError> {
-    let Some(event) = calendar.events.get(event_uid) else {
-        return Err(RedisError::String(format!(
-            "No event with UID: '{event_uid}' found",
-        )));
-    };
+    let event = calendar
+        .try_get_event(event_uid)
+        .map_err(RedisError::String)?;
 
     if let Some(existing_event_occurrence_override) = event.overrides.get(&override_timestamp) {
         if event_occurrence_override.last_modified
