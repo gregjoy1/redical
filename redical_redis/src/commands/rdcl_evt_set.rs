@@ -164,7 +164,7 @@ mod tests {
 
     use crate::core::{EventOccurrenceOverride, IndexedConclusion};
     use crate::datatype::test_helpers::{
-        add_test_override, assert_indexes_match_a_full_rebuild, build_indexed_test_calendar,
+        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar_with_overrides,
         build_test_calendar, index_contents,
     };
 
@@ -293,26 +293,6 @@ mod tests {
          LOCATION-TYPE:ONLINE \
          GEO:51.5;-0.1";
 
-    fn calendar_with_overrides() -> Calendar {
-        let mut calendar = build_indexed_test_calendar();
-
-        add_test_override(
-            &mut calendar,
-            "EVENT_UID",
-            "19700115T000500Z",
-            "CATEGORIES:CATEGORY_ONE RELATED-TO;RELTYPE=X-BOOKED:BOOKED_UID GEO:;",
-        );
-
-        add_test_override(
-            &mut calendar,
-            "EVENT_UID",
-            "19700122T000500Z",
-            "CLASS:PRIVATE LOCATION-TYPE:ONLINE,IN-PERSON",
-        );
-
-        calendar
-    }
-
     // The command validates the Event before it stores it.
     fn validated_event(uid: &str, ical: &str) -> Event {
         let mut event = Event::parse_ical(uid, ical).unwrap();
@@ -343,7 +323,7 @@ mod tests {
 
     #[test]
     fn unchanged_indexed_properties_keep_the_calendar_index_terms() {
-        let mut calendar = Arc::new(calendar_with_overrides());
+        let mut calendar = Arc::new(build_indexed_test_calendar_with_overrides());
 
         let held_by_query = Arc::clone(&calendar);
 
@@ -426,7 +406,7 @@ mod tests {
 
     #[test]
     fn unchanged_indexed_properties_keep_the_event_indexes() {
-        let mut calendar = Arc::new(calendar_with_overrides());
+        let mut calendar = Arc::new(build_indexed_test_calendar_with_overrides());
 
         let addresses_before = event_index_addresses(&calendar);
 
@@ -443,7 +423,7 @@ mod tests {
 
     #[test]
     fn changed_indexed_properties_leave_the_indexes_equal_to_a_full_rebuild() {
-        let mut calendar = Arc::new(calendar_with_overrides());
+        let mut calendar = Arc::new(build_indexed_test_calendar_with_overrides());
 
         store_event(
             &mut calendar,
@@ -461,7 +441,7 @@ mod tests {
 
     #[test]
     fn removed_indexed_properties_leave_the_indexes_equal_to_a_full_rebuild() {
-        let mut calendar = Arc::new(calendar_with_overrides());
+        let mut calendar = Arc::new(build_indexed_test_calendar_with_overrides());
 
         store_event(&mut calendar, &String::from("EVENT_UID"), updated_event("")).unwrap();
 
@@ -471,7 +451,7 @@ mod tests {
 
     #[test]
     fn new_event_leaves_the_indexes_equal_to_a_full_rebuild() {
-        let mut calendar = Arc::new(calendar_with_overrides());
+        let mut calendar = Arc::new(build_indexed_test_calendar_with_overrides());
 
         let event = validated_event(
             "NEW_EVENT_UID",
@@ -487,7 +467,7 @@ mod tests {
 
     #[test]
     fn newer_event_moves_the_overrides_of_an_unshared_event() {
-        let mut calendar = Arc::new(calendar_with_overrides());
+        let mut calendar = Arc::new(build_indexed_test_calendar_with_overrides());
 
         let overrides_before = first_override_address(&calendar);
 
@@ -503,7 +483,7 @@ mod tests {
 
     #[test]
     fn newer_event_copies_the_overrides_of_an_event_a_query_shares() {
-        let mut calendar = Arc::new(calendar_with_overrides());
+        let mut calendar = Arc::new(build_indexed_test_calendar_with_overrides());
 
         let held_by_query = Arc::clone(&calendar);
 
@@ -514,10 +494,13 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(held_by_query.events, calendar_with_overrides().events);
+        assert_eq!(
+            held_by_query.events,
+            build_indexed_test_calendar_with_overrides().events
+        );
         assert_eq!(
             index_contents(&held_by_query),
-            index_contents(&calendar_with_overrides())
+            index_contents(&build_indexed_test_calendar_with_overrides())
         );
         assert_ne!(
             first_override_address(&calendar),
