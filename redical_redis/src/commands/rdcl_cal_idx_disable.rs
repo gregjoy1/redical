@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use redis_module::{
     Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
 };
@@ -18,7 +20,7 @@ pub fn redical_calendar_idx_disable(ctx: &Context, args: Vec<RedisString>) -> Re
 
     let calendar_key = ctx.open_key_writable(&calendar_uid);
 
-    let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
+    let Some(calendar) = calendar_key.get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)? else {
         return Err(RedisError::String(format!(
             "No Calendar found on key: {calendar_uid}"
         )));
@@ -33,7 +35,7 @@ pub fn redical_calendar_idx_disable(ctx: &Context, args: Vec<RedisString>) -> Re
         return Ok(RedisValue::Bool(false));
     }
 
-    calendar.disable_indexes();
+    Arc::make_mut(calendar).disable_indexes();
 
     notify_keyspace_event(ctx, &calendar_uid)?;
 

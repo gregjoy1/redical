@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use lazy_static::lazy_static;
 use redis_module::{
     configuration::ConfigurationFlags, redis_module, Context, NotifyEvent, RedisGILGuard,
@@ -116,7 +118,7 @@ fn on_keyspace_event(ctx: &Context, event_type: NotifyEvent, event: &str, key: &
 
         if ctx
             .open_key(&calendar_uid)
-            .get_value::<core::Calendar>(&CALENDAR_DATA_TYPE)
+            .get_value::<Arc<core::Calendar>>(&CALENDAR_DATA_TYPE)
             .is_ok()
         {
             notify_rdcl_cal_del_keyspace_event(ctx, &calendar_uid);
