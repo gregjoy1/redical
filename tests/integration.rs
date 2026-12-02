@@ -2875,6 +2875,89 @@ mod integration {
         )
     }
 
+    fn test_calendar_index_rebuild_drops_location_type_of_events_deleted_while_disabled(
+        connection: &mut Connection,
+    ) -> Result<()> {
+        set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+
+        set_and_assert_event!(
+            connection,
+            "TEST_CALENDAR_UID",
+            "ONLINE_EVENT",
+            [
+                "SUMMARY:Online event",
+                "RRULE:COUNT=1;FREQ=WEEKLY;INTERVAL=1",
+                "DTSTART:20201231T183000Z",
+                "DTEND:20201231T190000Z",
+                "LAST-MODIFIED:20210501T090000Z",
+                "LOCATION-TYPE:ONLINE",
+            ],
+        );
+
+        set_and_assert_event!(
+            connection,
+            "TEST_CALENDAR_UID",
+            "HOTEL_EVENT",
+            [
+                "SUMMARY:Hotel event",
+                "RRULE:COUNT=1;FREQ=WEEKLY;INTERVAL=1",
+                "DTSTART:20201231T203000Z",
+                "DTEND:20201231T210000Z",
+                "LAST-MODIFIED:20210501T090000Z",
+                "LOCATION-TYPE:HOTEL",
+            ],
+        );
+
+        disable_calendar_indexes!(connection, "TEST_CALENDAR_UID", 1);
+
+        del_and_assert_event_deletion!(connection, "TEST_CALENDAR_UID", "HOTEL_EVENT", 1);
+
+        // Queries skip index entries for missing Events. Reusing the deleted UID makes a stale
+        // HOTEL entry visible in the query results.
+        set_and_assert_event!(
+            connection,
+            "TEST_CALENDAR_UID",
+            "HOTEL_EVENT",
+            [
+                "SUMMARY:Hall event",
+                "RRULE:COUNT=1;FREQ=WEEKLY;INTERVAL=1",
+                "DTSTART:20201231T203000Z",
+                "DTEND:20201231T210000Z",
+                "LAST-MODIFIED:20210501T090000Z",
+                "LOCATION-TYPE:HALL",
+            ],
+        );
+
+        rebuild_calendar_indexes!(connection, "TEST_CALENDAR_UID");
+
+        query_calendar_and_assert_matching_events!(
+            connection,
+            "TEST_CALENDAR_UID",
+            ["X-LOCATION-TYPE:HOTEL",],
+            [],
+        );
+
+        query_calendar_and_assert_matching_events!(
+            connection,
+            "TEST_CALENDAR_UID",
+            ["X-LOCATION-TYPE:ONLINE",],
+            [[
+                ["DTSTART:20201231T183000Z",],
+                [
+                    "DTEND:20201231T190000Z",
+                    "DTSTART:20201231T183000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "LOCATION-TYPE:ONLINE",
+                    "RRULE:COUNT=1;FREQ=WEEKLY;INTERVAL=1",
+                    "SUMMARY:Online event",
+                    "UID:ONLINE_EVENT",
+                ],
+            ],],
+        );
+
+        Ok(())
+    }
+
     fn test_rdb_save_load(connection: &mut Connection) -> Result<()> {
         set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
@@ -3485,6 +3568,7 @@ mod integration {
         test_calendar_event_instance_query,
         test_calendar_event_query,
         test_calendar_index_disable_rebuild,
+        test_calendar_index_rebuild_drops_location_type_of_events_deleted_while_disabled,
         test_rdb_save_load,
         test_rdb_load_redical_0_3_0_fixture,
         test_key_expire_eviction_keyspace_events,
