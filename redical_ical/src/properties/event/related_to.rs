@@ -163,7 +163,11 @@ impl RelatedToProperty {
     /// Returns the RELTYPE for this property, if not present we return the default
     /// `Reltype::Parent`.
     pub fn get_reltype(&self) -> Reltype {
-        self.params.reltype.to_owned().unwrap_or(Reltype::Parent)
+        self.reltype_or_default().to_owned()
+    }
+
+    fn reltype_or_default(&self) -> &Reltype {
+        self.params.reltype.as_ref().unwrap_or(&Reltype::Parent)
     }
 
     /// Returns a tuple pair comprised of the RELTYPE and UID defined in this property.
@@ -171,12 +175,7 @@ impl RelatedToProperty {
     // Index rebuilds call this for every RELATED-TO of every Override, so it renders each part
     // straight into its own String instead of cloning and formatting it.
     pub fn to_reltype_uid_pair(&self) -> (String, String) {
-        let reltype = match &self.params.reltype {
-            Some(reltype) => reltype.render_ical(),
-            None => Reltype::Parent.render_ical(),
-        };
-
-        (reltype, self.uid.0.clone())
+        (self.reltype_or_default().render_ical(), self.uid.0.clone())
     }
 }
 
