@@ -87,6 +87,18 @@ pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
     },
 );
 
+/// Borrows the `Arc<Calendar>` behind the value pointer Redis passes to a type callback.
+///
+/// # Safety
+///
+/// `value` must be a live, non-null value pointer of `CALENDAR_DATA_TYPE`, and Redis must not
+/// free it while the returned reference lives.
+unsafe fn stored_calendar<'a>(value: *const c_void) -> &'a Arc<Calendar> {
+    // SAFETY: every value of `CALENDAR_DATA_TYPE` is a `Box<Arc<Calendar>>` turned into a raw
+    // pointer, and the caller guarantees it is still live.
+    unsafe { &*(value as *const Arc<Calendar>) }
+}
+
 /// Redis RDB load callback. Deserializes a Calendar from the RDB snapshot,
 /// first attempting the envelope format, then falling back to a bare logical
 /// dump for backward compatibility.
@@ -192,7 +204,8 @@ pub(crate) fn load_from_legacy_logical_dump(bytes: &[u8]) -> Calendar {
 /// containing both the raw bincode dump (for fast reload on matching builds)
 /// and the logical dump (portable iCal representation for cross-version compatibility).
 pub unsafe extern "C" fn rdb_save(rdb: *mut raw::RedisModuleIO, value: *mut c_void) {
-    let calendar: &Calendar = unsafe { &*(value as *const Arc<Calendar>) };
+    // SAFETY: Redis passes the live value pointer of the key it saves.
+    let calendar: &Calendar = unsafe { stored_calendar(value) };
 
     let raw_dump = rdb_codec::encode(calendar).unwrap();
 
@@ -230,7 +243,8 @@ unsafe extern "C" fn mem_usage2(
     value: *const c_void,
     sample_size: usize,
 ) -> usize {
-    let calendar = unsafe { &*(value as *const Arc<Calendar>) };
+    // SAFETY: Redis passes the live value pointer of the key it measures.
+    let calendar = unsafe { stored_calendar(value) };
 
     mem_usage::estimate_stored_calendar_heap_size(calendar, sample_size)
 }
@@ -254,7 +268,8 @@ unsafe extern "C" fn copy(
     _tokey: *mut RedisModuleString,
     value: *const c_void,
 ) -> *mut c_void {
-    let calendar: &Calendar = unsafe { &*(value as *const Arc<Calendar>) };
+    // SAFETY: Redis passes the live value pointer of the source key.
+    let calendar: &Calendar = unsafe { stored_calendar(value) };
 
     let calendar_cloned = calendar.clone();
 
@@ -369,7 +384,10 @@ mod callback_tests {
         Box::into_raw(Box::new(Arc::new(calendar))).cast::<c_void>()
     }
 
-    fn stored_arc<'a>(value: *mut c_void) -> &'a mut Arc<Calendar> {
+    /// # Safety
+    ///
+    /// `value` must come from `store` or `copy` and not yet be freed.
+    unsafe fn stored_arc<'a>(value: *mut c_void) -> &'a mut Arc<Calendar> {
         unsafe { &mut *(value as *mut Arc<Calendar>) }
     }
 
@@ -383,12 +401,14 @@ mod callback_tests {
 
         let copied = unsafe { copy(null_mut(), null_mut(), source) };
 
-        assert!(!Arc::ptr_eq(stored_arc(source), stored_arc(copied)));
-        assert_eq!(**stored_arc(copied), build_test_calendar());
+        assert!(!Arc::ptr_eq(unsafe { stored_arc(source) }, unsafe {
+            stored_arc(copied)
+        }));
+        assert_eq!(**unsafe { stored_arc(copied) }, build_test_calendar());
 
-        remove_test_event(stored_arc(copied));
+        remove_test_event(unsafe { stored_arc(copied) });
 
-        assert_eq!(**stored_arc(source), build_test_calendar());
+        assert_eq!(**unsafe { stored_arc(source) }, build_test_calendar());
 
         unsafe {
             free(source);
@@ -400,7 +420,7 @@ mod callback_tests {
     fn free_keeps_the_calendar_alive_while_a_query_holds_it() {
         let stored = store(build_test_calendar());
 
-        let held_by_query = Arc::clone(stored_arc(stored));
+        let held_by_query = Arc::clone(unsafe { stored_arc(stored) });
 
         unsafe { free(stored) };
 
@@ -412,12 +432,12 @@ mod callback_tests {
     fn write_while_a_query_holds_the_calendar_leaves_the_query_view_unchanged() {
         let stored = store(build_test_calendar());
 
-        let held_by_query = Arc::clone(stored_arc(stored));
+        let held_by_query = Arc::clone(unsafe { stored_arc(stored) });
 
-        remove_test_event(stored_arc(stored));
+        remove_test_event(unsafe { stored_arc(stored) });
 
-        assert!(!Arc::ptr_eq(stored_arc(stored), &held_by_query));
-        assert!(stored_arc(stored).events.is_empty());
+        assert!(!Arc::ptr_eq(unsafe { stored_arc(stored) }, &held_by_query));
+        assert!(unsafe { stored_arc(stored) }.events.is_empty());
         assert_eq!(*held_by_query, build_test_calendar());
 
         unsafe { free(stored) };
