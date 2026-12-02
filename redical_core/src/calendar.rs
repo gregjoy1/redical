@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::inverted_index::{IndexedConclusion, InvertedCalendarIndex};
+use crate::inverted_index::{IndexedConclusion, InvertedCalendarIndex, InvertedEventIndex};
 
 use crate::utils::{KeyValuePair, UpdatedHashMapMembers};
 
@@ -92,6 +92,55 @@ impl Calendar {
 
     pub fn remove_event(&mut self, event_uid: &String) -> Option<Arc<Event>> {
         self.events.remove(event_uid)
+    }
+
+    /// Runs `change` on one Event in place, then updates the Calendar indexes. `change` gets
+    /// whether the indexes are active, and must add or remove Overrides only at `timestamps`.
+    ///
+    /// The Event is copied only if a query shares it. Only the index terms that name one of the
+    /// timestamps are diffed, so the cost does not grow with the Event's other Overrides.
+    pub fn change_event_overrides<T>(
+        &mut self,
+        event_uid: &str,
+        timestamps: &[i64],
+        change: impl FnOnce(&mut Event, bool) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let indexes_active = self.indexes_active;
+
+        let Some(event) = self.events.get_mut(event_uid) else {
+            return Err(format!("No event with UID: '{event_uid}' found"));
+        };
+
+        let event = Arc::make_mut(event);
+
+        if !indexes_active {
+            return change(event, false);
+        }
+
+        let categories = touched_terms(&event.indexed_categories, timestamps);
+        let location_type = touched_terms(&event.indexed_location_type, timestamps);
+        let related_to = touched_terms(&event.indexed_related_to, timestamps);
+        let geo = touched_terms(&event.indexed_geo, timestamps);
+        let class = touched_terms(&event.indexed_class, timestamps);
+
+        let result = change(event, true)?;
+
+        let categories = touched_terms_diff(categories, &event.indexed_categories, timestamps);
+        let location_type =
+            touched_terms_diff(location_type, &event.indexed_location_type, timestamps);
+        let related_to = touched_terms_diff(related_to, &event.indexed_related_to, timestamps);
+        let geo = touched_terms_diff(geo, &event.indexed_geo, timestamps);
+        let class = touched_terms_diff(class, &event.indexed_class, timestamps);
+
+        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid.to_owned(), self);
+
+        calendar_index_updater.update_indexed_categories(&categories)?;
+        calendar_index_updater.update_indexed_location_type(&location_type)?;
+        calendar_index_updater.update_indexed_related_to(&related_to)?;
+        calendar_index_updater.update_indexed_geo(&geo)?;
+        calendar_index_updater.update_indexed_class(&class)?;
+
+        Ok(result)
     }
 
     fn clear_indexes(&mut self) {
@@ -220,6 +269,38 @@ impl Calendar {
 
         Ok(pruned_events)
     }
+}
+
+fn touched_terms<K>(
+    index: &Option<InvertedEventIndex<K>>,
+    timestamps: &[i64],
+) -> Option<HashMap<K, IndexedConclusion>>
+where
+    K: std::hash::Hash + Clone + Eq,
+{
+    index
+        .as_ref()
+        .map(|index| index.terms_touching(timestamps, None))
+}
+
+fn touched_terms_diff<K>(
+    before: Option<HashMap<K, IndexedConclusion>>,
+    index: &Option<InvertedEventIndex<K>>,
+    timestamps: &[i64],
+) -> UpdatedHashMapMembers<K, IndexedConclusion>
+where
+    K: std::hash::Hash + Clone + Eq,
+{
+    let after = match &before {
+        Some(before) => index
+            .as_ref()
+            .map(|index| index.terms_touching(timestamps, Some(before))),
+
+        // The change built this index from scratch, so every term is new.
+        None => index.as_ref().map(|index| index.terms.clone()),
+    };
+
+    UpdatedHashMapMembers::new(before.as_ref(), after.as_ref())
 }
 
 fn is_prunable(event: &Event, from: i64, until: i64) -> bool {
