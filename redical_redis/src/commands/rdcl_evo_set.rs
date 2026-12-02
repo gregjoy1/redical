@@ -264,7 +264,91 @@ fn notify_keyspace_event(
 mod tests {
     use super::*;
 
-    use crate::datatype::test_helpers::build_test_calendar;
+    use crate::datatype::test_helpers::{
+        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar, build_test_calendar,
+        index_contents,
+    };
+
+    fn set_override(calendar: &mut Arc<Calendar>, date_string: &str, ical: &str) -> StoreOutcome {
+        let event_uid = String::from("EVENT_UID");
+        let event = calendar.get_event(&event_uid).unwrap().clone();
+
+        let event_occurrence_override = EventOccurrenceOverride::parse_ical(
+            date_string,
+            format!("{ical} LAST-MODIFIED:19700101T030000Z").as_str(),
+        )
+        .unwrap();
+
+        let override_timestamp = DateTime::from_str(date_string)
+            .unwrap()
+            .get_utc_timestamp(None);
+
+        store_override(
+            calendar,
+            &event_uid,
+            event,
+            override_timestamp,
+            &event_occurrence_override,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn adding_an_override_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(
+            &mut calendar,
+            "19700115T000500Z",
+            "CLASS:CONFIDENTIAL CATEGORIES:CATEGORY_TWO,CATEGORY_FOUR \
+             RELATED-TO;RELTYPE=SIBLING:SIBLING_UID LOCATION-TYPE:HYBRID GEO:40.7;-74.0",
+        );
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(index_contents(&calendar).contains(&String::from(
+            "categories CATEGORY_FOUR EVENT_UID Exclude[1209900]"
+        )));
+    }
+
+    #[test]
+    fn replacing_an_override_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(
+            &mut calendar,
+            "19700108T000500Z",
+            "CLASS:PUBLIC CATEGORIES:CATEGORY_ONE RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+        );
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(!index_contents(&calendar)
+            .iter()
+            .any(|entry| entry.contains("CATEGORY_THREE")));
+    }
+
+    #[test]
+    fn setting_an_override_leaves_a_query_view_and_its_indexes_unchanged() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+        let held_index_contents = index_contents(&held_by_query);
+
+        set_override(
+            &mut calendar,
+            "19700108T000500Z",
+            "CATEGORIES:CATEGORY_ONE LOCATION-TYPE:ONLINE",
+        );
+
+        assert_eq!(held_by_query.events, build_indexed_test_calendar().events);
+        assert_eq!(index_contents(&held_by_query), held_index_contents);
+        assert_ne!(index_contents(&calendar), held_index_contents);
+        assert!(Arc::ptr_eq(
+            &calendar.events["OTHER_EVENT_UID"],
+            &held_by_query.events["OTHER_EVENT_UID"],
+        ));
+    }
 
     fn store_override_last_modified_at(
         calendar: &mut Arc<Calendar>,

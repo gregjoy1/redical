@@ -431,9 +431,13 @@ where
     }
 
     pub fn remove_override(&mut self, timestamp: i64) {
+        self.remove_overrides(&[timestamp]);
+    }
+
+    pub fn remove_overrides(&mut self, timestamps: &[i64]) {
         self.terms.retain(|_removed_term, indexed_conclusion| {
             // Remove empty and redundant indexed conclusion (empty as in no exceptions).
-            !(indexed_conclusion.remove_exception(timestamp)
+            !(indexed_conclusion.remove_exceptions(timestamps)
                 && indexed_conclusion.is_empty_exclude())
         });
     }
@@ -502,6 +506,10 @@ where
         }
 
         Ok(self)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&K, &InvertedCalendarIndexTerm)> {
+        self.terms.iter()
     }
 
     /// Returns an indexed Event set that matches the given term.
@@ -888,6 +896,17 @@ impl IndexedConclusion {
                 Self::remove_from_exception_set(exceptions, exception)
             }
         }
+    }
+
+    /// Removes each timestamp from the exceptions and reports whether any was present.
+    pub fn remove_exceptions(&mut self, exceptions: &[i64]) -> bool {
+        let mut removed = false;
+
+        for exception in exceptions {
+            removed |= self.remove_exception(*exception);
+        }
+
+        removed
     }
 
     fn exception_set_contains(exceptions: &Option<HashSet<i64>>, exception: i64) -> bool {
