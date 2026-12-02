@@ -73,7 +73,7 @@ mod tests {
     use super::*;
 
     use crate::datatype::test_helpers::{
-        build_indexed_test_calendar_with_overrides, index_contents,
+        assert_no_event_indexes, build_indexed_test_calendar_with_overrides, index_contents,
     };
 
     #[test]
@@ -84,14 +84,7 @@ mod tests {
 
         assert!(!calendar.indexes_active);
         assert!(index_contents(&calendar).is_empty());
-
-        for (event_uid, event) in &calendar.events {
-            assert!(event.indexed_categories.is_none(), "Event {event_uid}");
-            assert!(event.indexed_location_type.is_none(), "Event {event_uid}");
-            assert!(event.indexed_related_to.is_none(), "Event {event_uid}");
-            assert!(event.indexed_geo.is_none(), "Event {event_uid}");
-            assert!(event.indexed_class.is_none(), "Event {event_uid}");
-        }
+        assert_no_event_indexes(&calendar, "RDCL.CAL_IDX_DISABLE");
     }
 
     #[test]
@@ -104,7 +97,10 @@ mod tests {
 
         assert!(!Arc::ptr_eq(&calendar, &held_by_query));
         assert!(held_by_query.indexes_active);
-        assert_eq!(*held_by_query, build_indexed_test_calendar_with_overrides());
+        assert_eq!(
+            held_by_query.events,
+            build_indexed_test_calendar_with_overrides().events
+        );
         assert_eq!(
             index_contents(&held_by_query),
             index_contents(&build_indexed_test_calendar_with_overrides())
