@@ -301,7 +301,10 @@ unsafe extern "C" fn copy(
 mod load_tests {
     use super::*;
 
-    use super::test_helpers::{build_test_calendar, fixture_path};
+    use super::test_helpers::{
+        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar_with_overrides,
+        build_test_calendar, fixture_path, index_contents,
+    };
 
     use pretty_assertions_sorted::assert_eq;
 
@@ -421,6 +424,29 @@ mod load_tests {
         assert_eq!(result.uid.uid.to_string(), "LOGICAL_DUMP_UID");
     }
 
+    // A loaded Calendar always has its indexes on, so the rule that a disabled Calendar's Events
+    // have no indexes holds for it.
+    #[test]
+    fn loading_a_calendar_saved_with_indexes_disabled_turns_them_on() {
+        let mut calendar = build_indexed_test_calendar_with_overrides();
+
+        calendar.disable_indexes();
+
+        for version in [Some(String::from(RAW_FORMAT_VERSION)), None] {
+            let envelope = RDBCalendarEnvelope {
+                version: version.clone(),
+                raw_dump: rdb_codec::encode(&calendar).unwrap(),
+                logical_dump: RDBCalendar::try_from(&calendar).unwrap(),
+            };
+
+            let result = load_from_envelope(envelope);
+
+            assert!(result.indexes_active, "version {version:?}");
+            assert!(!index_contents(&result).is_empty(), "version {version:?}");
+            assert_indexes_match_a_full_rebuild(&result);
+        }
+    }
+
     #[test]
     fn envelope_round_trip_produces_correct_calendar() {
         let calendar = build_test_calendar();
@@ -446,7 +472,10 @@ mod load_tests {
 mod callback_tests {
     use super::*;
 
-    use super::test_helpers::{build_indexed_test_calendar_with_overrides, build_test_calendar};
+    use super::test_helpers::{
+        assert_indexes_match_a_full_rebuild, assert_no_event_indexes,
+        build_indexed_test_calendar_with_overrides, build_test_calendar,
+    };
 
     use pretty_assertions_sorted::assert_eq;
 
@@ -479,6 +508,33 @@ mod callback_tests {
         remove_test_event(unsafe { stored_arc(copied) });
 
         assert_eq!(**unsafe { stored_arc(source) }, build_test_calendar());
+
+        unsafe {
+            free(source);
+            free(copied);
+        }
+    }
+
+    #[test]
+    fn copying_a_calendar_with_indexes_disabled_copies_no_event_indexes() {
+        let mut calendar = build_indexed_test_calendar_with_overrides();
+
+        calendar.disable_indexes();
+
+        let source = store(calendar);
+
+        let copied = unsafe { copy(null_mut(), null_mut(), source) };
+
+        let copied_calendar = unsafe { stored_arc(copied) };
+
+        assert!(!copied_calendar.indexes_active);
+        assert_no_event_indexes(copied_calendar, "COPY");
+
+        Arc::make_mut(copied_calendar)
+            .validate_and_rebuild_indexes()
+            .unwrap();
+
+        assert_indexes_match_a_full_rebuild(copied_calendar);
 
         unsafe {
             free(source);
