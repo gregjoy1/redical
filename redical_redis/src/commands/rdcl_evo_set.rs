@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use std::str::FromStr;
 
 use redis_module::{
@@ -55,11 +57,13 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
 
     let calendar_key = ctx.open_key_writable(&calendar_uid);
 
-    let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
+    let Some(calendar) = calendar_key.get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)? else {
         return Err(RedisError::String(format!(
             "No Calendar found on key: {calendar_uid}"
         )));
     };
+
+    let calendar = Arc::make_mut(calendar);
 
     let Some(mut event) = calendar.get_event(&event_uid).cloned() else {
         return Err(RedisError::String(format!(

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use redis_module::{Context, NextArg, RedisError, RedisResult, RedisString, RedisValue};
 
 use crate::core::{Calendar, Event};
@@ -46,7 +48,7 @@ pub fn redical_event_list(ctx: &Context, args: Vec<RedisString>) -> RedisResult 
 
     ctx.log_debug(format!("rdcl.evt_list: calendar_uid: {calendar_uid}").as_str());
 
-    let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
+    let Some(calendar) = calendar_key.get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)? else {
         return Err(RedisError::String(format!(
             "No Calendar found on key: {calendar_uid}"
         )));

@@ -16,6 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 use std::mem::{size_of, size_of_val};
+use std::sync::Arc;
 
 use serde::Serialize;
 
@@ -38,6 +39,20 @@ const EVENTS_PER_SAMPLE: usize = 20;
 
 // Each Redis sample measures up to this many Overrides and index terms in each measured Event.
 const MAX_NESTED_ITEMS_PER_EVENT_PER_SAMPLE: usize = 4;
+
+// An `Arc` allocation holds a strong and a weak count ahead of the Calendar.
+const ARC_COUNTS_SIZE: usize = 2 * size_of::<usize>();
+
+/// Estimate the heap bytes of a stored key: the `Box` that holds the `Arc`, the `Arc` counts, and
+/// the Calendar. A query that holds a second `Arc` shares the same Calendar, so it adds nothing.
+pub(crate) fn estimate_stored_calendar_heap_size(
+    calendar: &Arc<Calendar>,
+    sample_size: usize,
+) -> usize {
+    size_of::<Arc<Calendar>>()
+        + ARC_COUNTS_SIZE
+        + estimate_calendar_heap_size(calendar, sample_size)
+}
 
 pub(crate) fn estimate_calendar_heap_size(calendar: &Calendar, sample_size: usize) -> usize {
     let sampling = Sampling::new(calendar.events.len(), sample_size);
@@ -522,6 +537,29 @@ mod tests {
             estimate_calendar_heap_size(&build_calendar(10, 20), REDIS_DEFAULT_SAMPLES);
 
         assert!(with_overrides > without_overrides);
+    }
+
+    #[test]
+    fn stored_estimate_adds_the_box_and_arc_allocations() {
+        let calendar = Calendar::new(String::from("STORED"));
+
+        let mut stored = None;
+        let mut cloned = None;
+
+        let stored_bytes = net_bytes_allocated_during(|| {
+            stored = Some(Box::new(Arc::new(calendar.clone())));
+        });
+        let cloned_bytes = net_bytes_allocated_during(|| {
+            cloned = Some(calendar.clone());
+        });
+
+        let box_and_arc_bytes = stored_bytes - cloned_bytes - size_of::<Calendar>();
+
+        assert_eq!(
+            estimate_stored_calendar_heap_size(&Arc::new(calendar.clone()), REDIS_DEFAULT_SAMPLES)
+                - estimate_calendar_heap_size(&calendar, REDIS_DEFAULT_SAMPLES),
+            box_and_arc_bytes
+        );
     }
 
     #[test]

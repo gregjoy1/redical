@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use redis_module::{
     Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
 };
@@ -37,11 +39,13 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
             .as_str(),
     );
 
-    let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
+    let Some(calendar) = calendar_key.get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)? else {
         return Err(RedisError::String(format!(
             "No Calendar found on key: {calendar_uid}"
         )));
     };
+
+    let calendar = Arc::make_mut(calendar);
 
     // Clone the event_uid for it to moved into the timeout enforced Event iCalendar parser thread
     // below.
