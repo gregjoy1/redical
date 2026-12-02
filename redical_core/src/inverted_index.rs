@@ -370,22 +370,38 @@ where
         UpdatedHashMapMembers::new(original_terms.as_ref(), updated_terms.as_ref())
     }
 
+    /// Copies the terms whose exceptions name any of the timestamps. Adding or removing an
+    /// Override changes only terms that name its timestamp before or after the change. So diffing
+    /// this copy, taken before, with `terms_naming_or_in`, taken after, finds every changed term.
+    pub fn terms_naming(&self, timestamps: &[i64]) -> HashMap<K, IndexedConclusion> {
+        let timestamps: HashSet<i64> = timestamps.iter().copied().collect();
+
+        self.copy_terms_where(|_term, indexed_conclusion| {
+            indexed_conclusion.has_any_exception(&timestamps)
+        })
+    }
+
     /// Copies the terms whose exceptions name any of the timestamps, and the terms keyed in
-    /// `also`. Adding or removing an Override changes only terms that name its timestamp before or
-    /// after the change, so diffing these copies finds every changed term.
-    pub fn terms_touching(
+    /// `earlier_copy`, so a term that no longer names them is still diffed.
+    pub fn terms_naming_or_in(
         &self,
         timestamps: &[i64],
-        also: Option<&HashMap<K, IndexedConclusion>>,
+        earlier_copy: &HashMap<K, IndexedConclusion>,
     ) -> HashMap<K, IndexedConclusion> {
         let timestamps: HashSet<i64> = timestamps.iter().copied().collect();
 
+        self.copy_terms_where(|term, indexed_conclusion| {
+            indexed_conclusion.has_any_exception(&timestamps) || earlier_copy.contains_key(term)
+        })
+    }
+
+    fn copy_terms_where(
+        &self,
+        predicate: impl Fn(&K, &IndexedConclusion) -> bool,
+    ) -> HashMap<K, IndexedConclusion> {
         self.terms
             .iter()
-            .filter(|(term, indexed_conclusion)| {
-                indexed_conclusion.has_any_exception(&timestamps)
-                    || also.is_some_and(|also| also.contains_key(term))
-            })
+            .filter(|(term, indexed_conclusion)| predicate(term, indexed_conclusion))
             .map(|(term, indexed_conclusion)| (term.clone(), indexed_conclusion.clone()))
             .collect()
     }
