@@ -93,7 +93,6 @@ impl Calendar {
             .ok_or_else(|| missing_event_error(event_uid))
     }
 
-    // Returns the Event to change in place, copying it first if a query shares it.
     fn try_get_event_mut(&mut self, event_uid: &str) -> Result<&mut Event, String> {
         self.events
             .get_mut(event_uid)
@@ -389,7 +388,6 @@ where
     UpdatedHashMapMembers::new(Some(&before), after.as_ref())
 }
 
-// Removes the timestamps' exceptions from one Event index and returns the change to its terms.
 // An Event without the index gets it built, so every term is new.
 fn remove_from_event_index<K>(
     event: &mut Event,
