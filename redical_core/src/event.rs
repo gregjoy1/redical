@@ -467,13 +467,15 @@ pub struct Event {
 }
 
 /// The indexes `Event::take_indexes` takes out of an Event.
+// Nothing reads the fields. They exist so the indexes drop wherever this struct drops.
+#[allow(dead_code)]
 #[derive(Debug)]
-pub struct EventIndexes {
-    pub categories: Option<InvertedEventIndex<String>>,
-    pub location_type: Option<InvertedEventIndex<String>>,
-    pub related_to: Option<InvertedEventIndex<KeyValuePair>>,
-    pub geo: Option<InvertedEventIndex<GeoPoint>>,
-    pub class: Option<InvertedEventIndex<String>>,
+pub(crate) struct EventIndexes {
+    categories: Option<InvertedEventIndex<String>>,
+    location_type: Option<InvertedEventIndex<String>>,
+    related_to: Option<InvertedEventIndex<KeyValuePair>>,
+    geo: Option<InvertedEventIndex<GeoPoint>>,
+    class: Option<InvertedEventIndex<String>>,
 }
 
 impl Event {
@@ -521,7 +523,7 @@ impl Event {
     }
 
     /// Takes the Event's indexes out and leaves none in their place.
-    pub fn take_indexes(&mut self) -> EventIndexes {
+    pub(crate) fn take_indexes(&mut self) -> EventIndexes {
         EventIndexes {
             categories: self.indexed_categories.take(),
             location_type: self.indexed_location_type.take(),
