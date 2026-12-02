@@ -358,9 +358,7 @@ fn touched_terms<K>(
 where
     K: std::hash::Hash + Clone + Eq,
 {
-    index
-        .as_ref()
-        .map(|index| index.terms_touching(timestamps, None))
+    index.as_ref().map(|index| index.terms_naming(timestamps))
 }
 
 fn touched_terms_diff<K>(
@@ -371,16 +369,16 @@ fn touched_terms_diff<K>(
 where
     K: std::hash::Hash + Clone + Eq,
 {
-    let after = match &before {
-        Some(before) => index
-            .as_ref()
-            .map(|index| index.terms_touching(timestamps, Some(before))),
-
+    let Some(before) = before else {
         // The change built this index from scratch, so every term is new.
-        None => index.as_ref().map(|index| index.terms.clone()),
+        return UpdatedHashMapMembers::new(None, index.as_ref().map(|index| &index.terms));
     };
 
-    UpdatedHashMapMembers::new(before.as_ref(), after.as_ref())
+    let after = index
+        .as_ref()
+        .map(|index| index.terms_naming_or_in(timestamps, &before));
+
+    UpdatedHashMapMembers::new(Some(&before), after.as_ref())
 }
 
 // Removes the timestamps' exceptions from one Event index and returns the change to its terms.
