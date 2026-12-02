@@ -72,7 +72,7 @@ fn timestamps_from_date_strings(from: String, until: String) -> Result<(i64, i64
 
 /// Prunes the Events whose last occurrence is in the range. A query may share the Calendar, so
 /// this copies it only when an Event is in the range.
-fn prune_and_reindex(
+pub(super) fn prune_and_reindex(
     calendar: &mut Arc<Calendar>,
     from: i64,
     until: i64,

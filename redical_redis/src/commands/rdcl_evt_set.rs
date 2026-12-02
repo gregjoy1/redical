@@ -118,7 +118,7 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
 /// Returns `StoreOutcome::Superseded` with the stored Event's LAST-MODIFIED, and leaves the
 /// Calendar unchanged, when it is later than the new Event's. A query may share the Calendar, so
 /// this copies it only once the write is certain to go ahead.
-fn store_event(
+pub(super) fn store_event(
     calendar: &mut Arc<Calendar>,
     event_uid: &String,
     event: Event,

@@ -34,7 +34,7 @@ fn notify_keyspace_event(
 
 /// Prunes the Overrides of one Event. A query may share the Calendar, so this copies it only when
 /// an Override is in the range.
-fn prune_calendar_events_overrides(
+pub(super) fn prune_calendar_events_overrides(
     calendar: &mut Arc<Calendar>,
     event_uid: String,
     from_timestamp: i64,
