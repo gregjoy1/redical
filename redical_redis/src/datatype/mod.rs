@@ -80,7 +80,7 @@ pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
         aux_save: None,
         aux_save2: None,
         aux_save_triggers: 0,
-        free_effort: None,
+        free_effort: Some(free_effort),
         unlink: None,
         copy: Some(copy),
         defrag: None,
@@ -266,6 +266,21 @@ unsafe extern "C" fn free(value: *mut c_void) {
     drop(Box::from_raw(value as *mut Arc<Calendar>));
 }
 
+/// Redis free effort callback. Returns the number of Events and Overrides the Calendar holds.
+/// When this is over Redis's lazyfree threshold (64), `UNLINK` and the other lazy frees run
+/// `free` on Redis's lazyfree thread instead of the main thread. `free` is safe there: it only
+/// drops Rust values, makes no Redis API calls, and the module's allocator is thread-safe.
+unsafe extern "C" fn free_effort(_key: *mut RedisModuleString, value: *const c_void) -> usize {
+    // SAFETY: Redis passes the live value pointer of the key it is about to free.
+    let calendar = unsafe { stored_calendar(value) };
+
+    calendar
+        .events
+        .values()
+        .map(|event| 1 + event.overrides.len())
+        .sum()
+}
+
 /// Redis COPY command callback. Clones the Calendar for the new key. The two
 /// Calendars share each Event until a write replaces it, so a write to one key
 /// never shows in the other.
@@ -431,7 +446,7 @@ mod load_tests {
 mod callback_tests {
     use super::*;
 
-    use super::test_helpers::build_test_calendar;
+    use super::test_helpers::{build_indexed_test_calendar_with_overrides, build_test_calendar};
 
     use pretty_assertions_sorted::assert_eq;
 
@@ -469,6 +484,28 @@ mod callback_tests {
             free(source);
             free(copied);
         }
+    }
+
+    #[test]
+    fn free_effort_counts_the_events_and_overrides() {
+        let calendar = build_indexed_test_calendar_with_overrides();
+
+        let event_count = calendar.events.len();
+        let override_count: usize = calendar
+            .events
+            .values()
+            .map(|event| event.overrides.len())
+            .sum();
+
+        let stored = store(calendar);
+
+        assert_eq!(
+            unsafe { free_effort(null_mut(), stored) },
+            event_count + override_count
+        );
+        assert!(override_count > 0);
+
+        unsafe { free(stored) };
     }
 
     #[test]
