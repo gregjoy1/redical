@@ -439,14 +439,14 @@ impl ICalendarComponent for Calendar {
 
 #[derive(Debug)]
 pub struct CalendarIndexUpdater<'a> {
-    pub event_uid: String,
+    pub event_uid: &'a str,
     pub calendar: &'a mut Calendar,
 }
 
 impl<'a> CalendarIndexUpdater<'a> {
-    pub fn new(event_uid: &str, calendar: &'a mut Calendar) -> Self {
+    pub fn new(event_uid: &'a str, calendar: &'a mut Calendar) -> Self {
         CalendarIndexUpdater {
-            event_uid: event_uid.to_owned(),
+            event_uid,
             calendar,
         }
     }
@@ -458,14 +458,14 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_categories = &mut self.calendar.indexed_categories;
 
         for removed_category in updated_event_categories_diff.removed.keys() {
-            indexed_categories.remove(self.event_uid.clone(), removed_category.clone())?;
+            indexed_categories.remove(self.event_uid.to_owned(), removed_category.clone())?;
         }
 
         for (updated_category, updated_indexed_conclusion) in
             updated_event_categories_diff.updated.iter()
         {
             indexed_categories.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_category.clone(),
                 updated_indexed_conclusion,
             )?;
@@ -474,7 +474,7 @@ impl<'a> CalendarIndexUpdater<'a> {
         for (added_category, added_indexed_conclusion) in updated_event_categories_diff.added.iter()
         {
             indexed_categories.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_category.clone(),
                 added_indexed_conclusion,
             )?;
@@ -490,14 +490,15 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_location_type = &mut self.calendar.indexed_location_type;
 
         for removed_location_type in updated_event_location_type_diff.removed.keys() {
-            indexed_location_type.remove(self.event_uid.clone(), removed_location_type.clone())?;
+            indexed_location_type
+                .remove(self.event_uid.to_owned(), removed_location_type.clone())?;
         }
 
         for (updated_location_type, updated_indexed_conclusion) in
             updated_event_location_type_diff.updated.iter()
         {
             indexed_location_type.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_location_type.clone(),
                 updated_indexed_conclusion,
             )?;
@@ -507,7 +508,7 @@ impl<'a> CalendarIndexUpdater<'a> {
             updated_event_location_type_diff.added.iter()
         {
             indexed_location_type.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_location_type.clone(),
                 added_indexed_conclusion,
             )?;
@@ -523,14 +524,14 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_related_to = &mut self.calendar.indexed_related_to;
 
         for removed_related_to in updated_event_related_to_diff.removed.keys() {
-            indexed_related_to.remove(self.event_uid.clone(), removed_related_to.clone())?;
+            indexed_related_to.remove(self.event_uid.to_owned(), removed_related_to.clone())?;
         }
 
         for (updated_related_to, updated_indexed_conclusion) in
             updated_event_related_to_diff.updated.iter()
         {
             indexed_related_to.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_related_to.clone(),
                 updated_indexed_conclusion,
             )?;
@@ -540,7 +541,7 @@ impl<'a> CalendarIndexUpdater<'a> {
             updated_event_related_to_diff.added.iter()
         {
             indexed_related_to.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_related_to.clone(),
                 added_indexed_conclusion,
             )?;
@@ -556,14 +557,14 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_geo = &mut self.calendar.indexed_geo;
 
         for removed_long_lat_coord in updated_event_geo_diff.removed.keys() {
-            indexed_geo.remove(self.event_uid.clone(), removed_long_lat_coord)?;
+            indexed_geo.remove(self.event_uid.to_owned(), removed_long_lat_coord)?;
         }
 
         for (updated_long_lat_coord, updated_indexed_conclusion) in
             updated_event_geo_diff.updated.iter()
         {
             indexed_geo.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_long_lat_coord,
                 updated_indexed_conclusion,
             )?;
@@ -572,7 +573,7 @@ impl<'a> CalendarIndexUpdater<'a> {
         for (added_long_lat_coord, added_indexed_conclusion) in updated_event_geo_diff.added.iter()
         {
             indexed_geo.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_long_lat_coord,
                 added_indexed_conclusion,
             )?;
@@ -588,12 +589,12 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_class = &mut self.calendar.indexed_class;
 
         for removed_class in updated_event_class_diff.removed.keys() {
-            indexed_class.remove(self.event_uid.clone(), removed_class.clone())?;
+            indexed_class.remove(self.event_uid.to_owned(), removed_class.clone())?;
         }
 
         for (updated_class, updated_indexed_conclusion) in updated_event_class_diff.updated.iter() {
             indexed_class.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_class.clone(),
                 updated_indexed_conclusion,
             )?;
@@ -601,7 +602,7 @@ impl<'a> CalendarIndexUpdater<'a> {
 
         for (added_class, added_indexed_conclusion) in updated_event_class_diff.added.iter() {
             indexed_class.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_class.clone(),
                 added_indexed_conclusion,
             )?;
