@@ -54,7 +54,7 @@ pub fn redical_event_override_del(ctx: &Context, args: Vec<RedisString>) -> Redi
 
 /// Removes one Override and reports whether it existed. A query may share the Calendar, so this
 /// copies it only when the Override exists.
-fn remove_override(
+pub(super) fn remove_override(
     calendar: &mut Arc<Calendar>,
     event_uid: &str,
     override_timestamp: i64,
