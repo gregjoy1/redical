@@ -89,6 +89,19 @@ pub fn assert_indexes_match_a_full_rebuild(calendar: &Calendar) {
     }
 
     assert_eq!(index_contents(calendar), index_contents(&rebuilt));
+
+    // A rebuild makes no empty terms, so equal term counts mean none are left behind.
+    let term_counts = |calendar: &Calendar| {
+        [
+            calendar.indexed_categories.len(),
+            calendar.indexed_location_type.len(),
+            calendar.indexed_related_to.len(),
+            calendar.indexed_class.len(),
+            calendar.indexed_geo.coords.size(),
+        ]
+    };
+
+    assert_eq!(term_counts(calendar), term_counts(&rebuilt));
 }
 
 /// Lists every Calendar index entry as `index term event conclusion`, sorted, with exceptions

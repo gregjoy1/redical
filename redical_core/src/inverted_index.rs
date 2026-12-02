@@ -520,12 +520,28 @@ where
         Ok(self)
     }
 
+    /// Removes the Event from the term, and drops the term once no Event has it, as a rebuild
+    /// would.
     pub fn remove(&mut self, event_uid: String, term: K) -> Result<&mut Self, String> {
-        if let Some(inverted_calendar_index_term) = self.terms.get_mut(&term) {
-            let _ = inverted_calendar_index_term.remove_event(event_uid);
+        let Some(inverted_calendar_index_term) = self.terms.get_mut(&term) else {
+            return Ok(self);
+        };
+
+        let _ = inverted_calendar_index_term.remove_event(event_uid);
+
+        if inverted_calendar_index_term.is_empty() {
+            self.terms.remove_mut(&term);
         }
 
         Ok(self)
+    }
+
+    pub fn len(&self) -> usize {
+        self.terms.size()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.terms.is_empty()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&K, &InvertedCalendarIndexTerm)> {
