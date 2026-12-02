@@ -7,15 +7,15 @@ RDCL.CAL_IDX_REBUILD key
 
 Rebuild the indexes of the Calendar on `key`, and turn them back on.
 
-The command does three things:
+Run it at the end of a bulk import, after [`RDCL.CAL_IDX_DISABLE`](rdcl.cal_idx_disable.md). The command then builds the indexes once, not after every write.
 
-1. It builds each Event index that is missing, such as those that [`RDCL.CAL_IDX_DISABLE`](rdcl.cal_idx_disable.md) cleared.
-2. It keeps each Event index that already exists. Writes keep these up to date while the indexes are on.
+The command takes three steps:
+
+1. It checks that each Event is valid.
+2. It builds each Event index that is missing. `RDCL.CAL_IDX_DISABLE` clears every Event index, so after it the command builds them all.
 3. It rebuilds the Calendar indexes from the Event indexes.
 
-Run it at the end of a bulk import, after `RDCL.CAL_IDX_DISABLE`. The import then builds the indexes once instead of after every write.
-
-The command does not rebuild an Event index that already exists. To build every index from scratch, run `RDCL.CAL_IDX_DISABLE` first.
+The command does not rebuild an Event index that already exists. Writes keep these up to date while the indexes are on. To build every index from scratch, run `RDCL.CAL_IDX_DISABLE` first.
 
 ## Required arguments
 
