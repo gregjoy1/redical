@@ -10,6 +10,7 @@ use crate::utils::{KeyValuePair, UpdatedHashMapMembers};
 use crate::geo_index::{GeoPoint, GeoSpatialCalendarIndex};
 
 use crate::event::Event;
+use crate::event_occurrence_override::EventOccurrenceOverride;
 
 use redical_ical::{
     content_line::ContentLine,
@@ -141,6 +142,84 @@ impl Calendar {
         calendar_index_updater.update_indexed_class(&class)?;
 
         Ok(result)
+    }
+
+    /// Removes the Overrides at `timestamps` from one Event in place and returns them, in the
+    /// order of `timestamps`. Then updates the Calendar indexes.
+    ///
+    /// The Event is copied only if a query shares it. Each Event index is walked once: removing
+    /// the exceptions also yields the terms to diff.
+    pub fn remove_event_overrides(
+        &mut self,
+        event_uid: &str,
+        timestamps: &[i64],
+    ) -> Result<Vec<(i64, EventOccurrenceOverride)>, String> {
+        let indexes_active = self.indexes_active;
+
+        let Some(event) = self.events.get_mut(event_uid) else {
+            return Err(format!("No event with UID: '{event_uid}' found"));
+        };
+
+        let event = Arc::make_mut(event);
+
+        let removed_overrides = timestamps
+            .iter()
+            .filter_map(|timestamp| {
+                event
+                    .overrides
+                    .remove(timestamp)
+                    .map(|removed_override| (*timestamp, removed_override))
+            })
+            .collect();
+
+        let categories = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_categories,
+            InvertedEventIndex::<String>::new_from_event_categories,
+            timestamps,
+        );
+
+        let location_type = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_location_type,
+            InvertedEventIndex::<String>::new_from_event_location_type,
+            timestamps,
+        );
+
+        let related_to = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_related_to,
+            InvertedEventIndex::<KeyValuePair>::new_from_event_related_to,
+            timestamps,
+        );
+
+        let geo = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_geo,
+            InvertedEventIndex::<GeoPoint>::new_from_event_geo,
+            timestamps,
+        );
+
+        let class = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_class,
+            InvertedEventIndex::<String>::new_from_event_class,
+            timestamps,
+        );
+
+        if !indexes_active {
+            return Ok(removed_overrides);
+        }
+
+        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid.to_owned(), self);
+
+        calendar_index_updater.update_indexed_categories(&categories)?;
+        calendar_index_updater.update_indexed_location_type(&location_type)?;
+        calendar_index_updater.update_indexed_related_to(&related_to)?;
+        calendar_index_updater.update_indexed_geo(&geo)?;
+        calendar_index_updater.update_indexed_class(&class)?;
+
+        Ok(removed_overrides)
     }
 
     fn clear_indexes(&mut self) {
@@ -301,6 +380,31 @@ where
     };
 
     UpdatedHashMapMembers::new(before.as_ref(), after.as_ref())
+}
+
+// Removes the timestamps' exceptions from one Event index and returns the change to its terms.
+// An Event without the index gets it built, so every term is new.
+fn remove_from_event_index<K>(
+    event: &mut Event,
+    index: fn(&mut Event) -> &mut Option<InvertedEventIndex<K>>,
+    build: fn(&Event) -> InvertedEventIndex<K>,
+    timestamps: &[i64],
+) -> UpdatedHashMapMembers<K, IndexedConclusion>
+where
+    K: std::hash::Hash + Clone + Eq,
+{
+    if let Some(existing_index) = index(event) {
+        let (before, after) = existing_index.remove_overrides(timestamps);
+
+        return UpdatedHashMapMembers::new(Some(&before), Some(&after));
+    }
+
+    let built_index = build(event);
+    let changed_terms = UpdatedHashMapMembers::new(None, Some(&built_index.terms));
+
+    *index(event) = Some(built_index);
+
+    changed_terms
 }
 
 fn is_prunable(event: &Event, from: i64, until: i64) -> bool {
