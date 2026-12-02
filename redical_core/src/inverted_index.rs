@@ -971,8 +971,7 @@ impl IndexedConclusion {
         }
     }
 
-    /// Reports whether any of the timestamps is an exception. Walks the smaller of the two sets,
-    /// as an Event with many Overrides has many terms with one exception each.
+    /// Reports whether any of the timestamps is an exception.
     pub fn has_any_exception(&self, timestamps: &HashSet<i64>) -> bool {
         let (IndexedConclusion::Include(exceptions) | IndexedConclusion::Exclude(exceptions)) =
             self;
@@ -981,7 +980,7 @@ impl IndexedConclusion {
             return false;
         };
 
-        if exceptions.len() < timestamps.len() {
+        if Self::walk_exceptions(exceptions, timestamps) {
             exceptions
                 .iter()
                 .any(|exception| timestamps.contains(exception))
@@ -993,7 +992,6 @@ impl IndexedConclusion {
     }
 
     /// Removes each timestamp from the exceptions and reports whether any was present.
-    /// Walks the smaller of the two sets, like `has_any_exception`.
     pub fn remove_exceptions(&mut self, timestamps: &HashSet<i64>) -> bool {
         let (IndexedConclusion::Include(exceptions) | IndexedConclusion::Exclude(exceptions)) =
             self;
@@ -1004,7 +1002,7 @@ impl IndexedConclusion {
 
         let count_before = exception_set.len();
 
-        if exception_set.len() <= timestamps.len() {
+        if Self::walk_exceptions(exception_set, timestamps) {
             exception_set.retain(|exception| !timestamps.contains(exception));
         } else {
             for timestamp in timestamps {
@@ -1019,6 +1017,12 @@ impl IndexedConclusion {
         }
 
         removed
+    }
+
+    // Matching timestamps to exceptions walks the smaller set. An Event with many Overrides has
+    // many terms with one exception each, matched against many timestamps on a prune.
+    fn walk_exceptions(exceptions: &HashSet<i64>, timestamps: &HashSet<i64>) -> bool {
+        exceptions.len() <= timestamps.len()
     }
 
     fn exception_set_contains(exceptions: &Option<HashSet<i64>>, exception: i64) -> bool {
