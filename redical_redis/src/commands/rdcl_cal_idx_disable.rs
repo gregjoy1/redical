@@ -26,8 +26,6 @@ pub fn redical_calendar_idx_disable(ctx: &Context, args: Vec<RedisString>) -> Re
         )));
     };
 
-    let calendar = Arc::make_mut(calendar);
-
     if !calendar.indexes_active {
         ctx.log_debug(
             format!("rdcl.cal_idx_disable: key: {calendar_uid} skipped - already disabled")
@@ -37,7 +35,7 @@ pub fn redical_calendar_idx_disable(ctx: &Context, args: Vec<RedisString>) -> Re
         return Ok(RedisValue::Bool(false));
     }
 
-    calendar.disable_indexes();
+    Arc::make_mut(calendar).disable_indexes();
 
     notify_keyspace_event(ctx, &calendar_uid)?;
 

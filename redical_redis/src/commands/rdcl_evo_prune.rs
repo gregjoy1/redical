@@ -32,8 +32,10 @@ fn notify_keyspace_event(
     Ok(())
 }
 
+/// Prunes the Overrides of one Event. A query may share the Calendar, so this copies it only when
+/// an Override is in the range.
 fn prune_calendar_events_overrides(
-    calendar: &mut Calendar,
+    calendar: &mut Arc<Calendar>,
     event_uid: String,
     from_timestamp: i64,
     until_timestamp: i64,
@@ -48,6 +50,12 @@ fn prune_calendar_events_overrides(
         .as_mut()
         .prune_event_overrides(from_timestamp, until_timestamp)
         .map_err(RedisError::String)?;
+
+    if removed_overrides.is_empty() {
+        return Ok(removed_overrides);
+    }
+
+    let calendar = Arc::make_mut(calendar);
 
     let event_uid = event.uid.uid.to_string();
 
@@ -165,8 +173,6 @@ pub fn redical_event_override_prune(ctx: &Context, args: Vec<RedisString>) -> Re
         )));
     };
 
-    let calendar = Arc::make_mut(calendar);
-
     let prune_count = if args.len() == 3 {
         let event_uid = args.next_arg()?.to_string();
 
@@ -247,4 +253,53 @@ pub fn redical_event_override_prune(ctx: &Context, args: Vec<RedisString>) -> Re
     };
 
     Ok(RedisValue::Integer(prune_count as i64))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::datatype::test_helpers::build_test_calendar;
+
+    #[test]
+    fn pruning_a_missing_event_leaves_a_shared_calendar_uncopied() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let result =
+            prune_calendar_events_overrides(&mut calendar, String::from("MISSING_UID"), 0, 1000);
+
+        assert!(result.is_err());
+        assert!(Arc::ptr_eq(&calendar, &held_by_query));
+    }
+
+    #[test]
+    fn pruning_a_range_without_overrides_leaves_a_shared_calendar_uncopied() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let pruned_overrides =
+            prune_calendar_events_overrides(&mut calendar, String::from("EVENT_UID"), 0, 100)
+                .unwrap();
+
+        assert!(pruned_overrides.is_empty());
+        assert!(Arc::ptr_eq(&calendar, &held_by_query));
+    }
+
+    #[test]
+    fn pruning_an_override_copies_a_shared_calendar() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let pruned_overrides =
+            prune_calendar_events_overrides(&mut calendar, String::from("EVENT_UID"), 0, 1000)
+                .unwrap();
+
+        assert_eq!(pruned_overrides.len(), 1);
+        assert!(!Arc::ptr_eq(&calendar, &held_by_query));
+        assert_eq!(*held_by_query, build_test_calendar());
+    }
 }
