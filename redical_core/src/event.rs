@@ -522,6 +522,14 @@ impl Event {
         Ok(true)
     }
 
+    pub(crate) fn has_any_index(&self) -> bool {
+        self.indexed_categories.is_some()
+            || self.indexed_location_type.is_some()
+            || self.indexed_related_to.is_some()
+            || self.indexed_geo.is_some()
+            || self.indexed_class.is_some()
+    }
+
     /// Takes the Event's indexes out and leaves none in their place.
     pub(crate) fn take_indexes(&mut self) -> EventIndexes {
         EventIndexes {

@@ -63,8 +63,9 @@ struct CalendarIndexes {
     class: InvertedCalendarIndex<String>,
 }
 
-/// The indexes `Calendar::validate_and_replace_indexes` replaced. Dropping a large Calendar's
-/// indexes takes about 100ms, so the caller can drop them on another thread.
+/// The indexes that `Calendar::validate_and_replace_indexes` replaced or
+/// `Calendar::disable_and_remove_indexes` removed. Dropping a large Calendar's indexes takes about
+/// 100ms, so the caller can drop them on another thread.
 #[derive(Debug, Default)]
 pub struct ReplacedIndexes {
     calendar: Option<CalendarIndexes>,
@@ -343,11 +344,24 @@ impl Calendar {
     // Event's and EventOccurrenceOverride's as quickly as possible and build the indexes
     // at the end instead of slowing down down the process by ineffiently rebuilding throughout.
     pub fn disable_indexes(&mut self) {
+        self.disable_and_remove_indexes(&mut ReplacedIndexes::default());
+    }
+
+    /// Disables the indexes like `disable_indexes`, and moves the Calendar and Event indexes it
+    /// removes into `removed`.
+    ///
+    /// While the indexes are disabled, no Event has an index. So writes need not keep the Event
+    /// indexes up to date, and a rebuild builds every Event index from the Event as it is then.
+    pub fn disable_and_remove_indexes(&mut self, removed: &mut ReplacedIndexes) {
         self.indexes_active = false;
 
-        // Clear the indexes on disabling indexing on the Calendar
-        // to keep the memory footprint efficient.
-        self.take_indexes();
+        removed.calendar = Some(self.take_indexes());
+
+        for event in self.events.values_mut() {
+            if event.has_any_index() {
+                removed.events.push(Arc::make_mut(event).take_indexes());
+            }
+        }
     }
 
     // Rebuild the Calendar indexes from scratch, very helpful to perform at the tail
@@ -865,6 +879,26 @@ mod tests {
         assert!(calendar.indexed_related_to.terms.is_empty());
         assert_eq!(calendar.indexed_geo.coords.size(), 0);
         assert!(calendar.indexed_class.terms.is_empty());
+    }
+
+    #[test]
+    fn it_clears_every_event_index_when_indexes_are_disabled() {
+        let mut calendar = build_indexed_calendar_with_location_types();
+
+        assert!(calendar
+            .events
+            .values()
+            .all(|event| event.indexed_location_type.is_some()));
+
+        calendar.disable_indexes();
+
+        for (event_uid, event) in &calendar.events {
+            assert!(event.indexed_categories.is_none(), "Event {event_uid}");
+            assert!(event.indexed_location_type.is_none(), "Event {event_uid}");
+            assert!(event.indexed_related_to.is_none(), "Event {event_uid}");
+            assert!(event.indexed_geo.is_none(), "Event {event_uid}");
+            assert!(event.indexed_class.is_none(), "Event {event_uid}");
+        }
     }
 
     #[test]
