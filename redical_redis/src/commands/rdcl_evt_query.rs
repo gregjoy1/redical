@@ -42,7 +42,7 @@ pub fn redical_event_query(ctx: &Context, args: Vec<RedisString>) -> RedisResult
 
     let Some(calendar) = calendar_key
         .get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)?
-        .map(|calendar| Calendar::clone(calendar))
+        .cloned()
     else {
         return Err(RedisError::String(format!(
             "rdcl.evt_query: No Calendar found on key: {calendar_uid}"
