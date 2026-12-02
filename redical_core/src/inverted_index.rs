@@ -206,6 +206,14 @@ impl InvertedCalendarIndexTerm {
     }
 }
 
+/// The terms that `InvertedEventIndex::remove_overrides` changes, before and after the change.
+/// A term it drops is missing from `after`.
+#[derive(Debug)]
+pub struct ChangedTerms<K> {
+    pub before: HashMap<K, IndexedConclusion>,
+    pub after: HashMap<K, IndexedConclusion>,
+}
+
 // TODO: Make more generic as this is used into the geo index
 // Single layer inverted index (for one event) - indexed term - include/exclude
 #[derive(Debug, Eq, PartialEq, Clone)]
@@ -467,11 +475,8 @@ where
     }
 
     /// Removes the timestamps' exceptions in one pass over the terms. Returns copies of the terms
-    /// it changes, before and after. A term it drops is missing from the after copy.
-    pub fn remove_overrides(
-        &mut self,
-        timestamps: &[i64],
-    ) -> (HashMap<K, IndexedConclusion>, HashMap<K, IndexedConclusion>) {
+    /// it changes.
+    pub fn remove_overrides(&mut self, timestamps: &[i64]) -> ChangedTerms<K> {
         let timestamps: HashSet<i64> = timestamps.iter().copied().collect();
 
         let mut before = HashMap::new();
@@ -496,7 +501,7 @@ where
             true
         });
 
-        (before, after)
+        ChangedTerms { before, after }
     }
 }
 

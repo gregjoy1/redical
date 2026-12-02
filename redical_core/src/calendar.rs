@@ -401,9 +401,9 @@ where
     K: std::hash::Hash + Clone + Eq,
 {
     if let Some(existing_index) = index(event) {
-        let (before, after) = existing_index.remove_overrides(timestamps);
+        let changed_terms = existing_index.remove_overrides(timestamps);
 
-        return UpdatedHashMapMembers::new(Some(&before), Some(&after));
+        return UpdatedHashMapMembers::new(Some(&changed_terms.before), Some(&changed_terms.after));
     }
 
     let built_index = build(event);
