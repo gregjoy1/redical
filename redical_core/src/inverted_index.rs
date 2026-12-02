@@ -980,7 +980,7 @@ impl IndexedConclusion {
             return false;
         };
 
-        if Self::walk_exceptions(exceptions, timestamps) {
+        if Self::exceptions_are_smaller(exceptions, timestamps) {
             exceptions
                 .iter()
                 .any(|exception| timestamps.contains(exception))
@@ -1002,7 +1002,7 @@ impl IndexedConclusion {
 
         let count_before = exception_set.len();
 
-        if Self::walk_exceptions(exception_set, timestamps) {
+        if Self::exceptions_are_smaller(exception_set, timestamps) {
             exception_set.retain(|exception| !timestamps.contains(exception));
         } else {
             for timestamp in timestamps {
@@ -1021,7 +1021,7 @@ impl IndexedConclusion {
 
     // Matching timestamps to exceptions walks the smaller set. An Event with many Overrides has
     // many terms with one exception each, matched against many timestamps on a prune.
-    fn walk_exceptions(exceptions: &HashSet<i64>, timestamps: &HashSet<i64>) -> bool {
+    fn exceptions_are_smaller(exceptions: &HashSet<i64>, timestamps: &HashSet<i64>) -> bool {
         exceptions.len() <= timestamps.len()
     }
 
