@@ -466,10 +466,6 @@ where
         }
     }
 
-    pub fn remove_override(&mut self, timestamp: i64) {
-        self.remove_overrides(&[timestamp]);
-    }
-
     /// Removes the timestamps' exceptions in one pass over the terms. Returns copies of the terms
     /// it changes, before and after. A term it drops is missing from the after copy.
     pub fn remove_overrides(
