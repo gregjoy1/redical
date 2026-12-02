@@ -7,7 +7,7 @@ use redis_module::{
 };
 
 use crate::datatype::CALENDAR_DATA_TYPE;
-use redical_core::{Calendar, CalendarIndexUpdater, InvertedEventIndex};
+use redical_core::Calendar;
 
 use redical_ical::values::date_time::DateTime;
 
@@ -59,91 +59,21 @@ fn remove_override(
     event_uid: &str,
     override_timestamp: i64,
 ) -> Result<bool, RedisError> {
-    let Some(mut event) = calendar.events.get(event_uid).cloned() else {
+    let Some(event) = calendar.events.get(event_uid) else {
         return Err(RedisError::String(format!(
             "No event with UID: '{event_uid}' found",
         )));
     };
 
-    let was_override_removed = Arc::make_mut(&mut event)
-        .remove_occurrence_override(override_timestamp, calendar.indexes_active.to_owned())
-        .map_err(RedisError::String)?
-        .is_some();
-
-    if !was_override_removed {
+    if !event.overrides.contains_key(&override_timestamp) {
         return Ok(false);
     }
 
-    let calendar = Arc::make_mut(calendar);
-
-    // HashMap.insert returns the old value (if present) which we can use in diffing old -> new.
-    let existing_event = calendar
-        .events
-        .insert(event_uid.to_owned(), event.to_owned());
-
-    if calendar.indexes_active {
-        let updated_event_categories_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_categories.clone())
-                .as_ref(),
-            event.indexed_categories.as_ref(),
-        );
-
-        let updated_event_location_type_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_location_type.clone())
-                .as_ref(),
-            event.indexed_location_type.as_ref(),
-        );
-
-        let updated_event_related_to_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_related_to.clone())
-                .as_ref(),
-            event.indexed_related_to.as_ref(),
-        );
-
-        let updated_event_geo_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_geo.clone())
-                .as_ref(),
-            event.indexed_geo.as_ref(),
-        );
-
-        let updated_event_class_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_class.clone())
-                .as_ref(),
-            event.indexed_class.as_ref(),
-        );
-
-        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid.to_owned(), calendar);
-
-        calendar_index_updater
-            .update_indexed_categories(&updated_event_categories_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_location_type(&updated_event_location_type_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_related_to(&updated_event_related_to_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_geo(&updated_event_geo_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_class(&updated_event_class_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-    }
+    Arc::make_mut(calendar)
+        .change_event_overrides(event_uid, &[override_timestamp], |event, update_indexes| {
+            event.remove_occurrence_override(override_timestamp, update_indexes)
+        })
+        .map_err(RedisError::String)?;
 
     Ok(true)
 }
@@ -173,7 +103,53 @@ fn notify_keyspace_event(
 mod tests {
     use super::*;
 
-    use crate::datatype::test_helpers::build_test_calendar;
+    use crate::datatype::test_helpers::{
+        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar, build_test_calendar,
+        index_contents,
+    };
+
+    // 19700108T000500Z, the Override in `build_indexed_test_calendar`.
+    const INDEXED_OVERRIDE_TIMESTAMP: i64 = 605100;
+
+    #[test]
+    fn deleting_an_override_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let was_override_removed =
+            remove_override(&mut calendar, "EVENT_UID", INDEXED_OVERRIDE_TIMESTAMP).unwrap();
+
+        assert!(was_override_removed);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(!index_contents(&calendar)
+            .iter()
+            .any(|entry| entry.contains("CATEGORY_THREE")));
+    }
+
+    #[test]
+    fn deleting_an_override_leaves_a_query_view_and_its_indexes_unchanged() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+        let held_index_contents = index_contents(&held_by_query);
+
+        remove_override(&mut calendar, "EVENT_UID", INDEXED_OVERRIDE_TIMESTAMP).unwrap();
+
+        assert_eq!(held_by_query.events, build_indexed_test_calendar().events);
+        assert_eq!(index_contents(&held_by_query), held_index_contents);
+        assert_ne!(index_contents(&calendar), held_index_contents);
+    }
+
+    #[test]
+    fn deleting_an_override_changes_an_unshared_event_in_place() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let event_before = Arc::as_ptr(&calendar.events["EVENT_UID"]);
+
+        remove_override(&mut calendar, "EVENT_UID", INDEXED_OVERRIDE_TIMESTAMP).unwrap();
+
+        assert_eq!(Arc::as_ptr(&calendar.events["EVENT_UID"]), event_before);
+        assert!(calendar.events["EVENT_UID"].overrides.is_empty());
+    }
 
     #[test]
     fn deleting_a_missing_override_leaves_a_shared_calendar_uncopied() {
