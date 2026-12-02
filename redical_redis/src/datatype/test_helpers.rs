@@ -174,6 +174,55 @@ pub fn assert_indexes_match_a_full_rebuild_of(calendar: &Calendar, source: Calen
     assert_eq!(term_counts(calendar), term_counts(&rebuilt));
 }
 
+/// Points into each of EVENT_UID's indexes. The address moves with the index, so it is unchanged
+/// while the Event keeps the index, and changes when the index is built again.
+pub fn event_index_addresses(calendar: &Calendar) -> [*const IndexedConclusion; 5] {
+    let event = &calendar.events["EVENT_UID"];
+
+    [
+        event
+            .indexed_categories
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+        event
+            .indexed_location_type
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+        event
+            .indexed_related_to
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+        event
+            .indexed_geo
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+        event
+            .indexed_class
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+    ]
+}
+
 /// Lists every Calendar index entry as `index term event conclusion`, sorted, with exceptions
 /// sorted. An empty term lists nothing, as a rebuild never makes one.
 pub fn index_contents(calendar: &Calendar) -> Vec<String> {

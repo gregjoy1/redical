@@ -165,7 +165,7 @@ mod tests {
     use crate::core::{EventOccurrenceOverride, IndexedConclusion};
     use crate::datatype::test_helpers::{
         assert_indexes_match_a_full_rebuild, build_indexed_test_calendar_with_overrides,
-        build_test_calendar, index_contents,
+        build_test_calendar, event_index_addresses, index_contents,
     };
 
     fn event_last_modified_at(last_modified: &str) -> Event {
@@ -354,54 +354,6 @@ mod tests {
             .terms
             .ptr_eq(&held_by_query.indexed_class.terms));
         assert_eq!(calendar.indexed_geo, held_by_query.indexed_geo);
-    }
-
-    // Points into each Event index's storage, which moves with the index but not into a rebuild.
-    fn event_index_addresses(calendar: &Calendar) -> [*const IndexedConclusion; 5] {
-        let event = &calendar.events["EVENT_UID"];
-
-        [
-            event
-                .indexed_categories
-                .as_ref()
-                .unwrap()
-                .terms
-                .values()
-                .next()
-                .unwrap(),
-            event
-                .indexed_location_type
-                .as_ref()
-                .unwrap()
-                .terms
-                .values()
-                .next()
-                .unwrap(),
-            event
-                .indexed_related_to
-                .as_ref()
-                .unwrap()
-                .terms
-                .values()
-                .next()
-                .unwrap(),
-            event
-                .indexed_geo
-                .as_ref()
-                .unwrap()
-                .terms
-                .values()
-                .next()
-                .unwrap(),
-            event
-                .indexed_class
-                .as_ref()
-                .unwrap()
-                .terms
-                .values()
-                .next()
-                .unwrap(),
-        ]
     }
 
     #[test]
