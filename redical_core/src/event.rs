@@ -607,12 +607,18 @@ impl Event {
             ));
         };
 
-        self.overrides
+        let replaced_override = self
+            .overrides
             .insert(timestamp, event_occurrence_override.clone());
 
         // Only proceed with updating the indexes of the event if required.
         if !update_indexes {
             return Ok(true);
+        }
+
+        // The replaced Override's index exceptions would otherwise outlive it.
+        if replaced_override.is_some() {
+            self.remove_overrides_from_indexes(&[timestamp]);
         }
 
         if let Some(ref mut indexed_categories) = self.indexed_categories {
@@ -695,40 +701,8 @@ impl Event {
             return Ok(override_removed);
         }
 
-        if let Some(ref mut indexed_categories) = self.indexed_categories {
-            indexed_categories.remove_override(timestamp);
-        } else {
-            self.indexed_categories = Some(
-                InvertedEventIndex::<String>::new_from_event_categories(&*self),
-            );
-        }
-
-        if let Some(ref mut indexed_location_type) = self.indexed_location_type {
-            indexed_location_type.remove_override(timestamp);
-        } else {
-            self.indexed_location_type = Some(
-                InvertedEventIndex::<String>::new_from_event_location_type(&*self),
-            );
-        }
-
-        if let Some(ref mut indexed_related_to) = self.indexed_related_to {
-            indexed_related_to.remove_override(timestamp);
-        } else {
-            self.indexed_related_to =
-                Some(InvertedEventIndex::<KeyValuePair>::new_from_event_related_to(&*self));
-        }
-
-        if let Some(ref mut indexed_geo) = self.indexed_geo {
-            indexed_geo.remove_override(timestamp);
-        } else {
-            self.indexed_geo = Some(InvertedEventIndex::<GeoPoint>::new_from_event_geo(&*self));
-        }
-
-        if let Some(ref mut indexed_class) = self.indexed_class {
-            indexed_class.remove_override(timestamp);
-        } else {
-            self.indexed_class = Some(InvertedEventIndex::<String>::new_from_event_class(&*self));
-        }
+        self.remove_overrides_from_indexes(&[timestamp]);
+        self.build_missing_indexes();
 
         Ok(override_removed)
     }
@@ -764,6 +738,56 @@ impl Event {
         }
 
         Ok(removed_event_occurrence_overrides)
+    }
+
+    // Removes the timestamps' exceptions from each built index, one pass per index.
+    fn remove_overrides_from_indexes(&mut self, timestamps: &[i64]) {
+        if let Some(indexed_categories) = self.indexed_categories.as_mut() {
+            indexed_categories.remove_overrides(timestamps);
+        }
+
+        if let Some(indexed_location_type) = self.indexed_location_type.as_mut() {
+            indexed_location_type.remove_overrides(timestamps);
+        }
+
+        if let Some(indexed_related_to) = self.indexed_related_to.as_mut() {
+            indexed_related_to.remove_overrides(timestamps);
+        }
+
+        if let Some(indexed_geo) = self.indexed_geo.as_mut() {
+            indexed_geo.remove_overrides(timestamps);
+        }
+
+        if let Some(indexed_class) = self.indexed_class.as_mut() {
+            indexed_class.remove_overrides(timestamps);
+        }
+    }
+
+    fn build_missing_indexes(&mut self) {
+        if self.indexed_categories.is_none() {
+            self.indexed_categories = Some(
+                InvertedEventIndex::<String>::new_from_event_categories(self),
+            );
+        }
+
+        if self.indexed_location_type.is_none() {
+            self.indexed_location_type = Some(
+                InvertedEventIndex::<String>::new_from_event_location_type(self),
+            );
+        }
+
+        if self.indexed_related_to.is_none() {
+            self.indexed_related_to =
+                Some(InvertedEventIndex::<KeyValuePair>::new_from_event_related_to(self));
+        }
+
+        if self.indexed_geo.is_none() {
+            self.indexed_geo = Some(InvertedEventIndex::<GeoPoint>::new_from_event_geo(self));
+        }
+
+        if self.indexed_class.is_none() {
+            self.indexed_class = Some(InvertedEventIndex::<String>::new_from_event_class(self));
+        }
     }
 
     pub fn is_last_occurrence_between(&self, lower: i64, upper: i64) -> Result<bool, String> {
