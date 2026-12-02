@@ -40,8 +40,6 @@ pub fn redical_event_override_del(ctx: &Context, args: Vec<RedisString>) -> Redi
         )));
     };
 
-    let calendar = Arc::make_mut(calendar);
-
     let Some(mut event) = calendar.events.get(&event_uid).cloned() else {
         return Err(RedisError::String(format!(
             "No event with UID: '{event_uid}' found",
@@ -53,6 +51,8 @@ pub fn redical_event_override_del(ctx: &Context, args: Vec<RedisString>) -> Redi
         .remove_occurrence_override(override_timestamp, calendar.indexes_active.to_owned())
         .map_err(RedisError::String)?
         .is_some();
+
+    let calendar = Arc::make_mut(calendar);
 
     // HashMap.insert returns the old value (if present) which we can use in diffing old -> new.
     let existing_event = calendar
