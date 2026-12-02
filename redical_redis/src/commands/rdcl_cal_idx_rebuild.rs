@@ -180,7 +180,9 @@ mod tests {
             "DTSTART:19710101T000500Z CATEGORIES:CATEGORY_SIX",
         );
 
-        // RDCL.EVT_DEL only removes the Event while the indexes are disabled.
+        // RDCL.EVT_DEL has no helper that runs without a Redis Context, unlike the other writes.
+        // While the indexes are disabled, its only change to the Calendar is `remove_event`, so
+        // the test calls `remove_event` directly.
         Arc::make_mut(calendar).remove_event(&String::from("DELETED_EVENT_UID"));
     }
 
