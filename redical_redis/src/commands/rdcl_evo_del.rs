@@ -69,8 +69,10 @@ fn remove_override(
         return Ok(false);
     }
 
+    let update_indexes = calendar.indexes_active;
+
     Arc::make_mut(calendar)
-        .change_event_overrides(event_uid, &[override_timestamp], |event, update_indexes| {
+        .change_event_overrides(event_uid, &[override_timestamp], |event| {
             event.remove_occurrence_override(override_timestamp, update_indexes)
         })
         .map_err(RedisError::String)?;
