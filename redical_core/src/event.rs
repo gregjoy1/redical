@@ -1177,7 +1177,7 @@ mod test {
             }
         );
 
-        indexed_categories.remove_override(100);
+        indexed_categories.remove_overrides(&[100]);
 
         assert_eq!(
             indexed_categories,
@@ -1207,7 +1207,7 @@ mod test {
             }
         );
 
-        indexed_categories.remove_override(500);
+        indexed_categories.remove_overrides(&[500]);
 
         assert_eq!(
             indexed_categories,
