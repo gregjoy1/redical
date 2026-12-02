@@ -378,12 +378,12 @@ where
         timestamps: &[i64],
         also: Option<&HashMap<K, IndexedConclusion>>,
     ) -> HashMap<K, IndexedConclusion> {
+        let timestamps: HashSet<i64> = timestamps.iter().copied().collect();
+
         self.terms
             .iter()
             .filter(|(term, indexed_conclusion)| {
-                timestamps
-                    .iter()
-                    .any(|timestamp| indexed_conclusion.contains_exception(*timestamp))
+                indexed_conclusion.has_any_exception(&timestamps)
                     || also.is_some_and(|also| also.contains_key(term))
             })
             .map(|(term, indexed_conclusion)| (term.clone(), indexed_conclusion.clone()))
@@ -455,9 +455,11 @@ where
     }
 
     pub fn remove_overrides(&mut self, timestamps: &[i64]) {
+        let timestamps: HashSet<i64> = timestamps.iter().copied().collect();
+
         self.terms.retain(|_removed_term, indexed_conclusion| {
             // Remove empty and redundant indexed conclusion (empty as in no exceptions).
-            !(indexed_conclusion.remove_exceptions(timestamps)
+            !(indexed_conclusion.remove_exceptions(&timestamps)
                 && indexed_conclusion.is_empty_exclude())
         });
     }
@@ -934,12 +936,51 @@ impl IndexedConclusion {
         }
     }
 
-    /// Removes each timestamp from the exceptions and reports whether any was present.
-    pub fn remove_exceptions(&mut self, exceptions: &[i64]) -> bool {
-        let mut removed = false;
+    /// Reports whether any of the timestamps is an exception. Walks the smaller of the two sets,
+    /// as an Event with many Overrides has many terms with one exception each.
+    pub fn has_any_exception(&self, timestamps: &HashSet<i64>) -> bool {
+        let (IndexedConclusion::Include(exceptions) | IndexedConclusion::Exclude(exceptions)) =
+            self;
 
-        for exception in exceptions {
-            removed |= self.remove_exception(*exception);
+        let Some(exceptions) = exceptions else {
+            return false;
+        };
+
+        if exceptions.len() < timestamps.len() {
+            exceptions
+                .iter()
+                .any(|exception| timestamps.contains(exception))
+        } else {
+            timestamps
+                .iter()
+                .any(|timestamp| exceptions.contains(timestamp))
+        }
+    }
+
+    /// Removes each timestamp from the exceptions and reports whether any was present.
+    /// Walks the smaller of the two sets, like `has_any_exception`.
+    pub fn remove_exceptions(&mut self, timestamps: &HashSet<i64>) -> bool {
+        let (IndexedConclusion::Include(exceptions) | IndexedConclusion::Exclude(exceptions)) =
+            self;
+
+        let Some(exception_set) = exceptions else {
+            return false;
+        };
+
+        let count_before = exception_set.len();
+
+        if exception_set.len() <= timestamps.len() {
+            exception_set.retain(|exception| !timestamps.contains(exception));
+        } else {
+            for timestamp in timestamps {
+                exception_set.remove(timestamp);
+            }
+        }
+
+        let removed = exception_set.len() != count_before;
+
+        if exception_set.is_empty() {
+            *exceptions = None;
         }
 
         removed
