@@ -27,7 +27,7 @@ pub fn redical_calendar_idx_rebuild(ctx: &Context, args: Vec<RedisString>) -> Re
         )));
     };
 
-    rebuild_indexes(calendar).map_err(RedisError::String)?;
+    rebuild_and_drop_replaced_in_background(calendar).map_err(RedisError::String)?;
 
     notify_keyspace_event(ctx, &calendar_uid)?;
 
@@ -36,8 +36,9 @@ pub fn redical_calendar_idx_rebuild(ctx: &Context, args: Vec<RedisString>) -> Re
     Ok(RedisValue::Bool(true))
 }
 
-/// Rebuilds the Calendar's indexes, and drops the indexes it replaces on another thread.
-fn rebuild_indexes(calendar: &mut Arc<Calendar>) -> Result<bool, String> {
+/// Rebuilds the Calendar's indexes, and drops the indexes it replaces on another thread. Copies the
+/// Calendar first if a query shares it.
+fn rebuild_and_drop_replaced_in_background(calendar: &mut Arc<Calendar>) -> Result<bool, String> {
     let mut replaced = ReplacedIndexes::default();
 
     let result = Arc::make_mut(calendar).validate_and_replace_indexes(&mut replaced);
@@ -203,7 +204,10 @@ mod tests {
 
         let mut calendar = Arc::new(built_one_write_at_a_time.clone());
 
-        assert_eq!(rebuild_indexes(&mut calendar), Ok(true));
+        assert_eq!(
+            rebuild_and_drop_replaced_in_background(&mut calendar),
+            Ok(true)
+        );
 
         assert!(!index_contents(&calendar).is_empty());
         assert_same_indexes(&calendar, &built_one_write_at_a_time);
@@ -213,7 +217,10 @@ mod tests {
     fn a_rebuild_after_disabling_restores_the_indexes() {
         let mut calendar = Arc::new(build_disabled_test_calendar());
 
-        assert_eq!(rebuild_indexes(&mut calendar), Ok(true));
+        assert_eq!(
+            rebuild_and_drop_replaced_in_background(&mut calendar),
+            Ok(true)
+        );
 
         assert!(calendar.indexes_active);
         assert_same_indexes(&calendar, &build_indexed_test_calendar_with_overrides());
@@ -225,7 +232,10 @@ mod tests {
 
         write_through_every_command(&mut calendar);
 
-        assert_eq!(rebuild_indexes(&mut calendar), Ok(true));
+        assert_eq!(
+            rebuild_and_drop_replaced_in_background(&mut calendar),
+            Ok(true)
+        );
 
         assert_eq!(
             calendar.events.keys().collect::<Vec<_>>(),
@@ -241,7 +251,10 @@ mod tests {
 
         let held_by_query = Arc::clone(&calendar);
 
-        assert_eq!(rebuild_indexes(&mut calendar), Ok(true));
+        assert_eq!(
+            rebuild_and_drop_replaced_in_background(&mut calendar),
+            Ok(true)
+        );
 
         assert!(!Arc::ptr_eq(&calendar, &held_by_query));
         assert_eq!(*held_by_query, build_disabled_test_calendar());
