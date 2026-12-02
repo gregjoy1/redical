@@ -284,6 +284,7 @@ mod tests {
 
         assert_eq!(outcome, StoreOutcome::Stored);
         assert_indexes_match_a_full_rebuild(&calendar);
+
         let geo_entries: Vec<String> = index_contents(&calendar)
             .into_iter()
             .filter(|entry| entry.starts_with("geo") && entry.contains(" EVENT_UID "))
