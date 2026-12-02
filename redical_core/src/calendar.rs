@@ -146,7 +146,7 @@ impl Calendar {
         let geo = touched_terms_diff(geo, &event.indexed_geo, timestamps);
         let class = touched_terms_diff(class, &event.indexed_class, timestamps);
 
-        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid.to_owned(), self);
+        let mut calendar_index_updater = CalendarIndexUpdater::new(event_uid, self);
 
         calendar_index_updater.update_indexed_categories(&categories)?;
         calendar_index_updater.update_indexed_location_type(&location_type)?;
@@ -220,7 +220,7 @@ impl Calendar {
             return Ok(removed_overrides);
         }
 
-        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid.to_owned(), self);
+        let mut calendar_index_updater = CalendarIndexUpdater::new(event_uid, self);
 
         calendar_index_updater.update_indexed_categories(&categories)?;
         calendar_index_updater.update_indexed_location_type(&location_type)?;
@@ -444,7 +444,7 @@ pub struct CalendarIndexUpdater<'a> {
 }
 
 impl<'a> CalendarIndexUpdater<'a> {
-    pub fn new(event_uid: &String, calendar: &'a mut Calendar) -> Self {
+    pub fn new(event_uid: &str, calendar: &'a mut Calendar) -> Self {
         CalendarIndexUpdater {
             event_uid: event_uid.to_owned(),
             calendar,
