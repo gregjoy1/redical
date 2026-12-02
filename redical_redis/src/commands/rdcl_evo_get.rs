@@ -51,11 +51,9 @@ pub fn redical_event_override_get(ctx: &Context, args: Vec<RedisString>) -> Redi
         )));
     };
 
-    let Some(event) = calendar.events.get(&event_uid) else {
-        return Err(RedisError::String(format!(
-            "No event with UID: '{event_uid}' found",
-        )));
-    };
+    let event = calendar
+        .try_get_event(&event_uid)
+        .map_err(RedisError::String)?;
 
     event.overrides.get(&override_timestamp).map_or(
         Ok(RedisValue::Null),

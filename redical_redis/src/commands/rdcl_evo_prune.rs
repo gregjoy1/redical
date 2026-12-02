@@ -7,7 +7,7 @@ use redis_module::{
 };
 
 use crate::datatype::CALENDAR_DATA_TYPE;
-use redical_core::{Calendar, CalendarIndexUpdater, EventOccurrenceOverride, InvertedEventIndex};
+use redical_core::{Calendar, EventOccurrenceOverride};
 
 use redical_ical::values::date_time::DateTime;
 
@@ -40,94 +40,23 @@ fn prune_calendar_events_overrides(
     from_timestamp: i64,
     until_timestamp: i64,
 ) -> Result<Vec<(i64, EventOccurrenceOverride)>, RedisError> {
-    let Some(mut event) = calendar.events.get(&event_uid).cloned() else {
-        return Err(RedisError::String(format!(
-            "No event with UID: '{event_uid}' found",
-        )));
-    };
-
-    let removed_overrides = Arc::make_mut(&mut event)
-        .prune_event_overrides(from_timestamp, until_timestamp)
+    let event = calendar
+        .try_get_event(&event_uid)
         .map_err(RedisError::String)?;
 
-    if removed_overrides.is_empty() {
-        return Ok(removed_overrides);
+    let pruned_timestamps: Vec<i64> = event
+        .overrides
+        .range(from_timestamp..=until_timestamp)
+        .map(|(timestamp, _)| *timestamp)
+        .collect();
+
+    if pruned_timestamps.is_empty() {
+        return Ok(Vec::new());
     }
 
-    let calendar = Arc::make_mut(calendar);
-
-    let event_uid = event.uid.uid.to_string();
-
-    // HashMap.insert returns the old value (if present) which we can use in diffing old -> new.
-    let existing_event = calendar
-        .events
-        .insert(event_uid.to_owned(), event.to_owned());
-
-    if calendar.indexes_active {
-        let updated_event_categories_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_categories.clone())
-                .as_ref(),
-            event.indexed_categories.as_ref(),
-        );
-
-        let updated_event_location_type_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_location_type.clone())
-                .as_ref(),
-            event.indexed_location_type.as_ref(),
-        );
-
-        let updated_event_related_to_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_related_to.clone())
-                .as_ref(),
-            event.indexed_related_to.as_ref(),
-        );
-
-        let updated_event_geo_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_geo.clone())
-                .as_ref(),
-            event.indexed_geo.as_ref(),
-        );
-
-        let updated_event_class_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_class.clone())
-                .as_ref(),
-            event.indexed_class.as_ref(),
-        );
-
-        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid, calendar);
-
-        calendar_index_updater
-            .update_indexed_categories(&updated_event_categories_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_location_type(&updated_event_location_type_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_related_to(&updated_event_related_to_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_geo(&updated_event_geo_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_class(&updated_event_class_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-    }
-
-    Ok(removed_overrides)
+    Arc::make_mut(calendar)
+        .remove_event_overrides(&event_uid, &pruned_timestamps)
+        .map_err(RedisError::String)
 }
 
 fn timestamp_from_date_string(date_string: &str) -> Result<i64, RedisError> {
@@ -218,8 +147,12 @@ pub fn redical_event_override_prune(ctx: &Context, args: Vec<RedisString>) -> Re
             format!("rdcl.evo_prune: calendar_uid: {calendar_uid} from_timestamp: {from_timestamp} until_timestamp: {until_timestamp}").as_str()
         );
 
-        // TODO: Inefficient - optimise towards copy-less approach.
-        let event_uids: Vec<String> = calendar.events.keys().map(String::from).collect();
+        let event_uids: Vec<String> = calendar
+            .events
+            .iter()
+            .filter(|(_, event)| event.has_overrides_between(from_timestamp, until_timestamp))
+            .map(|(event_uid, _)| event_uid.to_owned())
+            .collect();
 
         // Use this command when replicating across other Redis instances.
         // We call this here to ensure all replicas begin at and reach the same point if any errors
@@ -258,7 +191,126 @@ pub fn redical_event_override_prune(ctx: &Context, args: Vec<RedisString>) -> Re
 mod tests {
     use super::*;
 
-    use crate::datatype::test_helpers::build_test_calendar;
+    use crate::datatype::test_helpers::{
+        add_test_override, assert_indexes_match_a_full_rebuild, build_indexed_test_calendar,
+        build_test_calendar, index_contents,
+    };
+
+    fn prune_indexed_override(calendar: &mut Arc<Calendar>) -> usize {
+        prune_calendar_events_overrides(calendar, String::from("EVENT_UID"), 600000, 700000)
+            .unwrap()
+            .len()
+    }
+
+    #[test]
+    fn pruning_an_override_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        assert_eq!(prune_indexed_override(&mut calendar), 1);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(!index_contents(&calendar)
+            .iter()
+            .any(|entry| entry.contains("CATEGORY_THREE")));
+    }
+
+    #[test]
+    fn pruning_several_overrides_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = build_indexed_test_calendar();
+
+        add_test_override(
+            &mut calendar,
+            "EVENT_UID",
+            "19700115T000500Z",
+            "CATEGORIES:CATEGORY_FOUR GEO:40.7;-74.0",
+        );
+
+        let mut calendar = Arc::new(calendar);
+
+        let pruned_overrides =
+            prune_calendar_events_overrides(&mut calendar, String::from("EVENT_UID"), 0, 2000000)
+                .unwrap();
+
+        assert_eq!(pruned_overrides.len(), 2);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(!index_contents(&calendar)
+            .iter()
+            .any(|entry| entry.contains("CATEGORY_FOUR")));
+    }
+
+    #[test]
+    fn pruning_an_override_with_a_blank_geo_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = build_indexed_test_calendar();
+
+        add_test_override(&mut calendar, "EVENT_UID", "19700115T000500Z", "GEO:;");
+
+        let mut calendar = Arc::new(calendar);
+
+        let pruned_overrides =
+            prune_calendar_events_overrides(&mut calendar, String::from("EVENT_UID"), 0, 2000000)
+                .unwrap();
+
+        assert_eq!(pruned_overrides.len(), 2);
+        assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
+    #[test]
+    fn pruning_overrides_that_add_and_omit_properties_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = build_indexed_test_calendar();
+
+        add_test_override(
+            &mut calendar,
+            "OTHER_EVENT_UID",
+            "19700101T000500Z",
+            "CLASS:PRIVATE LOCATION-TYPE:ONLINE RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+        );
+
+        add_test_override(
+            &mut calendar,
+            "EVENT_UID",
+            "19700115T000500Z",
+            "SUMMARY:Omits the rest",
+        );
+
+        let mut calendar = Arc::new(calendar);
+
+        for event_uid in ["OTHER_EVENT_UID", "EVENT_UID"] {
+            prune_calendar_events_overrides(&mut calendar, String::from(event_uid), 0, 2000000)
+                .unwrap();
+
+            assert_indexes_match_a_full_rebuild(&calendar);
+        }
+
+        assert!(calendar
+            .events
+            .values()
+            .all(|event| event.overrides.is_empty()));
+    }
+
+    #[test]
+    fn pruning_an_override_leaves_a_query_view_and_its_indexes_unchanged() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+        let held_index_contents = index_contents(&held_by_query);
+
+        prune_indexed_override(&mut calendar);
+
+        assert_eq!(held_by_query.events, build_indexed_test_calendar().events);
+        assert_eq!(index_contents(&held_by_query), held_index_contents);
+        assert_ne!(index_contents(&calendar), held_index_contents);
+    }
+
+    #[test]
+    fn pruning_an_override_changes_an_unshared_event_in_place() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let event_before = Arc::as_ptr(&calendar.events["EVENT_UID"]);
+
+        prune_indexed_override(&mut calendar);
+
+        assert_eq!(Arc::as_ptr(&calendar.events["EVENT_UID"]), event_before);
+        assert!(calendar.events["EVENT_UID"].overrides.is_empty());
+    }
 
     #[test]
     fn pruning_a_missing_event_leaves_a_shared_calendar_uncopied() {

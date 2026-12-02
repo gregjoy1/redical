@@ -6,9 +6,7 @@ use redis_module::{
     Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
 };
 
-use crate::core::{
-    Calendar, CalendarIndexUpdater, Event, EventOccurrenceOverride, InvertedEventIndex,
-};
+use crate::core::{Calendar, EventOccurrenceOverride};
 use crate::datatype::CALENDAR_DATA_TYPE;
 
 use super::StoreOutcome;
@@ -67,11 +65,9 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
         )));
     };
 
-    let Some(event) = calendar.get_event(&event_uid).cloned() else {
-        return Err(RedisError::String(format!(
-            "No event with UID: '{event_uid}' found",
-        )));
-    };
+    calendar
+        .try_get_event(&event_uid)
+        .map_err(RedisError::String)?;
 
     // Spawn the process of parsing the query into it's own timeout enforced thread to guard
     // against malicious payloads intended to cause hangs.
@@ -102,7 +98,6 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
     if let StoreOutcome::Superseded(existing_last_modified) = store_override(
         calendar,
         &event_uid,
-        event,
         override_timestamp,
         &event_occurrence_override,
     )? {
@@ -139,18 +134,21 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
     ))
 }
 
-/// Stores the Override on `event` and stores `event` in the Calendar.
+/// Stores the Override on the Event.
 ///
 /// Returns `StoreOutcome::Superseded` with the stored Override's LAST-MODIFIED, and leaves the
-/// Calendar unchanged, when it is later than the new Override's. A query may share the Calendar, so this copies it only once the
-/// write is certain to go ahead.
+/// Calendar unchanged, when it is later than the new Override's. A query may share the Calendar,
+/// so this copies it only once the write is certain to go ahead.
 fn store_override(
     calendar: &mut Arc<Calendar>,
-    event_uid: &String,
-    mut event: Event,
+    event_uid: &str,
     override_timestamp: i64,
     event_occurrence_override: &EventOccurrenceOverride,
 ) -> Result<StoreOutcome, RedisError> {
+    let event = calendar
+        .try_get_event(event_uid)
+        .map_err(RedisError::String)?;
+
     if let Some(existing_event_occurrence_override) = event.overrides.get(&override_timestamp) {
         if event_occurrence_override.last_modified
             < existing_event_occurrence_override.last_modified
@@ -161,78 +159,13 @@ fn store_override(
         }
     }
 
-    event
-        .override_occurrence(event_occurrence_override, calendar.indexes_active)
+    let update_indexes = calendar.indexes_active;
+
+    Arc::make_mut(calendar)
+        .change_event_overrides(event_uid, &[override_timestamp], |event| {
+            event.override_occurrence(event_occurrence_override, update_indexes)
+        })
         .map_err(RedisError::String)?;
-
-    let calendar = Arc::make_mut(calendar);
-
-    // HashMap.insert returns the old value (if present) which we can use in diffing old -> new.
-    let existing_event = calendar.insert_event(event.clone());
-
-    if calendar.indexes_active {
-        let updated_event_categories_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_categories.clone())
-                .as_ref(),
-            event.indexed_categories.as_ref(),
-        );
-
-        let updated_event_location_type_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_location_type.clone())
-                .as_ref(),
-            event.indexed_location_type.as_ref(),
-        );
-
-        let updated_event_related_to_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .clone()
-                .and_then(|existing_event| existing_event.indexed_related_to.clone())
-                .as_ref(),
-            event.indexed_related_to.as_ref(),
-        );
-
-        let updated_event_geo_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_geo.clone())
-                .as_ref(),
-            event.indexed_geo.as_ref(),
-        );
-
-        let updated_event_class_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_class.clone())
-                .as_ref(),
-            event.indexed_class.as_ref(),
-        );
-
-        let mut calendar_index_updater = CalendarIndexUpdater::new(event_uid, calendar);
-
-        calendar_index_updater
-            .update_indexed_categories(&updated_event_categories_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_location_type(&updated_event_location_type_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_related_to(&updated_event_related_to_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_geo(&updated_event_geo_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-
-        calendar_index_updater
-            .update_indexed_class(&updated_event_class_diff)
-            .map_err(|error| RedisError::String(error.to_string()))?;
-    }
 
     Ok(StoreOutcome::Stored)
 }
@@ -264,14 +197,180 @@ fn notify_keyspace_event(
 mod tests {
     use super::*;
 
-    use crate::datatype::test_helpers::build_test_calendar;
+    use crate::datatype::test_helpers::{
+        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar, build_test_calendar,
+        index_contents,
+    };
+
+    fn set_override(calendar: &mut Arc<Calendar>, date_string: &str, ical: &str) -> StoreOutcome {
+        set_event_override(calendar, "EVENT_UID", date_string, ical)
+    }
+
+    fn set_event_override(
+        calendar: &mut Arc<Calendar>,
+        event_uid: &str,
+        date_string: &str,
+        ical: &str,
+    ) -> StoreOutcome {
+        let event_occurrence_override = EventOccurrenceOverride::parse_ical(
+            date_string,
+            format!("{ical} LAST-MODIFIED:19700101T030000Z").as_str(),
+        )
+        .unwrap();
+
+        let override_timestamp = DateTime::from_str(date_string)
+            .unwrap()
+            .get_utc_timestamp(None);
+
+        store_override(
+            calendar,
+            event_uid,
+            override_timestamp,
+            &event_occurrence_override,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn adding_an_override_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(
+            &mut calendar,
+            "19700115T000500Z",
+            "CLASS:CONFIDENTIAL CATEGORIES:CATEGORY_TWO,CATEGORY_FOUR \
+             RELATED-TO;RELTYPE=SIBLING:SIBLING_UID LOCATION-TYPE:HYBRID GEO:40.7;-74.0",
+        );
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(index_contents(&calendar).contains(&String::from(
+            "categories CATEGORY_FOUR EVENT_UID Exclude[1209900]"
+        )));
+    }
+
+    #[test]
+    fn replacing_an_override_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(
+            &mut calendar,
+            "19700108T000500Z",
+            "CLASS:PUBLIC CATEGORIES:CATEGORY_ONE RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+        );
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(!index_contents(&calendar)
+            .iter()
+            .any(|entry| entry.contains("CATEGORY_THREE")));
+    }
+
+    #[test]
+    fn adding_an_override_with_a_blank_geo_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(&mut calendar, "19700115T000500Z", "GEO:;");
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
+    #[test]
+    fn replacing_an_override_with_a_blank_geo_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(&mut calendar, "19700108T000500Z", "GEO:;");
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+
+        let geo_entries: Vec<String> = index_contents(&calendar)
+            .into_iter()
+            .filter(|entry| entry.starts_with("geo") && entry.contains(" EVENT_UID "))
+            .collect();
+
+        assert_eq!(
+            geo_entries,
+            vec![String::from("geo 51.5;-0.1 EVENT_UID Include[605100]")]
+        );
+    }
+
+    #[test]
+    fn adding_an_override_with_properties_its_event_lacks_leaves_the_indexes_equal_to_a_full_rebuild(
+    ) {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_event_override(
+            &mut calendar,
+            "OTHER_EVENT_UID",
+            "19700101T000500Z",
+            "CLASS:PRIVATE LOCATION-TYPE:ONLINE RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+        );
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(index_contents(&calendar)
+            .contains(&String::from("class PRIVATE OTHER_EVENT_UID Exclude[300]")));
+    }
+
+    #[test]
+    fn replacing_an_override_with_one_that_omits_its_properties_leaves_the_indexes_equal_to_a_full_rebuild(
+    ) {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(&mut calendar, "19700108T000500Z", "SUMMARY:Omits the rest");
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(!index_contents(&calendar)
+            .iter()
+            .any(|entry| entry.contains("605100")));
+    }
+
+    #[test]
+    fn setting_an_override_leaves_a_query_view_and_its_indexes_unchanged() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+        let held_index_contents = index_contents(&held_by_query);
+
+        set_override(
+            &mut calendar,
+            "19700108T000500Z",
+            "CATEGORIES:CATEGORY_ONE LOCATION-TYPE:ONLINE",
+        );
+
+        assert_eq!(held_by_query.events, build_indexed_test_calendar().events);
+        assert_eq!(index_contents(&held_by_query), held_index_contents);
+        assert_ne!(index_contents(&calendar), held_index_contents);
+        assert!(Arc::ptr_eq(
+            &calendar.events["OTHER_EVENT_UID"],
+            &held_by_query.events["OTHER_EVENT_UID"],
+        ));
+    }
+
+    #[test]
+    fn setting_an_override_changes_an_unshared_event_in_place() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let event_before = Arc::as_ptr(&calendar.events["EVENT_UID"]);
+
+        set_override(
+            &mut calendar,
+            "19700115T000500Z",
+            "CATEGORIES:CATEGORY_FOUR",
+        );
+
+        assert_eq!(Arc::as_ptr(&calendar.events["EVENT_UID"]), event_before);
+        assert_eq!(calendar.events["EVENT_UID"].overrides.len(), 2);
+    }
 
     fn store_override_last_modified_at(
         calendar: &mut Arc<Calendar>,
         last_modified: &str,
     ) -> StoreOutcome {
         let event_uid = String::from("EVENT_UID");
-        let event = calendar.get_event(&event_uid).unwrap().clone();
 
         let event_occurrence_override = EventOccurrenceOverride::parse_ical(
             "19700101T000500Z",
@@ -286,7 +385,6 @@ mod tests {
         store_override(
             calendar,
             &event_uid,
-            event,
             override_timestamp,
             &event_occurrence_override,
         )

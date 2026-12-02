@@ -607,12 +607,18 @@ impl Event {
             ));
         };
 
-        self.overrides
+        let replaced_override = self
+            .overrides
             .insert(timestamp, event_occurrence_override.clone());
 
         // Only proceed with updating the indexes of the event if required.
         if !update_indexes {
             return Ok(true);
+        }
+
+        // The replaced Override's index exceptions would otherwise outlive it.
+        if replaced_override.is_some() {
+            self.remove_overrides_from_indexes(&[timestamp]);
         }
 
         if let Some(ref mut indexed_categories) = self.indexed_categories {
@@ -695,75 +701,70 @@ impl Event {
             return Ok(override_removed);
         }
 
-        if let Some(ref mut indexed_categories) = self.indexed_categories {
-            indexed_categories.remove_override(timestamp);
-        } else {
-            self.indexed_categories = Some(
-                InvertedEventIndex::<String>::new_from_event_categories(&*self),
-            );
-        }
-
-        if let Some(ref mut indexed_location_type) = self.indexed_location_type {
-            indexed_location_type.remove_override(timestamp);
-        } else {
-            self.indexed_location_type = Some(
-                InvertedEventIndex::<String>::new_from_event_location_type(&*self),
-            );
-        }
-
-        if let Some(ref mut indexed_related_to) = self.indexed_related_to {
-            indexed_related_to.remove_override(timestamp);
-        } else {
-            self.indexed_related_to =
-                Some(InvertedEventIndex::<KeyValuePair>::new_from_event_related_to(&*self));
-        }
-
-        if let Some(ref mut indexed_geo) = self.indexed_geo {
-            indexed_geo.remove_override(timestamp);
-        } else {
-            self.indexed_geo = Some(InvertedEventIndex::<GeoPoint>::new_from_event_geo(&*self));
-        }
-
-        if let Some(ref mut indexed_class) = self.indexed_class {
-            indexed_class.remove_override(timestamp);
-        } else {
-            self.indexed_class = Some(InvertedEventIndex::<String>::new_from_event_class(&*self));
-        }
+        self.remove_overrides_from_indexes(&[timestamp]);
+        self.build_missing_indexes();
 
         Ok(override_removed)
     }
 
-    pub fn prune_event_overrides(
-        &mut self,
-        from_timestamp: i64,
-        until_timestamp: i64,
-    ) -> Result<Vec<(i64, EventOccurrenceOverride)>, String> {
-        if from_timestamp > until_timestamp {
-            return Err(format!("Lower bound value: {from_timestamp} cannot be greater than upper bound value: {until_timestamp}"));
+    /// Reports whether any Override starts between the timestamps, inclusive.
+    pub fn has_overrides_between(&self, from_timestamp: i64, until_timestamp: i64) -> bool {
+        from_timestamp <= until_timestamp
+            && self
+                .overrides
+                .range(from_timestamp..=until_timestamp)
+                .next()
+                .is_some()
+    }
+
+    // Removes the timestamps' exceptions from each built index, one pass per index.
+    fn remove_overrides_from_indexes(&mut self, timestamps: &[i64]) {
+        if let Some(indexed_categories) = self.indexed_categories.as_mut() {
+            indexed_categories.remove_overrides(timestamps);
         }
 
-        let mut removed_event_occurrence_overrides: Vec<(i64, EventOccurrenceOverride)> =
-            Vec::new();
-
-        let timestamps_to_remove: Vec<i64> = self
-            .overrides
-            .range((
-                std::ops::Bound::Included(from_timestamp),
-                std::ops::Bound::Included(until_timestamp),
-            ))
-            .map(|(timestamp, _)| timestamp.to_owned())
-            .collect();
-
-        for timestamp_to_remove in timestamps_to_remove {
-            if let Some(removed_event_occurrence_override) =
-                self.remove_occurrence_override(timestamp_to_remove, true)?
-            {
-                removed_event_occurrence_overrides
-                    .push((timestamp_to_remove, removed_event_occurrence_override));
-            }
+        if let Some(indexed_location_type) = self.indexed_location_type.as_mut() {
+            indexed_location_type.remove_overrides(timestamps);
         }
 
-        Ok(removed_event_occurrence_overrides)
+        if let Some(indexed_related_to) = self.indexed_related_to.as_mut() {
+            indexed_related_to.remove_overrides(timestamps);
+        }
+
+        if let Some(indexed_geo) = self.indexed_geo.as_mut() {
+            indexed_geo.remove_overrides(timestamps);
+        }
+
+        if let Some(indexed_class) = self.indexed_class.as_mut() {
+            indexed_class.remove_overrides(timestamps);
+        }
+    }
+
+    fn build_missing_indexes(&mut self) {
+        if self.indexed_categories.is_none() {
+            self.indexed_categories = Some(
+                InvertedEventIndex::<String>::new_from_event_categories(self),
+            );
+        }
+
+        if self.indexed_location_type.is_none() {
+            self.indexed_location_type = Some(
+                InvertedEventIndex::<String>::new_from_event_location_type(self),
+            );
+        }
+
+        if self.indexed_related_to.is_none() {
+            self.indexed_related_to =
+                Some(InvertedEventIndex::<KeyValuePair>::new_from_event_related_to(self));
+        }
+
+        if self.indexed_geo.is_none() {
+            self.indexed_geo = Some(InvertedEventIndex::<GeoPoint>::new_from_event_geo(self));
+        }
+
+        if self.indexed_class.is_none() {
+            self.indexed_class = Some(InvertedEventIndex::<String>::new_from_event_class(self));
+        }
     }
 
     pub fn is_last_occurrence_between(&self, lower: i64, upper: i64) -> Result<bool, String> {
@@ -1142,7 +1143,7 @@ mod test {
             }
         );
 
-        indexed_categories.remove_override(100);
+        indexed_categories.remove_overrides(&[100]);
 
         assert_eq!(
             indexed_categories,
@@ -1172,7 +1173,7 @@ mod test {
             }
         );
 
-        indexed_categories.remove_override(500);
+        indexed_categories.remove_overrides(&[500]);
 
         assert_eq!(
             indexed_categories,
@@ -1745,43 +1746,6 @@ mod test {
             indexed_geo: None,
             indexed_class: None,
         }
-    }
-
-    #[test]
-    fn test_prune_event_overrides() {
-        let mut event = build_event();
-
-        assert_eq!(
-            event.prune_event_overrides(125, 400),
-            Ok(vec![
-                (200, build_event_occurrence_override_200()), // Override 200 has only some event categories (missing CATEGORY_THREE)
-                (300, build_event_occurrence_override_300()), // Override 300 has no overridden categories
-                (400, build_event_occurrence_override_400()), // Override 400 has removed all categories
-            ]),
-        );
-
-        assert_eq!(
-            event.overrides,
-            BTreeMap::from([
-                (100, build_event_occurrence_override_100()), // Override 100 has all event categories plus CATEGORY_FOUR
-                (500, build_event_occurrence_override_500()), // Override 500 has no base event categories, but does have CATEGORY_FOUR
-            ]),
-        );
-    }
-
-    #[test]
-    fn test_prune_event_overrides_validation() {
-        let mut event = build_event();
-
-        assert!(event.prune_event_overrides(125, 125).is_ok());
-        assert!(event.prune_event_overrides(125, 130).is_ok());
-
-        assert_eq!(
-            event.prune_event_overrides(125, 120),
-            Err(String::from(
-                "Lower bound value: 125 cannot be greater than upper bound value: 120"
-            )),
-        );
     }
 
     #[test]
