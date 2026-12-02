@@ -91,11 +91,16 @@ pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
 ///
 /// # Safety
 ///
-/// `value` must be a live, non-null value pointer of `CALENDAR_DATA_TYPE`, and Redis must not
-/// free it while the returned reference lives.
+/// The caller must make sure that:
+///
+/// 1. `value` is a live, non-null value pointer of `CALENDAR_DATA_TYPE`.
+/// 2. Redis does not free the value while the returned reference lives.
+/// 3. No `&mut` to the same `Arc` is live while the returned reference is.
+/// 4. The returned reference does not outlive the type callback that received `value`.
 unsafe fn stored_calendar<'a>(value: *const c_void) -> &'a Arc<Calendar> {
     // SAFETY: every value of `CALENDAR_DATA_TYPE` is a `Box<Arc<Calendar>>` turned into a raw
-    // pointer, and the caller guarantees it is still live.
+    // pointer, so the cast type is right. The caller guarantees the pointer is non-null and live,
+    // and that no `&mut` to it is live.
     unsafe { &*(value as *const Arc<Calendar>) }
 }
 
