@@ -43,6 +43,11 @@ const MAX_NESTED_ITEMS_PER_EVENT_PER_SAMPLE: usize = 4;
 // An `Arc` allocation holds a strong and a weak count ahead of its value.
 const ARC_COUNTS_SIZE: usize = 2 * size_of::<usize>();
 
+// The persistent map of Calendar index terms puts each entry and its leaf node in their own
+// allocations, plus a pointer in a branch node. Measured at 73 to 86 bytes per entry beyond the
+// entry itself, for 10 to 300k entries.
+const PERSISTENT_MAP_ENTRY_OVERHEAD: usize = 80;
+
 /// Estimate the heap bytes of a stored key: the `Box` that holds the `Arc`, the `Arc` counts, and
 /// the Calendar. A query that holds a second `Arc` shares the same Calendar, so it adds nothing.
 pub(crate) fn estimate_stored_calendar_heap_size(
@@ -275,6 +280,14 @@ fn hash_map_size<K, V>(map: &HashMap<K, V>) -> usize {
     map.capacity() * (size_of::<(K, V)>() + 1)
 }
 
+fn index_terms_size<K>(index: &InvertedCalendarIndex<K>) -> usize
+where
+    K: Hash + Clone + Eq,
+{
+    index.terms.size()
+        * (size_of::<(K, InvertedCalendarIndexTerm)>() + PERSISTENT_MAP_ENTRY_OVERHEAD)
+}
+
 fn hash_set_size<T>(set: &HashSet<T>) -> usize {
     set.capacity() * (size_of::<T>() + 1)
 }
@@ -367,7 +380,7 @@ where
         shape.add(key.heap_size(), term);
     }
 
-    hash_map_size(&index.terms) + shape.table_bytes + calendar_entry_size.scaled_to(shape.entries)
+    index_terms_size(index) + shape.table_bytes + calendar_entry_size.scaled_to(shape.entries)
 }
 
 fn geo_index_size(calendar: &Calendar, calendar_entry_size: &Average) -> usize {

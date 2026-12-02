@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+use rpds::HashTrieMapSync;
+
 use crate::event::Event;
 use crate::geo_index::GeoPoint;
 
@@ -443,7 +445,9 @@ pub struct InvertedCalendarIndex<K>
 where
     K: std::hash::Hash + Clone + Eq,
 {
-    pub terms: HashMap<K, InvertedCalendarIndexTerm>,
+    // A persistent map, so a copy of the Calendar shares the terms in constant time. A write
+    // copies only the term it changes and the path of map nodes to it.
+    pub terms: HashTrieMapSync<K, InvertedCalendarIndexTerm>,
 }
 
 impl<K> Default for InvertedCalendarIndex<K>
@@ -461,7 +465,7 @@ where
 {
     pub fn new() -> Self {
         InvertedCalendarIndex {
-            terms: HashMap::new(),
+            terms: HashTrieMapSync::new_sync(),
         }
     }
 
@@ -471,32 +475,31 @@ where
         term: K,
         indexed_conclusion: &IndexedConclusion,
     ) -> Result<&mut Self, String> {
-        self.terms
-            .entry(term)
-            .and_modify(|term_events| {
-                match indexed_conclusion {
-                    IndexedConclusion::Include(exceptions) => {
-                        term_events.insert_included_event(event_uid.clone(), exceptions.clone())
-                    }
-                    IndexedConclusion::Exclude(exceptions) => {
-                        term_events.insert_excluded_event(event_uid.clone(), exceptions.clone())
-                    }
-                };
-            })
-            .or_insert(InvertedCalendarIndexTerm::new_with_event(
-                event_uid.clone(),
-                indexed_conclusion.clone(),
-            ));
+        let Some(term_events) = self.terms.get_mut(&term) else {
+            self.terms.insert_mut(
+                term,
+                InvertedCalendarIndexTerm::new_with_event(event_uid, indexed_conclusion.clone()),
+            );
+
+            return Ok(self);
+        };
+
+        match indexed_conclusion {
+            IndexedConclusion::Include(exceptions) => {
+                term_events.insert_included_event(event_uid, exceptions.clone())
+            }
+            IndexedConclusion::Exclude(exceptions) => {
+                term_events.insert_excluded_event(event_uid, exceptions.clone())
+            }
+        };
 
         Ok(self)
     }
 
     pub fn remove(&mut self, event_uid: String, term: K) -> Result<&mut Self, String> {
-        self.terms
-            .entry(term)
-            .and_modify(|inverted_calendar_index_term| {
-                let _ = inverted_calendar_index_term.remove_event(event_uid);
-            });
+        if let Some(inverted_calendar_index_term) = self.terms.get_mut(&term) {
+            let _ = inverted_calendar_index_term.remove_event(event_uid);
+        }
 
         Ok(self)
     }
@@ -929,7 +932,7 @@ mod test {
 
     fn example_calendar_index() -> InvertedCalendarIndex<String> {
         InvertedCalendarIndex {
-            terms: HashMap::from([
+            terms: HashTrieMapSync::from_iter([
                 (
                     String::from("ONLINE"),
                     InvertedCalendarIndexTerm {
