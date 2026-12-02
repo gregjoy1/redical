@@ -1,10 +1,10 @@
 use std::sync::Arc;
-use std::thread;
 
 use redis_module::{
     Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
 };
 
+use super::drop_in_background;
 use crate::datatype::CALENDAR_DATA_TYPE;
 use redical_core::{Calendar, ReplacedIndexes};
 
@@ -46,16 +46,6 @@ fn rebuild_and_drop_replaced_in_background(calendar: &mut Arc<Calendar>) -> Resu
     drop_in_background(replaced);
 
     result
-}
-
-// Dropping a large Calendar's indexes blocks Redis for about 100ms. Rebuilds are rare, so one
-// short-lived thread per rebuild costs little and needs no pool. The thread only frees memory: it
-// makes no Redis API calls, and the module's allocator (RedisModule_Alloc) is thread-safe. If the
-// thread cannot start, `spawn` drops the closure here, which frees the indexes on this thread.
-fn drop_in_background(replaced: ReplacedIndexes) {
-    let _ = thread::Builder::new()
-        .name(String::from("rdcl-idx-drop"))
-        .spawn(move || drop(replaced));
 }
 
 fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString) -> Result<(), RedisError> {
