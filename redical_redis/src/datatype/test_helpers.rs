@@ -150,6 +150,8 @@ pub fn assert_indexes_match_a_full_rebuild(calendar: &Calendar) {
 pub fn assert_indexes_match_a_full_rebuild_of(calendar: &Calendar, source: Calendar) {
     let mut rebuilt = source;
 
+    // Disabling clears every index, so the rebuild builds each one from scratch.
+    rebuilt.disable_indexes();
     rebuilt.validate_and_rebuild_indexes().unwrap();
 
     for (event_uid, event) in &calendar.events {
