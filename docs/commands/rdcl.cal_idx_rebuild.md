@@ -5,11 +5,17 @@
 RDCL.CAL_IDX_REBUILD key
 ```
 
-Rebuild all indexes within the Calendar (and all contained Events) on `key`.
+Rebuild the indexes of the Calendar on `key`, and turn them back on.
 
-This is useful at the tail end of doing a bulk import, as this reduces the operations performed until the end and rebuild more efficiently in one go.
+The command does three things:
 
-Also helpful if indexes need to be rebuild for what ever reason.
+1. It builds each Event index that is missing, such as those that [`RDCL.CAL_IDX_DISABLE`](rdcl.cal_idx_disable.md) cleared.
+2. It keeps each Event index that already exists. Writes keep these up to date while the indexes are on.
+3. It rebuilds the Calendar indexes from the Event indexes.
+
+Run it at the end of a bulk import, after `RDCL.CAL_IDX_DISABLE`. The import then builds the indexes once instead of after every write.
+
+The command does not rebuild an Event index that already exists. To build every index from scratch, run `RDCL.CAL_IDX_DISABLE` first.
 
 ## Required arguments
 
@@ -34,11 +40,12 @@ redis> RDCL.CAL_IDX_DISABLE key
 redis> RDCL.CAL_IDX_REBUILD key
 ```
 
-Simple re-build a calendar's indexes:
+Build every index of a Calendar from scratch:
 ```bash
+redis> RDCL.CAL_IDX_DISABLE key
 redis> RDCL.CAL_IDX_REBUILD key
 ```
 
 ## See also
 
-[`RDCL.CAL_GET`](rdcl.cal_get.md) | [`RDCL.CAL_SET`](rdcl.cal_set.md) | [`RDCL.CAL_IDX_DISABLE`](rdcl.cal_idx_disable.md) | [`RDCL.CAL_IDX_DISABLE`](rdcl.cal_idx_disable.md)
+[`RDCL.CAL_GET`](rdcl.cal_get.md) | [`RDCL.CAL_SET`](rdcl.cal_set.md) | [`RDCL.CAL_IDX_DISABLE`](rdcl.cal_idx_disable.md)
