@@ -707,40 +707,6 @@ impl Event {
         Ok(override_removed)
     }
 
-    pub fn prune_event_overrides(
-        &mut self,
-        from_timestamp: i64,
-        until_timestamp: i64,
-    ) -> Result<Vec<(i64, EventOccurrenceOverride)>, String> {
-        if from_timestamp > until_timestamp {
-            return Err(format!("Lower bound value: {from_timestamp} cannot be greater than upper bound value: {until_timestamp}"));
-        }
-
-        let timestamps_to_remove: Vec<i64> = self
-            .overrides
-            .range(from_timestamp..=until_timestamp)
-            .map(|(timestamp, _)| timestamp.to_owned())
-            .collect();
-
-        if timestamps_to_remove.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let removed_event_occurrence_overrides = timestamps_to_remove
-            .iter()
-            .filter_map(|timestamp| {
-                self.overrides
-                    .remove(timestamp)
-                    .map(|removed_override| (*timestamp, removed_override))
-            })
-            .collect();
-
-        self.remove_overrides_from_indexes(&timestamps_to_remove);
-        self.build_missing_indexes();
-
-        Ok(removed_event_occurrence_overrides)
-    }
-
     /// Reports whether any Override starts between the timestamps, inclusive.
     pub fn has_overrides_between(&self, from_timestamp: i64, until_timestamp: i64) -> bool {
         from_timestamp <= until_timestamp
@@ -1780,43 +1746,6 @@ mod test {
             indexed_geo: None,
             indexed_class: None,
         }
-    }
-
-    #[test]
-    fn test_prune_event_overrides() {
-        let mut event = build_event();
-
-        assert_eq!(
-            event.prune_event_overrides(125, 400),
-            Ok(vec![
-                (200, build_event_occurrence_override_200()), // Override 200 has only some event categories (missing CATEGORY_THREE)
-                (300, build_event_occurrence_override_300()), // Override 300 has no overridden categories
-                (400, build_event_occurrence_override_400()), // Override 400 has removed all categories
-            ]),
-        );
-
-        assert_eq!(
-            event.overrides,
-            BTreeMap::from([
-                (100, build_event_occurrence_override_100()), // Override 100 has all event categories plus CATEGORY_FOUR
-                (500, build_event_occurrence_override_500()), // Override 500 has no base event categories, but does have CATEGORY_FOUR
-            ]),
-        );
-    }
-
-    #[test]
-    fn test_prune_event_overrides_validation() {
-        let mut event = build_event();
-
-        assert!(event.prune_event_overrides(125, 125).is_ok());
-        assert!(event.prune_event_overrides(125, 130).is_ok());
-
-        assert_eq!(
-            event.prune_event_overrides(125, 120),
-            Err(String::from(
-                "Lower bound value: 125 cannot be greater than upper bound value: 120"
-            )),
-        );
     }
 
     #[test]
