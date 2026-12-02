@@ -370,6 +370,26 @@ where
         UpdatedHashMapMembers::new(original_terms.as_ref(), updated_terms.as_ref())
     }
 
+    /// Copies the terms whose exceptions name any of the timestamps, and the terms keyed in
+    /// `also`. Adding or removing an Override changes only terms that name its timestamp before or
+    /// after the change, so diffing these copies finds every changed term.
+    pub fn terms_touching(
+        &self,
+        timestamps: &[i64],
+        also: Option<&HashMap<K, IndexedConclusion>>,
+    ) -> HashMap<K, IndexedConclusion> {
+        self.terms
+            .iter()
+            .filter(|(term, indexed_conclusion)| {
+                timestamps
+                    .iter()
+                    .any(|timestamp| indexed_conclusion.contains_exception(*timestamp))
+                    || also.is_some_and(|also| also.contains_key(term))
+            })
+            .map(|(term, indexed_conclusion)| (term.clone(), indexed_conclusion.clone()))
+            .collect()
+    }
+
     fn get_currently_indexed_terms(&self) -> HashSet<K>
     where
         K: Clone,
