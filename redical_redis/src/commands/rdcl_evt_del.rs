@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use redis_module::{
     Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
 };
@@ -23,11 +25,13 @@ pub fn redical_event_del(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
         format!("rdcl.evt_get: calendar_uid: {calendar_uid} event_uid: {event_uid}").as_str(),
     );
 
-    let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
+    let Some(calendar) = calendar_key.get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)? else {
         return Err(RedisError::String(format!(
             "No Calendar found on key: {calendar_uid}"
         )));
     };
+
+    let calendar = Arc::make_mut(calendar);
 
     let Some(existing_event) = calendar.events.get_mut(&event_uid) else {
         return Ok(RedisValue::Bool(false));

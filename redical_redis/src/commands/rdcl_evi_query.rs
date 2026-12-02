@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use redis_module::{
     Context, NextArg, RedisError, RedisResult, RedisString, RedisValue, ThreadSafeContext,
 };
@@ -39,8 +41,8 @@ pub fn redical_event_instance_query(ctx: &Context, args: Vec<RedisString>) -> Re
     let calendar_key = ctx.open_key(&calendar_uid);
 
     let Some(calendar) = calendar_key
-        .get_value::<Calendar>(&CALENDAR_DATA_TYPE)?
-        .cloned()
+        .get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)?
+        .map(|calendar| Calendar::clone(calendar))
     else {
         return Err(RedisError::String(format!(
             "rdcl.evi_query: No Calendar found on key: {calendar_uid}"

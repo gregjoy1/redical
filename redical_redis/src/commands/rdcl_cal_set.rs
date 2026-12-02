@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use redis_module::{
     Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
 };
@@ -30,7 +32,7 @@ pub fn redical_calendar_set(ctx: &Context, args: Vec<RedisString>) -> RedisResul
 
     let calendar_key = ctx.open_key_writable(&calendar_uid);
 
-    if let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? {
+    if let Some(calendar) = calendar_key.get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)? {
         ctx.log_debug(
             format!(
                 "rdcl.cal_set: key: {calendar_uid} -- exists: {:#?}",
@@ -46,7 +48,7 @@ pub fn redical_calendar_set(ctx: &Context, args: Vec<RedisString>) -> RedisResul
 
     let calendar = Calendar::new(calendar_uid.clone().into());
 
-    calendar_key.set_value(&CALENDAR_DATA_TYPE, calendar.clone())?;
+    calendar_key.set_value(&CALENDAR_DATA_TYPE, Arc::new(calendar.clone()))?;
 
     // Use this command when replicating across other Redis instances.
     ctx.replicate_verbatim();

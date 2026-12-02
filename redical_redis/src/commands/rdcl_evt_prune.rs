@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use std::collections::HashMap;
 use std::str::FromStr;
 
@@ -22,11 +24,13 @@ pub fn redical_event_prune(ctx: &Context, args: Vec<RedisString>) -> RedisResult
 
     let calendar_key = ctx.open_key_writable(&calendar_uid);
 
-    let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
+    let Some(calendar) = calendar_key.get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)? else {
         return Err(RedisError::String(format!(
             "No Calendar found on key: {calendar_uid}"
         )));
     };
+
+    let calendar = Arc::make_mut(calendar);
 
     let (from, until) = (args.next_arg()?.to_string(), args.next_arg()?.to_string());
 
