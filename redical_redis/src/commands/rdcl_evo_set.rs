@@ -205,8 +205,15 @@ mod tests {
     };
 
     fn set_override(calendar: &mut Arc<Calendar>, date_string: &str, ical: &str) -> StoreOutcome {
-        let event_uid = String::from("EVENT_UID");
+        set_event_override(calendar, "EVENT_UID", date_string, ical)
+    }
 
+    fn set_event_override(
+        calendar: &mut Arc<Calendar>,
+        event_uid: &str,
+        date_string: &str,
+        ical: &str,
+    ) -> StoreOutcome {
         let event_occurrence_override = EventOccurrenceOverride::parse_ical(
             date_string,
             format!("{ical} LAST-MODIFIED:19700101T030000Z").as_str(),
@@ -219,7 +226,7 @@ mod tests {
 
         store_override(
             calendar,
-            &event_uid,
+            event_uid,
             override_timestamp,
             &event_occurrence_override,
         )
@@ -259,6 +266,67 @@ mod tests {
         assert!(!index_contents(&calendar)
             .iter()
             .any(|entry| entry.contains("CATEGORY_THREE")));
+    }
+
+    #[test]
+    fn adding_an_override_with_a_blank_geo_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(&mut calendar, "19700115T000500Z", "GEO:;");
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
+    #[test]
+    fn replacing_an_override_with_a_blank_geo_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(&mut calendar, "19700108T000500Z", "GEO:;");
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        let geo_entries: Vec<String> = index_contents(&calendar)
+            .into_iter()
+            .filter(|entry| entry.starts_with("geo") && entry.contains(" EVENT_UID "))
+            .collect();
+
+        assert_eq!(
+            geo_entries,
+            vec![String::from("geo 51.5;-0.1 EVENT_UID Include[605100]")]
+        );
+    }
+
+    #[test]
+    fn adding_an_override_with_properties_its_event_lacks_leaves_the_indexes_equal_to_a_full_rebuild(
+    ) {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_event_override(
+            &mut calendar,
+            "OTHER_EVENT_UID",
+            "19700101T000500Z",
+            "CLASS:PRIVATE LOCATION-TYPE:ONLINE RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+        );
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(index_contents(&calendar)
+            .contains(&String::from("class PRIVATE OTHER_EVENT_UID Exclude[300]")));
+    }
+
+    #[test]
+    fn replacing_an_override_with_one_that_omits_its_properties_leaves_the_indexes_equal_to_a_full_rebuild(
+    ) {
+        let mut calendar = Arc::new(build_indexed_test_calendar());
+
+        let outcome = set_override(&mut calendar, "19700108T000500Z", "SUMMARY:Omits the rest");
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(!index_contents(&calendar)
+            .iter()
+            .any(|entry| entry.contains("605100")));
     }
 
     #[test]
