@@ -39,3 +39,12 @@ pub use rdcl_evt_list::redical_event_list;
 pub use rdcl_evt_prune::redical_event_prune;
 pub use rdcl_evt_query::redical_event_query;
 pub use rdcl_evt_set::redical_event_set;
+
+/// Reports what happened when a write command tried to store an Event or Override.
+#[derive(Debug, PartialEq)]
+enum StoreOutcome {
+    /// The write went ahead.
+    Stored,
+    /// The stored copy has a later LAST-MODIFIED, shown here, so the Calendar is unchanged.
+    Superseded(String),
+}
