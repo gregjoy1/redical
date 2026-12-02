@@ -4,7 +4,7 @@ use redis_module::{
     Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
 };
 
-use crate::core::{Calendar, CalendarIndexUpdater, Event, InvertedEventIndex};
+use crate::core::{Calendar, Event};
 
 use crate::datatype::CALENDAR_DATA_TYPE;
 
@@ -112,101 +112,28 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
     ))
 }
 
-/// Stores `event` in the Calendar and keeps the Overrides of the Event it replaces.
+/// Stores `event` in the Calendar and moves the Overrides of the Event it replaces onto it. The
+/// caller validates `event`.
 ///
 /// Returns `StoreOutcome::Superseded` with the stored Event's LAST-MODIFIED, and leaves the
-/// Calendar unchanged, when it is later than the new Event's. A query may share the Calendar, so this copies it only once the write is
-/// certain to go ahead.
+/// Calendar unchanged, when it is later than the new Event's. A query may share the Calendar, so
+/// this copies it only once the write is certain to go ahead.
 fn store_event(
     calendar: &mut Arc<Calendar>,
     event_uid: &String,
-    mut event: Event,
+    event: Event,
 ) -> Result<StoreOutcome, RedisError> {
-    let existing_event = calendar.events.get(event_uid).cloned();
-
-    if let Some(existing_event) = existing_event.as_ref() {
+    if let Some(existing_event) = calendar.events.get(event_uid) {
         if event.last_modified < existing_event.last_modified {
             return Ok(StoreOutcome::Superseded(
                 existing_event.last_modified.to_string(),
             ));
         }
-
-        event.overrides = existing_event.overrides.clone();
     }
 
-    if calendar.indexes_active {
-        event
-            .validate_and_rebuild_indexes()
-            .map_err(RedisError::String)?;
-    }
-
-    let calendar = Arc::make_mut(calendar);
-
-    if calendar.indexes_active {
-        let updated_event_categories_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_categories.clone())
-                .as_ref(),
-            event.indexed_categories.as_ref(),
-        );
-
-        let updated_event_location_type_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_location_type.clone())
-                .as_ref(),
-            event.indexed_location_type.as_ref(),
-        );
-
-        let updated_event_related_to_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_related_to.clone())
-                .as_ref(),
-            event.indexed_related_to.as_ref(),
-        );
-
-        let updated_event_geo_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_geo.clone())
-                .as_ref(),
-            event.indexed_geo.as_ref(),
-        );
-
-        let updated_event_class_diff = InvertedEventIndex::diff_indexed_terms(
-            existing_event
-                .as_ref()
-                .and_then(|existing_event| existing_event.indexed_class.clone())
-                .as_ref(),
-            event.indexed_class.as_ref(),
-        );
-
-        let mut calendar_index_updater = CalendarIndexUpdater::new(event_uid, calendar);
-
-        calendar_index_updater
-            .update_indexed_categories(&updated_event_categories_diff)
-            .map_err(RedisError::String)?;
-
-        calendar_index_updater
-            .update_indexed_location_type(&updated_event_location_type_diff)
-            .map_err(RedisError::String)?;
-
-        calendar_index_updater
-            .update_indexed_related_to(&updated_event_related_to_diff)
-            .map_err(RedisError::String)?;
-
-        calendar_index_updater
-            .update_indexed_geo(&updated_event_geo_diff)
-            .map_err(RedisError::String)?;
-
-        calendar_index_updater
-            .update_indexed_class(&updated_event_class_diff)
-            .map_err(RedisError::String)?;
-    }
-
-    calendar.insert_event(event);
+    Arc::make_mut(calendar)
+        .replace_event(event)
+        .map_err(RedisError::String)?;
 
     Ok(StoreOutcome::Stored)
 }
@@ -235,8 +162,11 @@ fn notify_keyspace_event(
 mod tests {
     use super::*;
 
-    use crate::core::IndexedConclusion;
-    use crate::datatype::test_helpers::build_test_calendar;
+    use crate::core::{EventOccurrenceOverride, IndexedConclusion};
+    use crate::datatype::test_helpers::{
+        add_test_override, assert_indexes_match_a_full_rebuild, build_indexed_test_calendar,
+        build_test_calendar, index_contents,
+    };
 
     fn event_last_modified_at(last_modified: &str) -> Event {
         Event::parse_ical(
@@ -355,5 +285,183 @@ mod tests {
             &calendar.events["EVENT_UID"],
             &held_by_query.events["EVENT_UID"],
         ));
+    }
+
+    const INDEXED_PROPERTIES: &str = "CLASS:PUBLIC \
+         CATEGORIES:CATEGORY_ONE,CATEGORY_TWO \
+         RELATED-TO;RELTYPE=PARENT:PARENT_UID \
+         LOCATION-TYPE:ONLINE \
+         GEO:51.5;-0.1";
+
+    fn calendar_with_overrides() -> Calendar {
+        let mut calendar = build_indexed_test_calendar();
+
+        add_test_override(
+            &mut calendar,
+            "EVENT_UID",
+            "19700115T000500Z",
+            "CATEGORIES:CATEGORY_ONE RELATED-TO;RELTYPE=X-BOOKED:BOOKED_UID GEO:;",
+        );
+
+        add_test_override(
+            &mut calendar,
+            "EVENT_UID",
+            "19700122T000500Z",
+            "CLASS:PRIVATE LOCATION-TYPE:ONLINE,IN-PERSON",
+        );
+
+        calendar
+    }
+
+    // The command validates the Event before it stores it.
+    fn validated_event(uid: &str, ical: &str) -> Event {
+        let mut event = Event::parse_ical(uid, ical).unwrap();
+
+        event.validate().unwrap();
+
+        event
+    }
+
+    fn updated_event(indexed_properties: &str) -> Event {
+        validated_event(
+            "EVENT_UID",
+            format!(
+                "RRULE:FREQ=WEEKLY;COUNT=10;INTERVAL=1 DTSTART:19700101T000500Z \
+                 SUMMARY:Updated {indexed_properties} LAST-MODIFIED:19700101T030000Z"
+            )
+            .as_str(),
+        )
+    }
+
+    fn first_override_address(calendar: &Calendar) -> *const EventOccurrenceOverride {
+        calendar.events["EVENT_UID"]
+            .overrides
+            .values()
+            .next()
+            .unwrap()
+    }
+
+    #[test]
+    fn unchanged_indexed_properties_keep_the_calendar_index_terms() {
+        let mut calendar = Arc::new(calendar_with_overrides());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        store_event(
+            &mut calendar,
+            &String::from("EVENT_UID"),
+            updated_event(INDEXED_PROPERTIES),
+        )
+        .unwrap();
+
+        assert_eq!(calendar.events["EVENT_UID"].overrides.len(), 3);
+        assert_indexes_match_a_full_rebuild(&calendar);
+
+        assert!(calendar
+            .indexed_categories
+            .terms
+            .ptr_eq(&held_by_query.indexed_categories.terms));
+        assert!(calendar
+            .indexed_location_type
+            .terms
+            .ptr_eq(&held_by_query.indexed_location_type.terms));
+        assert!(calendar
+            .indexed_related_to
+            .terms
+            .ptr_eq(&held_by_query.indexed_related_to.terms));
+        assert!(calendar
+            .indexed_class
+            .terms
+            .ptr_eq(&held_by_query.indexed_class.terms));
+        assert_eq!(calendar.indexed_geo, held_by_query.indexed_geo);
+    }
+
+    #[test]
+    fn changed_indexed_properties_leave_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(calendar_with_overrides());
+
+        store_event(
+            &mut calendar,
+            &String::from("EVENT_UID"),
+            updated_event(
+                "CLASS:PRIVATE CATEGORIES:CATEGORY_TWO,CATEGORY_FOUR \
+                 RELATED-TO;RELTYPE=X-BOOKED:BOOKED_UID LOCATION-TYPE:IN-PERSON GEO:48.8;2.3",
+            ),
+        )
+        .unwrap();
+
+        assert_eq!(calendar.events["EVENT_UID"].overrides.len(), 3);
+        assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
+    #[test]
+    fn removed_indexed_properties_leave_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(calendar_with_overrides());
+
+        store_event(&mut calendar, &String::from("EVENT_UID"), updated_event("")).unwrap();
+
+        assert_eq!(calendar.events["EVENT_UID"].overrides.len(), 3);
+        assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
+    #[test]
+    fn new_event_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = Arc::new(calendar_with_overrides());
+
+        let event = validated_event(
+            "NEW_EVENT_UID",
+            "DTSTART:19700101T000500Z CATEGORIES:CATEGORY_ONE,CATEGORY_FIVE GEO:51.5;-0.1 \
+             LAST-MODIFIED:19700101T010500Z",
+        );
+
+        store_event(&mut calendar, &String::from("NEW_EVENT_UID"), event).unwrap();
+
+        assert_eq!(calendar.events.len(), 3);
+        assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
+    #[test]
+    fn newer_event_moves_the_overrides_of_an_unshared_event() {
+        let mut calendar = Arc::new(calendar_with_overrides());
+
+        let overrides_before = first_override_address(&calendar);
+
+        store_event(
+            &mut calendar,
+            &String::from("EVENT_UID"),
+            updated_event("CATEGORIES:CATEGORY_FOUR"),
+        )
+        .unwrap();
+
+        assert_eq!(first_override_address(&calendar), overrides_before);
+    }
+
+    #[test]
+    fn newer_event_copies_the_overrides_of_an_event_a_query_shares() {
+        let mut calendar = Arc::new(calendar_with_overrides());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        store_event(
+            &mut calendar,
+            &String::from("EVENT_UID"),
+            updated_event("CATEGORIES:CATEGORY_FOUR"),
+        )
+        .unwrap();
+
+        assert_eq!(held_by_query.events, calendar_with_overrides().events);
+        assert_eq!(
+            index_contents(&held_by_query),
+            index_contents(&calendar_with_overrides())
+        );
+        assert_ne!(
+            first_override_address(&calendar),
+            first_override_address(&held_by_query)
+        );
+        assert_eq!(
+            calendar.events["EVENT_UID"].overrides,
+            held_by_query.events["EVENT_UID"].overrides
+        );
+        assert_indexes_match_a_full_rebuild(&calendar);
     }
 }
