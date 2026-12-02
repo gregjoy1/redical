@@ -77,7 +77,7 @@ mod tests {
     use crate::commands::rdcl_evt_set::store_event;
     use crate::datatype::test_helpers::{
         assert_indexes_match_a_full_rebuild, assert_no_event_indexes,
-        build_indexed_test_calendar_with_overrides, index_contents,
+        build_indexed_test_calendar_with_overrides, event_index_addresses, index_contents,
     };
 
     fn build_disabled_test_calendar() -> Calendar {
@@ -232,6 +232,21 @@ mod tests {
 
         assert!(!index_contents(&calendar).is_empty());
         assert_same_indexes(&calendar, &built_one_write_at_a_time);
+    }
+
+    #[test]
+    fn a_rebuild_with_indexes_on_keeps_the_event_indexes() {
+        let mut calendar = Arc::new(build_indexed_test_calendar_with_overrides());
+
+        let addresses_before = event_index_addresses(&calendar);
+
+        assert_eq!(
+            rebuild_and_drop_replaced_in_background(&mut calendar),
+            Ok(true)
+        );
+
+        assert_eq!(event_index_addresses(&calendar), addresses_before);
+        assert_indexes_match_a_full_rebuild(&calendar);
     }
 
     #[test]

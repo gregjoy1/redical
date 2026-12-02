@@ -365,19 +365,22 @@ impl Calendar {
         }
     }
 
-    // Rebuild the Calendar indexes from scratch, very helpful to perform at the tail
-    // end of a bulk data import.
+    /// Validates each Event, builds the Event indexes that are missing, and rebuilds the Calendar
+    /// indexes from the Event indexes. Then turns the indexes on. Run it at the end of a bulk
+    /// import, after `disable_indexes`.
+    ///
+    /// An Event index that exists is kept as it is. Writes keep each one up to date while the
+    /// indexes are on, and none exists while they are off.
     pub fn validate_and_rebuild_indexes(&mut self) -> Result<bool, String> {
         self.validate_and_replace_indexes(&mut ReplacedIndexes::default())
     }
 
-    /// Rebuilds the indexes like `validate_and_rebuild_indexes`, and moves the indexes it
+    /// Rebuilds the indexes like `validate_and_rebuild_indexes`, and moves the Calendar indexes it
     /// replaces into `replaced`. They move there even when the rebuild fails part way through.
     pub fn validate_and_replace_indexes(
         &mut self,
         replaced: &mut ReplacedIndexes,
     ) -> Result<bool, String> {
-        // Clear the indexes first to ensure full clean rebuild.
         replaced.calendar = Some(self.take_indexes());
 
         // Ensure indexes are re-enabled.
@@ -394,10 +397,7 @@ impl Calendar {
             let event_uid = event.uid.uid.to_string();
 
             event.validate()?;
-
-            replaced.events.push(event.take_indexes());
-
-            event.rebuild_indexes()?;
+            event.build_missing_indexes();
 
             if let Some(indexed_event_categories) = &event.indexed_categories {
                 for (indexed_term, indexed_conclusion) in &indexed_event_categories.terms {

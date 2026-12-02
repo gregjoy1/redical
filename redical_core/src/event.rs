@@ -775,7 +775,7 @@ impl Event {
         }
     }
 
-    fn build_missing_indexes(&mut self) {
+    pub(crate) fn build_missing_indexes(&mut self) {
         if self.indexed_categories.is_none() {
             self.indexed_categories = Some(
                 InvertedEventIndex::<String>::new_from_event_categories(self),
