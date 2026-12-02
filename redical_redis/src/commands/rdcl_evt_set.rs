@@ -235,6 +235,7 @@ fn notify_keyspace_event(
 mod tests {
     use super::*;
 
+    use crate::core::IndexedConclusion;
     use crate::datatype::test_helpers::build_test_calendar;
 
     fn event_last_modified_at(last_modified: &str) -> Event {
@@ -281,5 +282,78 @@ mod tests {
         assert_eq!(outcome, StoreOutcome::Stored);
         assert!(!Arc::ptr_eq(&calendar, &held_by_query));
         assert_eq!(*held_by_query, build_test_calendar());
+    }
+
+    fn calendar_with_two_events() -> Calendar {
+        let mut calendar = build_test_calendar();
+
+        calendar.insert_event(
+            Event::parse_ical(
+                "OTHER_EVENT_UID",
+                "DTSTART:19700101T000500Z CATEGORIES:CATEGORY_ONE LAST-MODIFIED:19700101T010500Z",
+            )
+            .unwrap(),
+        );
+
+        calendar.validate_and_rebuild_indexes().unwrap();
+
+        calendar
+    }
+
+    fn category_one_conclusion(calendar: &Calendar) -> Option<IndexedConclusion> {
+        calendar
+            .indexed_categories
+            .get_term(&String::from("CATEGORY_ONE"))
+            .and_then(|term| term.events.get("EVENT_UID"))
+            .cloned()
+    }
+
+    #[test]
+    fn newer_event_leaves_the_query_view_and_its_indexes_unchanged() {
+        let mut calendar = Arc::new(calendar_with_two_events());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let event = Event::parse_ical(
+            "EVENT_UID",
+            "DTSTART:19700101T000500Z RELATED-TO;RELTYPE=PARENT:PARENT_UID \
+             LAST-MODIFIED:19700101T020000Z",
+        )
+        .unwrap();
+
+        store_event(&mut calendar, &String::from("EVENT_UID"), event).unwrap();
+
+        assert_eq!(*held_by_query, calendar_with_two_events());
+
+        assert_ne!(
+            category_one_conclusion(&calendar),
+            category_one_conclusion(&held_by_query),
+        );
+
+        assert!(held_by_query.indexed_related_to.terms.is_empty());
+        assert_eq!(calendar.indexed_related_to.terms.size(), 1);
+    }
+
+    #[test]
+    fn newer_event_shares_the_unchanged_events_with_the_query_view() {
+        let mut calendar = Arc::new(calendar_with_two_events());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        store_event(
+            &mut calendar,
+            &String::from("EVENT_UID"),
+            event_last_modified_at("19700101T020000Z"),
+        )
+        .unwrap();
+
+        assert!(Arc::ptr_eq(
+            &calendar.events["OTHER_EVENT_UID"],
+            &held_by_query.events["OTHER_EVENT_UID"],
+        ));
+        assert!(!Arc::ptr_eq(
+            &calendar.events["EVENT_UID"],
+            &held_by_query.events["EVENT_UID"],
+        ));
     }
 }

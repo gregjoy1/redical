@@ -76,7 +76,7 @@ fn prune_and_reindex(
     calendar: &mut Arc<Calendar>,
     from: i64,
     until: i64,
-) -> Result<HashMap<String, Box<Event>>, RedisError> {
+) -> Result<HashMap<String, Arc<Event>>, RedisError> {
     if !calendar.has_events_to_prune(from, until) {
         return Ok(HashMap::new());
     }

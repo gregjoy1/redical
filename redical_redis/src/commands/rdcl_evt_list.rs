@@ -19,8 +19,7 @@ fn serialize_calendar_events(calendar: &Calendar, offset: usize, count: usize) -
     )
 }
 
-#[allow(clippy::borrowed_box)]
-fn serialize_event(event: &Box<Event>) -> RedisValue {
+fn serialize_event(event: &Arc<Event>) -> RedisValue {
     RedisValue::Array(
         event
             .to_rendered_content_lines()
