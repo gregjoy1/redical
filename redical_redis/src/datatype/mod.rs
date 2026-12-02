@@ -499,11 +499,11 @@ mod callback_tests {
 
         let stored = store(calendar);
 
+        assert!(override_count > 0);
         assert_eq!(
             unsafe { free_effort(null_mut(), stored) },
             event_count + override_count
         );
-        assert!(override_count > 0);
 
         unsafe { free(stored) };
     }
