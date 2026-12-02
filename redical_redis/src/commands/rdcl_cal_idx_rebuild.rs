@@ -76,8 +76,8 @@ mod tests {
     use crate::commands::rdcl_evt_prune::prune_and_reindex;
     use crate::commands::rdcl_evt_set::store_event;
     use crate::datatype::test_helpers::{
-        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar_with_overrides,
-        index_contents,
+        assert_indexes_match_a_full_rebuild, assert_no_event_indexes,
+        build_indexed_test_calendar_with_overrides, index_contents,
     };
 
     fn build_disabled_test_calendar() -> Calendar {
@@ -122,8 +122,7 @@ mod tests {
         .unwrap();
     }
 
-    // Runs each write command that changes Events or Overrides at least once.
-    fn write_through_every_command(calendar: &mut Arc<Calendar>) {
+    fn set_new_event(calendar: &mut Arc<Calendar>) {
         set_event(
             calendar,
             "NEW_EVENT_UID",
@@ -131,29 +130,38 @@ mod tests {
              CATEGORIES:CATEGORY_ONE,CATEGORY_FIVE RELATED-TO;RELTYPE=CHILD:CHILD_UID \
              GEO:51.5;-0.1",
         );
+    }
 
-        set_event(
-            calendar,
-            "DELETED_EVENT_UID",
-            "DTSTART:19710101T000500Z CATEGORIES:CATEGORY_SIX",
-        );
-
+    fn replace_event(calendar: &mut Arc<Calendar>) {
         set_event(
             calendar,
             "EVENT_UID",
             "RRULE:FREQ=WEEKLY;COUNT=10;INTERVAL=1 DTSTART:19700101T000500Z \
              CLASS:PRIVATE CATEGORIES:CATEGORY_TWO,CATEGORY_FOUR LOCATION-TYPE:IN-PERSON",
         );
+    }
 
+    fn set_overrides(calendar: &mut Arc<Calendar>) {
         set_override(
             calendar,
-            "NEW_EVENT_UID",
-            "19710108T000500Z",
+            "EVENT_UID",
+            "19700108T000500Z",
             "CATEGORIES:CATEGORY_SEVEN GEO:48.8;2.3",
         );
 
-        assert!(remove_override(calendar, "EVENT_UID", timestamp("19700115T000500Z")).unwrap());
+        set_override(
+            calendar,
+            "EVENT_UID",
+            "19700129T000500Z",
+            "CLASS:PUBLIC RELATED-TO;RELTYPE=X-BOOKED:BOOKED_UID",
+        );
+    }
 
+    fn delete_override(calendar: &mut Arc<Calendar>) {
+        assert!(remove_override(calendar, "EVENT_UID", timestamp("19700115T000500Z")).unwrap());
+    }
+
+    fn prune_overrides(calendar: &mut Arc<Calendar>) {
         let pruned_overrides = prune_calendar_events_overrides(
             calendar,
             String::from("EVENT_UID"),
@@ -163,10 +171,20 @@ mod tests {
         .unwrap();
 
         assert_eq!(pruned_overrides.len(), 1);
+    }
+
+    fn delete_event(calendar: &mut Arc<Calendar>) {
+        set_event(
+            calendar,
+            "DELETED_EVENT_UID",
+            "DTSTART:19710101T000500Z CATEGORIES:CATEGORY_SIX",
+        );
 
         // RDCL.EVT_DEL only removes the Event while the indexes are disabled.
         Arc::make_mut(calendar).remove_event(&String::from("DELETED_EVENT_UID"));
+    }
 
+    fn prune_events(calendar: &mut Arc<Calendar>) {
         let pruned_events = prune_and_reindex(
             calendar,
             timestamp("19700101T000000Z"),
@@ -179,6 +197,19 @@ mod tests {
             [&String::from("OTHER_EVENT_UID")]
         );
     }
+
+    type Write = fn(&mut Arc<Calendar>);
+
+    // Each write command that changes Events or Overrides.
+    const WRITES: [(&str, Write); 7] = [
+        ("RDCL.EVT_SET of a new Event", set_new_event),
+        ("RDCL.EVT_SET of a stored Event", replace_event),
+        ("RDCL.EVO_SET", set_overrides),
+        ("RDCL.EVO_DEL", delete_override),
+        ("RDCL.EVO_PRUNE", prune_overrides),
+        ("RDCL.EVT_DEL", delete_event),
+        ("RDCL.EVT_PRUNE", prune_events),
+    ];
 
     fn assert_same_indexes(calendar: &Calendar, expected: &Calendar) {
         for (event_uid, event) in &expected.events {
@@ -220,7 +251,9 @@ mod tests {
     fn a_rebuild_after_writes_while_disabled_equals_a_full_rebuild() {
         let mut calendar = Arc::new(build_disabled_test_calendar());
 
-        write_through_every_command(&mut calendar);
+        for (_, write) in WRITES {
+            write(&mut calendar);
+        }
 
         assert_eq!(
             rebuild_and_drop_replaced_in_background(&mut calendar),
@@ -233,6 +266,34 @@ mod tests {
         );
         assert!(!index_contents(&calendar).is_empty());
         assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
+    #[test]
+    fn each_write_while_disabled_leaves_no_event_indexes() {
+        for (name, write) in WRITES {
+            let mut calendar = Arc::new(build_disabled_test_calendar());
+
+            write(&mut calendar);
+
+            assert_no_event_indexes(&calendar, name);
+        }
+    }
+
+    #[test]
+    fn a_rebuild_after_each_write_while_disabled_equals_a_full_rebuild() {
+        for (name, write) in WRITES {
+            let mut calendar = Arc::new(build_disabled_test_calendar());
+
+            write(&mut calendar);
+
+            assert_eq!(
+                rebuild_and_drop_replaced_in_background(&mut calendar),
+                Ok(true),
+                "{name}"
+            );
+
+            assert_indexes_match_a_full_rebuild(&calendar);
+        }
     }
 
     #[test]

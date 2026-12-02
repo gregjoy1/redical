@@ -279,6 +279,11 @@ impl Calendar {
             })
             .collect();
 
+        // While the indexes are disabled, no Event has an index, and none is built.
+        if !indexes_active {
+            return Ok(removed_overrides);
+        }
+
         let categories = remove_from_event_index(
             event,
             |event| &mut event.indexed_categories,
@@ -313,10 +318,6 @@ impl Calendar {
             InvertedEventIndex::<String>::new_from_event_class,
             timestamps,
         );
-
-        if !indexes_active {
-            return Ok(removed_overrides);
-        }
 
         let mut calendar_index_updater = CalendarIndexUpdater::new(event_uid, self);
 

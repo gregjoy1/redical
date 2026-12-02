@@ -118,6 +118,29 @@ pub fn add_test_override(calendar: &mut Calendar, event_uid: &str, date_string: 
         .unwrap();
 }
 
+/// Asserts that no Event has an index, as when the Calendar's indexes are disabled.
+pub fn assert_no_event_indexes(calendar: &Calendar, context: &str) {
+    for (event_uid, event) in &calendar.events {
+        assert!(
+            event.indexed_categories.is_none(),
+            "{context}: Event {event_uid}"
+        );
+        assert!(
+            event.indexed_location_type.is_none(),
+            "{context}: Event {event_uid}"
+        );
+        assert!(
+            event.indexed_related_to.is_none(),
+            "{context}: Event {event_uid}"
+        );
+        assert!(event.indexed_geo.is_none(), "{context}: Event {event_uid}");
+        assert!(
+            event.indexed_class.is_none(),
+            "{context}: Event {event_uid}"
+        );
+    }
+}
+
 /// Asserts that the Events' and the Calendar's indexes equal a rebuild from scratch.
 pub fn assert_indexes_match_a_full_rebuild(calendar: &Calendar) {
     assert_indexes_match_a_full_rebuild_of(calendar, calendar.clone());
