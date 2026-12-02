@@ -252,12 +252,18 @@ where
             }
         }
 
+        let base_terms = indexed_categories.get_currently_indexed_terms();
+
         for (timestamp, event_override) in event.overrides.iter() {
             if let Some(override_categories_set) = &event_override
                 .indexed_properties
                 .extract_all_category_strings()
             {
-                indexed_categories.insert_override(timestamp.to_owned(), override_categories_set);
+                indexed_categories.insert_override_against(
+                    timestamp.to_owned(),
+                    override_categories_set,
+                    &base_terms,
+                );
             }
         }
 
@@ -275,13 +281,18 @@ where
             }
         }
 
+        let base_terms = indexed_location_type.get_currently_indexed_terms();
+
         for (timestamp, event_override) in event.overrides.iter() {
             if let Some(override_location_type_set) = &event_override
                 .indexed_properties
                 .extract_all_location_type_strings()
             {
-                indexed_location_type
-                    .insert_override(timestamp.to_owned(), override_location_type_set);
+                indexed_location_type.insert_override_against(
+                    timestamp.to_owned(),
+                    override_location_type_set,
+                    &base_terms,
+                );
             }
         }
 
@@ -299,12 +310,18 @@ where
             }
         }
 
+        let base_terms = indexed_related_to.get_currently_indexed_terms();
+
         for (timestamp, event_override) in event.overrides.iter() {
             if let Some(override_related_to_set) = &event_override
                 .indexed_properties
                 .extract_all_related_to_key_value_pairs()
             {
-                indexed_related_to.insert_override(timestamp.to_owned(), override_related_to_set);
+                indexed_related_to.insert_override_against(
+                    timestamp.to_owned(),
+                    override_related_to_set,
+                    &base_terms,
+                );
             }
         }
 
@@ -323,6 +340,8 @@ where
             }
         }
 
+        let base_terms = indexed_geo.get_currently_indexed_terms();
+
         for (timestamp, event_override) in event.overrides.iter() {
             if event_override.indexed_properties.geo.is_none() {
                 continue;
@@ -335,11 +354,14 @@ where
                 &event_override.indexed_properties.extract_geo_point()
             {
                 // If a non-blank GEO property defined override is present, insert this.
-                indexed_geo
-                    .insert_override(timestamp, &HashSet::from([overridden_geo_point.to_owned()]));
+                indexed_geo.insert_override_against(
+                    timestamp,
+                    &HashSet::from([overridden_geo_point.to_owned()]),
+                    &base_terms,
+                );
             } else {
                 // If a blank GEO property defined override is present, insert the blank.
-                indexed_geo.insert_override(timestamp, &HashSet::from([]));
+                indexed_geo.insert_override_against(timestamp, &HashSet::from([]), &base_terms);
             }
         }
 
@@ -356,11 +378,14 @@ where
             indexed_class.insert(&class_property.class.to_string());
         }
 
+        let base_terms = indexed_class.get_currently_indexed_terms();
+
         for (timestamp, event_override) in event.overrides.iter() {
             if let Some(overridden_class) = &event_override.indexed_properties.extract_class() {
-                indexed_class.insert_override(
+                indexed_class.insert_override_against(
                     timestamp.to_owned(),
                     &HashSet::from([overridden_class.to_string()]),
+                    &base_terms,
                 );
             }
         }
@@ -454,6 +479,18 @@ where
     {
         let indexed_terms_set = self.get_currently_indexed_terms();
 
+        self.insert_override_against(timestamp, override_terms_set, &indexed_terms_set);
+    }
+
+    /// Inserts the Override against `indexed_terms_set`, the terms the base Event includes.
+    /// Inserting an Override never changes which terms are `Include`, so a build that adds many
+    /// Overrides computes that set once instead of scanning every term per Override.
+    fn insert_override_against(
+        &mut self,
+        timestamp: i64,
+        override_terms_set: &HashSet<K>,
+        indexed_terms_set: &HashSet<K>,
+    ) {
         // Check for currently indexed terms NOT present in the override, and add them as an exception to
         // IndexedConclusion::Include (include all except timestamp).
         for excluded_term in indexed_terms_set.difference(override_terms_set) {
@@ -464,7 +501,7 @@ where
 
         // Check for overridden terms NOT already currently indexed, and add them as an
         // exception to IndexedConclusion::Exclude (exclude all except timestamp).
-        for included_term in override_terms_set.difference(&indexed_terms_set) {
+        for included_term in override_terms_set.difference(indexed_terms_set) {
             self.terms
                 .entry(included_term.clone())
                 .and_modify(|indexed_term| {
