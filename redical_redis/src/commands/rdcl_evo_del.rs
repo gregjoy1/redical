@@ -59,11 +59,9 @@ fn remove_override(
     event_uid: &str,
     override_timestamp: i64,
 ) -> Result<bool, RedisError> {
-    let Some(event) = calendar.events.get(event_uid) else {
-        return Err(RedisError::String(format!(
-            "No event with UID: '{event_uid}' found",
-        )));
-    };
+    let event = calendar
+        .try_get_event(event_uid)
+        .map_err(RedisError::String)?;
 
     if !event.overrides.contains_key(&override_timestamp) {
         return Ok(false);
