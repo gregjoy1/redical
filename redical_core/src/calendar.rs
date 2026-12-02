@@ -615,6 +615,8 @@ impl<'a> CalendarIndexUpdater<'a> {
 mod tests {
     use super::*;
 
+    use crate::testing::utils::build_event_and_overrides_from_ical;
+
     use redical_ical::values::date_time::DateTime;
     use std::str::FromStr;
 
@@ -776,6 +778,52 @@ mod tests {
         assert_eq!(
             calendar.events.get("EVENT_FOUR"),
             Some(&Arc::new(event_four))
+        );
+    }
+
+    #[test]
+    fn it_removes_and_returns_event_overrides_skipping_missing_timestamps() {
+        let event = build_event_and_overrides_from_ical(
+            "EVENT_UID",
+            vec![
+                "DTSTART:19700101T000000Z",
+                "RRULE:FREQ=MINUTELY;INTERVAL=1;COUNT=10",
+            ],
+            vec![
+                ("19700101T000100Z", vec!["CATEGORIES:ONE"]),
+                ("19700101T000200Z", vec!["CATEGORIES:TWO"]),
+                ("19700101T000300Z", vec!["CATEGORIES:THREE"]),
+            ],
+        );
+
+        let override_at = |timestamp: i64| event.overrides.get(&timestamp).unwrap().clone();
+
+        let expected_removed = vec![(60, override_at(60)), (180, override_at(180))];
+        let expected_remaining = BTreeMap::from([(120, override_at(120))]);
+
+        let mut calendar = Calendar::new("CALENDAR_UID".to_string());
+
+        calendar.insert_event(event.clone());
+        calendar.validate_and_rebuild_indexes().unwrap();
+
+        assert_eq!(
+            calendar.remove_event_overrides("EVENT_UID", &[60, 90, 180]),
+            Ok(expected_removed),
+        );
+
+        assert_eq!(
+            calendar.try_get_event("EVENT_UID").unwrap().overrides,
+            expected_remaining,
+        );
+    }
+
+    #[test]
+    fn it_fails_to_remove_overrides_from_a_missing_event() {
+        let mut calendar = Calendar::new("CALENDAR_UID".to_string());
+
+        assert_eq!(
+            calendar.remove_event_overrides("EVENT_UID", &[60]),
+            Err(String::from("No event with UID: 'EVENT_UID' found")),
         );
     }
 }
