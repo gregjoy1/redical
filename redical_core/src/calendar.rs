@@ -894,11 +894,7 @@ mod tests {
         calendar.disable_indexes();
 
         for (event_uid, event) in &calendar.events {
-            assert!(event.indexed_categories.is_none(), "Event {event_uid}");
-            assert!(event.indexed_location_type.is_none(), "Event {event_uid}");
-            assert!(event.indexed_related_to.is_none(), "Event {event_uid}");
-            assert!(event.indexed_geo.is_none(), "Event {event_uid}");
-            assert!(event.indexed_class.is_none(), "Event {event_uid}");
+            assert!(!event.has_any_index(), "Event {event_uid}");
         }
     }
 
