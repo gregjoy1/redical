@@ -11,6 +11,7 @@ use std::{
     ffi::{c_int, c_void},
     panic::{catch_unwind, AssertUnwindSafe},
     ptr::null_mut,
+    sync::Arc,
 };
 
 mod mem_usage;
@@ -56,6 +57,9 @@ mod log {
 pub const CALENDAR_DATA_TYPE_NAME: &str = "RICAL_CAL";
 pub const CALENDAR_DATA_TYPE_VERSION: i32 = 1;
 
+/// Each key holds a raw pointer to a `Box<Arc<Calendar>>`. Queries take an `Arc` clone so they can
+/// run on a worker thread without copying the Calendar. Writes go through `Arc::make_mut`, which
+/// copies the Calendar only while a query still holds an `Arc` to it.
 pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
     CALENDAR_DATA_TYPE_NAME,
     CALENDAR_DATA_TYPE_VERSION,
@@ -105,7 +109,7 @@ pub extern "C" fn rdb_load(rdb: *mut raw::RedisModuleIO, _encver: c_int) -> *mut
         }
     };
 
-    Box::into_raw(Box::new(calendar)).cast::<c_void>()
+    Box::into_raw(Box::new(Arc::new(calendar))).cast::<c_void>()
 }
 
 /// Restore a Calendar from a versioned envelope. When the build version
@@ -188,7 +192,7 @@ pub(crate) fn load_from_legacy_logical_dump(bytes: &[u8]) -> Calendar {
 /// containing both the raw bincode dump (for fast reload on matching builds)
 /// and the logical dump (portable iCal representation for cross-version compatibility).
 pub unsafe extern "C" fn rdb_save(rdb: *mut raw::RedisModuleIO, value: *mut c_void) {
-    let calendar = unsafe { &*(value as *mut Calendar) };
+    let calendar: &Calendar = unsafe { &*(value as *const Arc<Calendar>) };
 
     let raw_dump = rdb_codec::encode(calendar).unwrap();
 
@@ -226,24 +230,21 @@ unsafe extern "C" fn mem_usage2(
     value: *const c_void,
     sample_size: usize,
 ) -> usize {
-    let calendar = unsafe { &*(value as *const Calendar) };
+    let calendar = unsafe { &*(value as *const Arc<Calendar>) };
 
-    mem_usage::estimate_calendar_heap_size(calendar, sample_size)
+    mem_usage::estimate_stored_calendar_heap_size(calendar, sample_size)
 }
 
-/// Redis free callback. Reclaims the heap-allocated Calendar when Redis
-/// evicts or deletes a key. Handles the NULL pointer case for Redis 6.0.
+/// Redis free callback. Drops the key's `Arc` when Redis evicts or deletes a
+/// key. The Calendar itself is freed once no running query holds an `Arc` to
+/// it. Handles the NULL pointer case for Redis 6.0.
 unsafe extern "C" fn free(value: *mut c_void) {
     if value.is_null() {
         // on Redis 6.0 we might get a NULL value here, so we need to handle it.
         return;
     }
 
-    let calendar = value as *mut Calendar;
-
-    // println!("Calendar data type - free - calendar : {:#?}", &calendar);
-
-    drop(Box::from_raw(calendar));
+    drop(Box::from_raw(value as *mut Arc<Calendar>));
 }
 
 /// Redis COPY command callback. Produces a deep clone of the Calendar so
@@ -253,11 +254,11 @@ unsafe extern "C" fn copy(
     _tokey: *mut RedisModuleString,
     value: *const c_void,
 ) -> *mut c_void {
-    let calendar = unsafe { &*(value as *mut Calendar) };
+    let calendar: &Calendar = unsafe { &*(value as *const Arc<Calendar>) };
 
     let calendar_cloned = calendar.clone();
 
-    Box::into_raw(Box::new(calendar_cloned)).cast::<c_void>()
+    Box::into_raw(Box::new(Arc::new(calendar_cloned))).cast::<c_void>()
 }
 
 #[cfg(test)]
@@ -353,5 +354,72 @@ mod load_tests {
         let result = load_from_envelope(deserialized);
 
         assert_eq!(result, calendar);
+    }
+}
+
+#[cfg(test)]
+mod callback_tests {
+    use super::*;
+
+    use super::test_helpers::build_test_calendar;
+
+    use pretty_assertions_sorted::assert_eq;
+
+    fn store(calendar: Calendar) -> *mut c_void {
+        Box::into_raw(Box::new(Arc::new(calendar))).cast::<c_void>()
+    }
+
+    fn stored_arc<'a>(value: *mut c_void) -> &'a mut Arc<Calendar> {
+        unsafe { &mut *(value as *mut Arc<Calendar>) }
+    }
+
+    fn remove_test_event(calendar: &mut Arc<Calendar>) {
+        Arc::make_mut(calendar).remove_event(&String::from("EVENT_UID"));
+    }
+
+    #[test]
+    fn copy_gives_the_new_key_its_own_calendar() {
+        let source = store(build_test_calendar());
+
+        let copied = unsafe { copy(null_mut(), null_mut(), source) };
+
+        assert!(!Arc::ptr_eq(stored_arc(source), stored_arc(copied)));
+        assert_eq!(**stored_arc(copied), build_test_calendar());
+
+        remove_test_event(stored_arc(copied));
+
+        assert_eq!(**stored_arc(source), build_test_calendar());
+
+        unsafe {
+            free(source);
+            free(copied);
+        }
+    }
+
+    #[test]
+    fn free_keeps_the_calendar_alive_while_a_query_holds_it() {
+        let stored = store(build_test_calendar());
+
+        let held_by_query = Arc::clone(stored_arc(stored));
+
+        unsafe { free(stored) };
+
+        assert_eq!(Arc::strong_count(&held_by_query), 1);
+        assert_eq!(*held_by_query, build_test_calendar());
+    }
+
+    #[test]
+    fn write_while_a_query_holds_the_calendar_leaves_the_query_view_unchanged() {
+        let stored = store(build_test_calendar());
+
+        let held_by_query = Arc::clone(stored_arc(stored));
+
+        remove_test_event(stored_arc(stored));
+
+        assert!(!Arc::ptr_eq(stored_arc(stored), &held_by_query));
+        assert!(stored_arc(stored).events.is_empty());
+        assert_eq!(*held_by_query, build_test_calendar());
+
+        unsafe { free(stored) };
     }
 }
