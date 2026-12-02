@@ -13,7 +13,7 @@
 //!
 //! The result aims to be within 2x of the real heap size.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 use std::mem::{size_of, size_of_val};
 
@@ -24,7 +24,6 @@ use crate::core::{
     InvertedCalendarIndex, InvertedCalendarIndexTerm, InvertedEventIndex, KeyValuePair,
     PassiveProperties,
 };
-use redical_ical::properties::PassiveProperty;
 
 // A BTreeMap node holds up to 11 entries and is usually part full, so each entry costs more than
 // its own size.
@@ -43,10 +42,12 @@ const ITEMS_PER_SAMPLE: usize = 4;
 pub(crate) fn estimate_calendar_heap_size(calendar: &Calendar, sample_size: usize) -> usize {
     let sampling = Sampling::new(calendar.events.len(), sample_size);
 
+    let event_entry_size = btree_entry_size(size_of_btree_map_entry(&calendar.events));
+
     let mut events = EventsEstimate::default();
 
     for (position, (uid, event)) in calendar.events.iter().enumerate() {
-        events.add_shape(uid, event);
+        events.add_shape(uid, event, event_entry_size);
 
         if position % sampling.event_stride == 0 {
             events.measure_content(uid, event, sampling.items_per_event);
@@ -132,11 +133,11 @@ impl EventsEstimate {
             + self.event_index_term.scaled_to(self.event_index_term_count)
     }
 
-    fn add_shape(&mut self, uid: &String, event: &Event) {
-        let key = btree_entry_size(size_of::<(String, Box<Event>)>()) + uid.capacity();
+    fn add_shape(&mut self, uid: &String, event: &Event, event_entry_size: usize) {
+        let key = event_entry_size + uid.capacity();
 
         let overrides =
-            btree_entry_size(event.overrides.len() * size_of::<(i64, EventOccurrenceOverride)>());
+            btree_entry_size(event.overrides.len() * size_of_btree_map_entry(&event.overrides));
 
         let exdates = event
             .schedule_properties
@@ -245,6 +246,14 @@ fn btree_entry_size(entry_size: usize) -> usize {
     entry_size * BTREE_ENTRY_OVERHEAD_FACTOR_NUMERATOR / BTREE_ENTRY_OVERHEAD_FACTOR_DENOMINATOR
 }
 
+fn size_of_btree_map_entry<K, V>(_: &BTreeMap<K, V>) -> usize {
+    size_of::<(K, V)>()
+}
+
+fn size_of_btree_set_entry<T>(_: &BTreeSet<T>) -> usize {
+    size_of::<T>()
+}
+
 fn hash_map_size<K, V>(map: &HashMap<K, V>) -> usize {
     // hashbrown stores each entry plus one control byte per bucket.
     map.capacity() * (size_of::<(K, V)>() + 1)
@@ -280,7 +289,8 @@ fn properties_size(indexed: &IndexedProperties, passive: &PassiveProperties) -> 
     let related_to = indexed.related_to.as_ref().map_or(0, hash_set_size);
     let categories = indexed.categories.as_ref().map_or(0, hash_set_size);
 
-    let passive = btree_entry_size(passive.properties.len() * size_of::<PassiveProperty>());
+    let passive =
+        btree_entry_size(passive.properties.len() * size_of_btree_set_entry(&passive.properties));
 
     related_to + categories + passive
 }
