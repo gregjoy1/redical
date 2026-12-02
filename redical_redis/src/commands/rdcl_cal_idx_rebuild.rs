@@ -55,7 +55,8 @@ fn notify_keyspace_event(ctx: &Context, calendar_uid: &RedisString) -> Result<()
 #[cfg(test)]
 mod tests {
     use crate::datatype::test_helpers::{
-        add_test_override, build_indexed_test_calendar_with_overrides, index_contents,
+        add_test_override, assert_indexes_match_a_full_rebuild_of,
+        build_indexed_test_calendar_with_overrides, index_contents,
     };
 
     use redical_core::Calendar;
@@ -78,16 +79,11 @@ mod tests {
     fn rebuilt_indexes_equal_indexes_built_one_write_at_a_time() {
         let indexed_one_write_at_a_time = calendar_indexed_one_write_at_a_time();
 
-        let mut calendar = indexed_one_write_at_a_time.clone();
+        let mut disabled = indexed_one_write_at_a_time.clone();
 
-        calendar.disable_indexes();
-        calendar.validate_and_rebuild_indexes().unwrap();
+        disabled.disable_indexes();
 
-        assert!(!index_contents(&calendar).is_empty());
-        assert_eq!(calendar.events, indexed_one_write_at_a_time.events);
-        assert_eq!(
-            index_contents(&calendar),
-            index_contents(&indexed_one_write_at_a_time)
-        );
+        assert!(!index_contents(&indexed_one_write_at_a_time).is_empty());
+        assert_indexes_match_a_full_rebuild_of(&indexed_one_write_at_a_time, disabled);
     }
 }

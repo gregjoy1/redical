@@ -120,7 +120,12 @@ pub fn add_test_override(calendar: &mut Calendar, event_uid: &str, date_string: 
 
 /// Asserts that the Events' and the Calendar's indexes equal a rebuild from scratch.
 pub fn assert_indexes_match_a_full_rebuild(calendar: &Calendar) {
-    let mut rebuilt = calendar.clone();
+    assert_indexes_match_a_full_rebuild_of(calendar, calendar.clone());
+}
+
+/// Asserts that the Events' and the Calendar's indexes equal a rebuild from scratch of `source`.
+pub fn assert_indexes_match_a_full_rebuild_of(calendar: &Calendar, source: Calendar) {
+    let mut rebuilt = source;
 
     rebuilt.validate_and_rebuild_indexes().unwrap();
 
