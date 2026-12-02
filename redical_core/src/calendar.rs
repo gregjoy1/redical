@@ -328,10 +328,6 @@ impl Calendar {
         Ok(removed_overrides)
     }
 
-    fn clear_indexes(&mut self) {
-        self.take_indexes();
-    }
-
     fn take_indexes(&mut self) -> CalendarIndexes {
         CalendarIndexes {
             categories: std::mem::take(&mut self.indexed_categories),
@@ -351,7 +347,7 @@ impl Calendar {
 
         // Clear the indexes on disabling indexing on the Calendar
         // to keep the memory footprint efficient.
-        self.clear_indexes();
+        self.take_indexes();
     }
 
     // Rebuild the Calendar indexes from scratch, very helpful to perform at the tail
