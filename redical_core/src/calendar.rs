@@ -9,7 +9,7 @@ use crate::utils::{KeyValuePair, UpdatedHashMapMembers};
 
 use crate::geo_index::{GeoPoint, GeoSpatialCalendarIndex};
 
-use crate::event::{Event, IndexedProperties};
+use crate::event::{Event, EventIndexes, IndexedProperties};
 use crate::event_occurrence_override::EventOccurrenceOverride;
 
 use redical_ical::{
@@ -50,6 +50,25 @@ pub struct Calendar {
     // Not serialized because it's derived from indexed_properties, not source data.
     #[serde(skip)]
     pub indexed_class: InvertedCalendarIndex<String>,
+}
+
+// Nothing reads the fields. They exist so the indexes drop wherever this struct drops.
+#[allow(dead_code)]
+#[derive(Debug)]
+struct CalendarIndexes {
+    categories: InvertedCalendarIndex<String>,
+    location_type: InvertedCalendarIndex<String>,
+    related_to: InvertedCalendarIndex<KeyValuePair>,
+    geo: GeoSpatialCalendarIndex,
+    class: InvertedCalendarIndex<String>,
+}
+
+/// The indexes `Calendar::validate_and_replace_indexes` replaced. Dropping a large Calendar's
+/// indexes takes about 100ms, so the caller can drop them on another thread.
+#[derive(Debug, Default)]
+pub struct ReplacedIndexes {
+    calendar: Option<CalendarIndexes>,
+    events: Vec<EventIndexes>,
 }
 
 impl Calendar {
@@ -310,11 +329,17 @@ impl Calendar {
     }
 
     fn clear_indexes(&mut self) {
-        self.indexed_categories = InvertedCalendarIndex::new();
-        self.indexed_location_type = InvertedCalendarIndex::new();
-        self.indexed_related_to = InvertedCalendarIndex::new();
-        self.indexed_geo = GeoSpatialCalendarIndex::new();
-        self.indexed_class = InvertedCalendarIndex::new();
+        self.take_indexes();
+    }
+
+    fn take_indexes(&mut self) -> CalendarIndexes {
+        CalendarIndexes {
+            categories: std::mem::take(&mut self.indexed_categories),
+            location_type: std::mem::take(&mut self.indexed_location_type),
+            related_to: std::mem::take(&mut self.indexed_related_to),
+            geo: std::mem::replace(&mut self.indexed_geo, GeoSpatialCalendarIndex::new()),
+            class: std::mem::take(&mut self.indexed_class),
+        }
     }
 
     // Disable and clear the indexes on the Calendar.
@@ -332,8 +357,17 @@ impl Calendar {
     // Rebuild the Calendar indexes from scratch, very helpful to perform at the tail
     // end of a bulk data import.
     pub fn validate_and_rebuild_indexes(&mut self) -> Result<bool, String> {
+        self.validate_and_replace_indexes(&mut ReplacedIndexes::default())
+    }
+
+    /// Rebuilds the indexes like `validate_and_rebuild_indexes`, and moves the indexes it
+    /// replaces into `replaced`. They move there even when the rebuild fails part way through.
+    pub fn validate_and_replace_indexes(
+        &mut self,
+        replaced: &mut ReplacedIndexes,
+    ) -> Result<bool, String> {
         // Clear the indexes first to ensure full clean rebuild.
-        self.clear_indexes();
+        replaced.calendar = Some(self.take_indexes());
 
         // Ensure indexes are re-enabled.
         self.indexes_active = true;
@@ -348,7 +382,11 @@ impl Calendar {
             let event = Arc::make_mut(event);
             let event_uid = event.uid.uid.to_string();
 
-            event.validate_and_rebuild_indexes()?;
+            event.validate()?;
+
+            replaced.events.push(event.take_indexes());
+
+            event.rebuild_indexes()?;
 
             if let Some(indexed_event_categories) = &event.indexed_categories {
                 for (indexed_term, indexed_conclusion) in &indexed_event_categories.terms {

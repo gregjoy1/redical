@@ -466,6 +466,16 @@ pub struct Event {
     pub indexed_class: Option<InvertedEventIndex<String>>,
 }
 
+/// The indexes `Event::take_indexes` takes out of an Event.
+#[derive(Debug)]
+pub struct EventIndexes {
+    pub categories: Option<InvertedEventIndex<String>>,
+    pub location_type: Option<InvertedEventIndex<String>>,
+    pub related_to: Option<InvertedEventIndex<KeyValuePair>>,
+    pub geo: Option<InvertedEventIndex<GeoPoint>>,
+    pub class: Option<InvertedEventIndex<String>>,
+}
+
 impl Event {
     pub fn new(uid: String) -> Event {
         Event {
@@ -497,6 +507,10 @@ impl Event {
     pub fn validate_and_rebuild_indexes(&mut self) -> Result<bool, String> {
         self.validate()?;
 
+        self.rebuild_indexes()
+    }
+
+    pub fn rebuild_indexes(&mut self) -> Result<bool, String> {
         self.rebuild_indexed_categories()?;
         self.rebuild_indexed_location_type()?;
         self.rebuild_indexed_related_to()?;
@@ -504,6 +518,17 @@ impl Event {
         self.rebuild_indexed_class()?;
 
         Ok(true)
+    }
+
+    /// Takes the Event's indexes out and leaves none in their place.
+    pub fn take_indexes(&mut self) -> EventIndexes {
+        EventIndexes {
+            categories: self.indexed_categories.take(),
+            location_type: self.indexed_location_type.take(),
+            related_to: self.indexed_related_to.take(),
+            geo: self.indexed_geo.take(),
+            class: self.indexed_class.take(),
+        }
     }
 
     pub fn parse_ical(uid: &str, input: &str) -> Result<Event, String> {
