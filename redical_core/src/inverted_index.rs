@@ -454,14 +454,37 @@ where
         self.remove_overrides(&[timestamp]);
     }
 
-    pub fn remove_overrides(&mut self, timestamps: &[i64]) {
+    /// Removes the timestamps' exceptions in one pass over the terms. Returns copies of the terms
+    /// it changes, before and after. A term it drops is missing from the after copy.
+    pub fn remove_overrides(
+        &mut self,
+        timestamps: &[i64],
+    ) -> (HashMap<K, IndexedConclusion>, HashMap<K, IndexedConclusion>) {
         let timestamps: HashSet<i64> = timestamps.iter().copied().collect();
 
-        self.terms.retain(|_removed_term, indexed_conclusion| {
+        let mut before = HashMap::new();
+        let mut after = HashMap::new();
+
+        self.terms.retain(|term, indexed_conclusion| {
+            if !indexed_conclusion.has_any_exception(&timestamps) {
+                return true;
+            }
+
+            before.insert(term.clone(), indexed_conclusion.clone());
+
+            indexed_conclusion.remove_exceptions(&timestamps);
+
             // Remove empty and redundant indexed conclusion (empty as in no exceptions).
-            !(indexed_conclusion.remove_exceptions(&timestamps)
-                && indexed_conclusion.is_empty_exclude())
+            if indexed_conclusion.is_empty_exclude() {
+                return false;
+            }
+
+            after.insert(term.clone(), indexed_conclusion.clone());
+
+            true
         });
+
+        (before, after)
     }
 }
 
