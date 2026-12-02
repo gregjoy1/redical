@@ -37,7 +37,7 @@ const RRULE_HEAP_ALLOWANCE: usize = 256;
 const EVENTS_PER_SAMPLE: usize = 20;
 
 // Each Redis sample measures up to this many Overrides and index terms in each measured Event.
-const ITEMS_PER_SAMPLE: usize = 4;
+const MAX_NESTED_ITEMS_PER_EVENT_PER_SAMPLE: usize = 4;
 
 pub(crate) fn estimate_calendar_heap_size(calendar: &Calendar, sample_size: usize) -> usize {
     let sampling = Sampling::new(calendar.events.len(), sample_size);
@@ -54,13 +54,13 @@ pub(crate) fn estimate_calendar_heap_size(calendar: &Calendar, sample_size: usiz
         }
     }
 
-    let entry = &events.calendar_index_entry;
+    let calendar_entry_size = &events.calendar_index_entry;
 
-    let indexes = calendar_index_size(&calendar.indexed_categories, entry)
-        + calendar_index_size(&calendar.indexed_location_type, entry)
-        + calendar_index_size(&calendar.indexed_related_to, entry)
-        + calendar_index_size(&calendar.indexed_class, entry)
-        + geo_index_size(calendar, entry);
+    let indexes = calendar_index_size(&calendar.indexed_categories, calendar_entry_size)
+        + calendar_index_size(&calendar.indexed_location_type, calendar_entry_size)
+        + calendar_index_size(&calendar.indexed_related_to, calendar_entry_size)
+        + calendar_index_size(&calendar.indexed_class, calendar_entry_size)
+        + geo_index_size(calendar, calendar_entry_size);
 
     size_of::<Calendar>() + serialized_size(&calendar.uid) + events.total() + indexes
 }
@@ -84,7 +84,7 @@ impl Sampling {
 
         Sampling {
             event_stride: event_count.div_ceil(events_to_measure).max(1),
-            items_per_event: sample_size.saturating_mul(ITEMS_PER_SAMPLE),
+            items_per_event: sample_size.saturating_mul(MAX_NESTED_ITEMS_PER_EVENT_PER_SAMPLE),
         }
     }
 }
@@ -341,7 +341,7 @@ impl CalendarIndexShape {
     }
 }
 
-fn calendar_index_size<K>(index: &InvertedCalendarIndex<K>, entry: &Average) -> usize
+fn calendar_index_size<K>(index: &InvertedCalendarIndex<K>, calendar_entry_size: &Average) -> usize
 where
     K: Hash + Clone + Eq + IndexKeyHeapSize,
 {
@@ -351,10 +351,10 @@ where
         shape.add(key.heap_size(), term);
     }
 
-    hash_map_size(&index.terms) + shape.table_bytes + entry.scaled_to(shape.entries)
+    hash_map_size(&index.terms) + shape.table_bytes + calendar_entry_size.scaled_to(shape.entries)
 }
 
-fn geo_index_size(calendar: &Calendar, entry: &Average) -> usize {
+fn geo_index_size(calendar: &Calendar, calendar_entry_size: &Average) -> usize {
     let mut shape = CalendarIndexShape::default();
 
     for coord in calendar.indexed_geo.coords.iter() {
@@ -362,7 +362,7 @@ fn geo_index_size(calendar: &Calendar, entry: &Average) -> usize {
     }
 
     // R-tree parent nodes add roughly a quarter on top of the leaf entries.
-    shape.table_bytes + shape.table_bytes / 4 + entry.scaled_to(shape.entries)
+    shape.table_bytes + shape.table_bytes / 4 + calendar_entry_size.scaled_to(shape.entries)
 }
 
 #[cfg(test)]
