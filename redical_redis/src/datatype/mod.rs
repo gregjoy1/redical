@@ -64,7 +64,7 @@ pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
         rdb_load: Some(rdb_load),
         rdb_save: Some(rdb_save),
         aof_rewrite: Some(aof_rewrite),
-        mem_usage: Some(mem_usage),
+        mem_usage: None,
         digest: None,
         free: Some(free),
         aux_load: None,
@@ -78,7 +78,7 @@ pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
 
         copy2: None,
         free_effort2: None,
-        mem_usage2: None,
+        mem_usage2: Some(mem_usage2),
         unlink2: None,
     },
 );
@@ -220,11 +220,15 @@ unsafe extern "C" fn aof_rewrite(
 }
 
 /// Redis memory usage callback for `MEMORY USAGE`. Returns an estimate of the
-/// heap bytes the Calendar holds.
-unsafe extern "C" fn mem_usage(value: *const c_void) -> usize {
+/// heap bytes the Calendar holds, measured on `sample_size` samples.
+unsafe extern "C" fn mem_usage2(
+    _ctx: *mut raw::RedisModuleKeyOptCtx,
+    value: *const c_void,
+    sample_size: usize,
+) -> usize {
     let calendar = unsafe { &*(value as *const Calendar) };
 
-    mem_usage::estimate_calendar_heap_size(calendar)
+    mem_usage::estimate_calendar_heap_size(calendar, sample_size)
 }
 
 /// Redis free callback. Reclaims the heap-allocated Calendar when Redis
