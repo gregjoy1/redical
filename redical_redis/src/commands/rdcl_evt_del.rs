@@ -31,9 +31,7 @@ pub fn redical_event_del(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
         )));
     };
 
-    let calendar = Arc::make_mut(calendar);
-
-    let Some(existing_event) = calendar.events.get_mut(&event_uid) else {
+    let Some(existing_event) = calendar.events.get(&event_uid) else {
         return Ok(RedisValue::Bool(false));
     };
 
@@ -59,7 +57,8 @@ pub fn redical_event_del(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
         let updated_event_class_diff =
             InvertedEventIndex::diff_indexed_terms(existing_event.indexed_class.as_ref(), None);
 
-        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid, calendar);
+        let mut calendar_index_updater =
+            CalendarIndexUpdater::new(&event_uid, Arc::make_mut(calendar));
 
         calendar_index_updater
             .update_indexed_categories(&updated_event_categories_diff)
@@ -82,7 +81,7 @@ pub fn redical_event_del(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
             .map_err(|error| RedisError::String(error.to_string()))?;
     }
 
-    calendar.remove_event(&event_uid);
+    Arc::make_mut(calendar).remove_event(&event_uid);
 
     // Use this command when replicating across other Redis instances.
     ctx.replicate_verbatim();

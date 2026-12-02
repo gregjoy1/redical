@@ -45,8 +45,6 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
         )));
     };
 
-    let calendar = Arc::make_mut(calendar);
-
     // Clone the event_uid for it to moved into the timeout enforced Event iCalendar parser thread
     // below.
     let parsed_event_uid = event_uid.clone();
@@ -76,25 +74,57 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
 
     event.validate().map_err(RedisError::String)?;
 
-    let existing_event = calendar.events.get(&event_uid).cloned();
+    let serialized_event_ical = event.to_rendered_content_lines();
+    let last_modified_ical_property = event.last_modified.to_string();
 
-    // Validate new event's LAST-MODIFIED property (if provided) is more recent than that on the
-    // existing event.
-    if let Some(existing_event) = existing_event.as_ref() {
-        if event.last_modified < existing_event.last_modified {
-            ctx.log_debug(
-                format!(
-                    "rdcl.evt_set: key: {calendar_uid} event uid: {event_uid} - skipped due to existing superseding LAST-MODIFIED - existing: {} new: {}",
-                    existing_event.last_modified,
-                    event.last_modified,
-                ).as_str()
-            );
+    if let Some(existing_last_modified) = store_event(calendar, &event_uid, event)? {
+        ctx.log_debug(
+            format!(
+                "rdcl.evt_set: key: {calendar_uid} event uid: {event_uid} - skipped due to existing superseding LAST-MODIFIED - existing: {existing_last_modified} new: {last_modified_ical_property}",
+            ).as_str()
+        );
 
-            return Ok(RedisValue::Bool(false));
-        }
+        return Ok(RedisValue::Bool(false));
     }
 
+    ctx.log_debug(
+        format!(
+            "rdcl.evt_set: key: {calendar_uid} event uid: {event_uid} - count: {}",
+            calendar.events.len(),
+        )
+        .as_str(),
+    );
+
+    // Use this command when replicating across other Redis instances.
+    ctx.replicate_verbatim();
+
+    notify_keyspace_event(ctx, &calendar_uid, &event_uid, &last_modified_ical_property)?;
+
+    Ok(RedisValue::Array(
+        serialized_event_ical
+            .into_iter()
+            .map(RedisValue::SimpleString)
+            .collect(),
+    ))
+}
+
+/// Stores `event` in the Calendar and keeps the Overrides of the Event it replaces.
+///
+/// Returns the stored Event's LAST-MODIFIED, and leaves the Calendar unchanged, when it is later
+/// than the new Event's. A query may share the Calendar, so this copies it only once the write is
+/// certain to go ahead.
+fn store_event(
+    calendar: &mut Arc<Calendar>,
+    event_uid: &String,
+    mut event: Event,
+) -> Result<Option<String>, RedisError> {
+    let existing_event = calendar.events.get(event_uid).cloned();
+
     if let Some(existing_event) = existing_event.as_ref() {
+        if event.last_modified < existing_event.last_modified {
+            return Ok(Some(existing_event.last_modified.to_string()));
+        }
+
         event.overrides = existing_event.overrides.clone();
     }
 
@@ -102,7 +132,11 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
         event
             .validate_and_rebuild_indexes()
             .map_err(RedisError::String)?;
+    }
 
+    let calendar = Arc::make_mut(calendar);
+
+    if calendar.indexes_active {
         let updated_event_categories_diff = InvertedEventIndex::diff_indexed_terms(
             existing_event
                 .as_ref()
@@ -143,7 +177,7 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
             event.indexed_class.as_ref(),
         );
 
-        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid, calendar);
+        let mut calendar_index_updater = CalendarIndexUpdater::new(event_uid, calendar);
 
         calendar_index_updater
             .update_indexed_categories(&updated_event_categories_diff)
@@ -166,31 +200,9 @@ pub fn redical_event_set(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
             .map_err(RedisError::String)?;
     }
 
-    let serialized_event_ical = event.to_rendered_content_lines();
-
-    ctx.log_debug(
-        format!(
-            "rdcl.evt_set: key: {calendar_uid} event uid: {event_uid} - count: {}",
-            calendar.events.len(),
-        )
-        .as_str(),
-    );
-
-    let last_modified_ical_property = event.last_modified.to_string();
-
     calendar.insert_event(event);
 
-    // Use this command when replicating across other Redis instances.
-    ctx.replicate_verbatim();
-
-    notify_keyspace_event(ctx, &calendar_uid, &event_uid, &last_modified_ical_property)?;
-
-    Ok(RedisValue::Array(
-        serialized_event_ical
-            .into_iter()
-            .map(RedisValue::SimpleString)
-            .collect(),
-    ))
+    Ok(None)
 }
 
 fn notify_keyspace_event(
@@ -211,4 +223,57 @@ fn notify_keyspace_event(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::datatype::test_helpers::build_test_calendar;
+
+    fn event_last_modified_at(last_modified: &str) -> Event {
+        Event::parse_ical(
+            "EVENT_UID",
+            format!("DTSTART:19700101T000500Z LAST-MODIFIED:{last_modified}").as_str(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn superseded_event_leaves_a_shared_calendar_uncopied() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let existing_last_modified = store_event(
+            &mut calendar,
+            &String::from("EVENT_UID"),
+            event_last_modified_at("19700101T000000Z"),
+        )
+        .unwrap();
+
+        assert_eq!(
+            existing_last_modified,
+            Some(String::from("LAST-MODIFIED:19700101T010500Z"))
+        );
+        assert!(Arc::ptr_eq(&calendar, &held_by_query));
+    }
+
+    #[test]
+    fn newer_event_copies_a_shared_calendar() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let existing_last_modified = store_event(
+            &mut calendar,
+            &String::from("EVENT_UID"),
+            event_last_modified_at("19700101T020000Z"),
+        )
+        .unwrap();
+
+        assert_eq!(existing_last_modified, None);
+        assert!(!Arc::ptr_eq(&calendar, &held_by_query));
+        assert_eq!(*held_by_query, build_test_calendar());
+    }
 }

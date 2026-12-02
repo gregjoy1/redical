@@ -30,8 +30,6 @@ pub fn redical_event_prune(ctx: &Context, args: Vec<RedisString>) -> RedisResult
         )));
     };
 
-    let calendar = Arc::make_mut(calendar);
-
     let (from, until) = (args.next_arg()?.to_string(), args.next_arg()?.to_string());
 
     let (from_timestamp, until_timestamp) =
@@ -42,7 +40,8 @@ pub fn redical_event_prune(ctx: &Context, args: Vec<RedisString>) -> RedisResult
     // are raised in the following prune process.
     ctx.replicate_verbatim();
 
-    let pruned_events = prune_and_reindex(calendar, from_timestamp, until_timestamp)?;
+    let pruned_events =
+        prune_and_reindex(Arc::make_mut(calendar), from_timestamp, until_timestamp)?;
 
     for event_uid in pruned_events.keys() {
         notify_keyspace_event(ctx, &calendar_uid, &from, &until, event_uid)?;
