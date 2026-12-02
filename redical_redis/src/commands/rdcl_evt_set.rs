@@ -376,6 +376,71 @@ mod tests {
         assert_eq!(calendar.indexed_geo, held_by_query.indexed_geo);
     }
 
+    // Points into each Event index's storage, which moves with the index but not into a rebuild.
+    fn event_index_addresses(calendar: &Calendar) -> [*const IndexedConclusion; 5] {
+        let event = &calendar.events["EVENT_UID"];
+
+        [
+            event
+                .indexed_categories
+                .as_ref()
+                .unwrap()
+                .terms
+                .values()
+                .next()
+                .unwrap(),
+            event
+                .indexed_location_type
+                .as_ref()
+                .unwrap()
+                .terms
+                .values()
+                .next()
+                .unwrap(),
+            event
+                .indexed_related_to
+                .as_ref()
+                .unwrap()
+                .terms
+                .values()
+                .next()
+                .unwrap(),
+            event
+                .indexed_geo
+                .as_ref()
+                .unwrap()
+                .terms
+                .values()
+                .next()
+                .unwrap(),
+            event
+                .indexed_class
+                .as_ref()
+                .unwrap()
+                .terms
+                .values()
+                .next()
+                .unwrap(),
+        ]
+    }
+
+    #[test]
+    fn unchanged_indexed_properties_keep_the_event_indexes() {
+        let mut calendar = Arc::new(calendar_with_overrides());
+
+        let addresses_before = event_index_addresses(&calendar);
+
+        store_event(
+            &mut calendar,
+            &String::from("EVENT_UID"),
+            updated_event(INDEXED_PROPERTIES),
+        )
+        .unwrap();
+
+        assert_eq!(event_index_addresses(&calendar), addresses_before);
+        assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
     #[test]
     fn changed_indexed_properties_leave_the_indexes_equal_to_a_full_rebuild() {
         let mut calendar = Arc::new(calendar_with_overrides());
