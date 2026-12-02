@@ -104,8 +104,8 @@ mod tests {
     use super::*;
 
     use crate::datatype::test_helpers::{
-        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar, build_test_calendar,
-        index_contents,
+        add_test_override, assert_indexes_match_a_full_rebuild, build_indexed_test_calendar,
+        build_test_calendar, index_contents,
     };
 
     // 19700108T000500Z, the Override in `build_indexed_test_calendar`.
@@ -123,6 +123,57 @@ mod tests {
         assert!(!index_contents(&calendar)
             .iter()
             .any(|entry| entry.contains("CATEGORY_THREE")));
+    }
+
+    #[test]
+    fn deleting_an_override_with_a_blank_geo_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = build_indexed_test_calendar();
+
+        add_test_override(&mut calendar, "EVENT_UID", "19700115T000500Z", "GEO:;");
+
+        let mut calendar = Arc::new(calendar);
+
+        assert!(remove_override(&mut calendar, "EVENT_UID", 1209900).unwrap());
+        assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
+    #[test]
+    fn deleting_an_override_with_properties_its_event_lacks_leaves_the_indexes_equal_to_a_full_rebuild(
+    ) {
+        let mut calendar = build_indexed_test_calendar();
+
+        add_test_override(
+            &mut calendar,
+            "OTHER_EVENT_UID",
+            "19700101T000500Z",
+            "CLASS:PRIVATE LOCATION-TYPE:ONLINE RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+        );
+
+        let mut calendar = Arc::new(calendar);
+
+        assert!(remove_override(&mut calendar, "OTHER_EVENT_UID", 300).unwrap());
+        assert_indexes_match_a_full_rebuild(&calendar);
+        assert!(!index_contents(&calendar)
+            .iter()
+            .any(|entry| entry.contains("OTHER_EVENT_UID") && entry.contains("[300]")));
+    }
+
+    #[test]
+    fn deleting_an_override_that_omits_its_events_properties_leaves_the_indexes_equal_to_a_full_rebuild(
+    ) {
+        let mut calendar = build_indexed_test_calendar();
+
+        add_test_override(
+            &mut calendar,
+            "EVENT_UID",
+            "19700115T000500Z",
+            "SUMMARY:Omits the rest",
+        );
+
+        let mut calendar = Arc::new(calendar);
+
+        assert!(remove_override(&mut calendar, "EVENT_UID", 1209900).unwrap());
+        assert_indexes_match_a_full_rebuild(&calendar);
     }
 
     #[test]

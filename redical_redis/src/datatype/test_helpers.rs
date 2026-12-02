@@ -78,6 +78,23 @@ pub fn build_indexed_test_calendar() -> Calendar {
     calendar
 }
 
+/// Stores an Override on the Event, updating the indexes, to set up a test.
+pub fn add_test_override(calendar: &mut Calendar, event_uid: &str, date_string: &str, ical: &str) {
+    let event_occurrence_override = EventOccurrenceOverride::parse_ical(
+        date_string,
+        format!("{ical} LAST-MODIFIED:19700101T020500Z").as_str(),
+    )
+    .unwrap();
+
+    let timestamp = event_occurrence_override.get_dtstart_timestamp().unwrap();
+
+    calendar
+        .change_event_overrides(event_uid, &[timestamp], |event, update_indexes| {
+            event.override_occurrence(&event_occurrence_override, update_indexes)
+        })
+        .unwrap();
+}
+
 /// Asserts that the Events' and the Calendar's indexes equal a rebuild from scratch.
 pub fn assert_indexes_match_a_full_rebuild(calendar: &Calendar) {
     let mut rebuilt = calendar.clone();

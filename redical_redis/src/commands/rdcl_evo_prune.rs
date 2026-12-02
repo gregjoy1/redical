@@ -196,8 +196,8 @@ mod tests {
     use super::*;
 
     use crate::datatype::test_helpers::{
-        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar, build_test_calendar,
-        index_contents,
+        add_test_override, assert_indexes_match_a_full_rebuild, build_indexed_test_calendar,
+        build_test_calendar, index_contents,
     };
 
     fn prune_indexed_override(calendar: &mut Arc<Calendar>) -> usize {
@@ -244,6 +244,55 @@ mod tests {
         assert!(!index_contents(&calendar)
             .iter()
             .any(|entry| entry.contains("CATEGORY_FOUR")));
+    }
+
+    #[test]
+    fn pruning_an_override_with_a_blank_geo_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = build_indexed_test_calendar();
+
+        add_test_override(&mut calendar, "EVENT_UID", "19700115T000500Z", "GEO:;");
+
+        let mut calendar = Arc::new(calendar);
+
+        let pruned_overrides =
+            prune_calendar_events_overrides(&mut calendar, String::from("EVENT_UID"), 0, 2000000)
+                .unwrap();
+
+        assert_eq!(pruned_overrides.len(), 2);
+        assert_indexes_match_a_full_rebuild(&calendar);
+    }
+
+    #[test]
+    fn pruning_overrides_that_add_and_omit_properties_leaves_the_indexes_equal_to_a_full_rebuild() {
+        let mut calendar = build_indexed_test_calendar();
+
+        add_test_override(
+            &mut calendar,
+            "OTHER_EVENT_UID",
+            "19700101T000500Z",
+            "CLASS:PRIVATE LOCATION-TYPE:ONLINE RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+        );
+
+        add_test_override(
+            &mut calendar,
+            "EVENT_UID",
+            "19700115T000500Z",
+            "SUMMARY:Omits the rest",
+        );
+
+        let mut calendar = Arc::new(calendar);
+
+        for event_uid in ["OTHER_EVENT_UID", "EVENT_UID"] {
+            prune_calendar_events_overrides(&mut calendar, String::from(event_uid), 0, 2000000)
+                .unwrap();
+
+            assert_indexes_match_a_full_rebuild(&calendar);
+        }
+
+        assert!(calendar
+            .events
+            .values()
+            .all(|event| event.overrides.is_empty()));
     }
 
     #[test]
