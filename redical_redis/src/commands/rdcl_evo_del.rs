@@ -40,17 +40,39 @@ pub fn redical_event_override_del(ctx: &Context, args: Vec<RedisString>) -> Redi
         )));
     };
 
-    let Some(mut event) = calendar.events.get(&event_uid).cloned() else {
+    let was_override_removed = remove_override(calendar, &event_uid, override_timestamp)?;
+
+    // Use this command when replicating across other Redis instances.
+    ctx.replicate_verbatim();
+
+    if was_override_removed {
+        notify_keyspace_event(ctx, &calendar_uid, &event_uid, override_date_string)?;
+    }
+
+    Ok(RedisValue::Bool(was_override_removed))
+}
+
+/// Removes one Override and reports whether it existed. A query may share the Calendar, so this
+/// copies it only when the Override exists.
+fn remove_override(
+    calendar: &mut Arc<Calendar>,
+    event_uid: &str,
+    override_timestamp: i64,
+) -> Result<bool, RedisError> {
+    let Some(mut event) = calendar.events.get(event_uid).cloned() else {
         return Err(RedisError::String(format!(
             "No event with UID: '{event_uid}' found",
         )));
     };
 
-    // Record whether the override removed actually existed for that timestamp or not.
     let was_override_removed = event
         .remove_occurrence_override(override_timestamp, calendar.indexes_active.to_owned())
         .map_err(RedisError::String)?
         .is_some();
+
+    if !was_override_removed {
+        return Ok(false);
+    }
 
     let calendar = Arc::make_mut(calendar);
 
@@ -100,7 +122,7 @@ pub fn redical_event_override_del(ctx: &Context, args: Vec<RedisString>) -> Redi
             event.indexed_class.as_ref(),
         );
 
-        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid, calendar);
+        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid.to_owned(), calendar);
 
         calendar_index_updater
             .update_indexed_categories(&updated_event_categories_diff)
@@ -123,14 +145,7 @@ pub fn redical_event_override_del(ctx: &Context, args: Vec<RedisString>) -> Redi
             .map_err(|error| RedisError::String(error.to_string()))?;
     }
 
-    // Use this command when replicating across other Redis instances.
-    ctx.replicate_verbatim();
-
-    if was_override_removed {
-        notify_keyspace_event(ctx, &calendar_uid, &event_uid, override_date_string)?;
-    }
-
-    Ok(RedisValue::Bool(was_override_removed))
+    Ok(true)
 }
 
 fn notify_keyspace_event(
@@ -152,4 +167,36 @@ fn notify_keyspace_event(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::datatype::test_helpers::build_test_calendar;
+
+    #[test]
+    fn deleting_a_missing_override_leaves_a_shared_calendar_uncopied() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let was_override_removed = remove_override(&mut calendar, "EVENT_UID", 0).unwrap();
+
+        assert!(!was_override_removed);
+        assert!(Arc::ptr_eq(&calendar, &held_by_query));
+    }
+
+    #[test]
+    fn deleting_an_override_copies_a_shared_calendar() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let was_override_removed = remove_override(&mut calendar, "EVENT_UID", 300).unwrap();
+
+        assert!(was_override_removed);
+        assert!(!Arc::ptr_eq(&calendar, &held_by_query));
+        assert_eq!(*held_by_query, build_test_calendar());
+    }
 }
