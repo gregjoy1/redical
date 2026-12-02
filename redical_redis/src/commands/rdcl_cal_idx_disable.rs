@@ -5,7 +5,7 @@ use redis_module::{
 };
 
 use super::drop_in_background;
-use crate::core::{Calendar, ReplacedIndexes};
+use crate::core::{Calendar, DroppedIndexes};
 use crate::datatype::CALENDAR_DATA_TYPE;
 
 pub fn redical_calendar_idx_disable(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
@@ -48,7 +48,7 @@ pub fn redical_calendar_idx_disable(ctx: &Context, args: Vec<RedisString>) -> Re
 /// Disables the Calendar's indexes, and drops the indexes it removes on another thread. Copies the
 /// Calendar first if a query shares it.
 fn disable_and_drop_removed_in_background(calendar: &mut Arc<Calendar>) {
-    let mut removed = ReplacedIndexes::default();
+    let mut removed = DroppedIndexes::default();
 
     Arc::make_mut(calendar).disable_and_remove_indexes(&mut removed);
 

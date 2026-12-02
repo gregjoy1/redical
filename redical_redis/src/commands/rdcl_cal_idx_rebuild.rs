@@ -6,7 +6,7 @@ use redis_module::{
 
 use super::drop_in_background;
 use crate::datatype::CALENDAR_DATA_TYPE;
-use redical_core::{Calendar, ReplacedIndexes};
+use redical_core::{Calendar, DroppedIndexes};
 
 pub fn redical_calendar_idx_rebuild(ctx: &Context, args: Vec<RedisString>) -> RedisResult {
     if args.is_empty() {
@@ -39,7 +39,7 @@ pub fn redical_calendar_idx_rebuild(ctx: &Context, args: Vec<RedisString>) -> Re
 /// Rebuilds the Calendar's indexes, and drops the indexes it replaces on another thread. Copies the
 /// Calendar first if a query shares it.
 fn rebuild_and_drop_replaced_in_background(calendar: &mut Arc<Calendar>) -> Result<bool, String> {
-    let mut replaced = ReplacedIndexes::default();
+    let mut replaced = DroppedIndexes::default();
 
     let result = Arc::make_mut(calendar).validate_and_replace_indexes(&mut replaced);
 

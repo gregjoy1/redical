@@ -63,11 +63,12 @@ struct CalendarIndexes {
     class: InvertedCalendarIndex<String>,
 }
 
-/// The indexes that `Calendar::validate_and_replace_indexes` replaced or
-/// `Calendar::disable_and_remove_indexes` removed. Dropping a large Calendar's indexes takes about
+/// Indexes that a Calendar no longer holds and that the caller must drop: the ones
+/// `Calendar::validate_and_replace_indexes` replaces, or the ones
+/// `Calendar::disable_and_remove_indexes` removes. Dropping a large Calendar's indexes takes about
 /// 100ms, so the caller can drop them on another thread.
 #[derive(Debug, Default)]
-pub struct ReplacedIndexes {
+pub struct DroppedIndexes {
     calendar: Option<CalendarIndexes>,
     events: Vec<EventIndexes>,
 }
@@ -345,7 +346,7 @@ impl Calendar {
     // Event's and EventOccurrenceOverride's as quickly as possible and build the indexes
     // at the end instead of slowing down down the process by ineffiently rebuilding throughout.
     pub fn disable_indexes(&mut self) {
-        self.disable_and_remove_indexes(&mut ReplacedIndexes::default());
+        self.disable_and_remove_indexes(&mut DroppedIndexes::default());
     }
 
     /// Disables the indexes like `disable_indexes`, and moves the Calendar and Event indexes it
@@ -353,7 +354,7 @@ impl Calendar {
     ///
     /// While the indexes are disabled, no Event has an index. So writes need not keep the Event
     /// indexes up to date, and a rebuild builds every Event index from the Event as it is then.
-    pub fn disable_and_remove_indexes(&mut self, removed: &mut ReplacedIndexes) {
+    pub fn disable_and_remove_indexes(&mut self, removed: &mut DroppedIndexes) {
         self.indexes_active = false;
 
         removed.calendar = Some(self.take_indexes());
@@ -372,14 +373,14 @@ impl Calendar {
     /// An Event index that exists is kept as it is. Writes keep each one up to date while the
     /// indexes are on, and none exists while they are off.
     pub fn validate_and_rebuild_indexes(&mut self) -> Result<bool, String> {
-        self.validate_and_replace_indexes(&mut ReplacedIndexes::default())
+        self.validate_and_replace_indexes(&mut DroppedIndexes::default())
     }
 
     /// Rebuilds the indexes like `validate_and_rebuild_indexes`, and moves the Calendar indexes it
     /// replaces into `replaced`. They move there even when the rebuild fails part way through.
     pub fn validate_and_replace_indexes(
         &mut self,
-        replaced: &mut ReplacedIndexes,
+        replaced: &mut DroppedIndexes,
     ) -> Result<bool, String> {
         replaced.calendar = Some(self.take_indexes());
 
