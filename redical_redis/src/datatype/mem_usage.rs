@@ -12,6 +12,10 @@
 //! entry.
 //!
 //! The result aims to be within 2x of the real heap size.
+//!
+//! Each function destructures the `redical_core` struct it measures and names every field, with
+//! no `..`. A new field then stops this file compiling until the estimate counts it, or skips it
+//! with a reason.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
@@ -20,9 +24,9 @@ use std::mem::{size_of, size_of_val};
 use serde::Serialize;
 
 use crate::core::{
-    Calendar, Event, EventOccurrenceOverride, GeoPoint, IndexedConclusion, IndexedProperties,
-    InvertedCalendarIndex, InvertedCalendarIndexTerm, InvertedEventIndex, KeyValuePair,
-    PassiveProperties,
+    Calendar, Event, EventOccurrenceOverride, GeoPoint, GeoSpatialCalendarIndex, IndexedConclusion,
+    IndexedProperties, InvertedCalendarIndex, InvertedCalendarIndexTerm, InvertedEventIndex,
+    KeyValuePair, PassiveProperties, ScheduleProperties,
 };
 
 // A BTreeMap node holds up to 11 entries and is usually part full, so each entry costs more than
@@ -40,29 +44,40 @@ const EVENTS_PER_SAMPLE: usize = 20;
 const MAX_NESTED_ITEMS_PER_EVENT_PER_SAMPLE: usize = 4;
 
 pub(crate) fn estimate_calendar_heap_size(calendar: &Calendar, sample_size: usize) -> usize {
-    let sampling = Sampling::new(calendar.events.len(), sample_size);
+    let Calendar {
+        uid,
+        events,
+        indexes_active: _, // inline, so size_of::<Calendar>() counts it
+        indexed_categories,
+        indexed_location_type,
+        indexed_related_to,
+        indexed_geo,
+        indexed_class,
+    } = calendar;
 
-    let event_entry_size = btree_entry_size(size_of_btree_map_entry(&calendar.events));
+    let sampling = Sampling::new(events.len(), sample_size);
 
-    let mut events = EventsEstimate::default();
+    let event_entry_size = btree_entry_size(size_of_btree_map_entry(events));
 
-    for (position, (uid, event)) in calendar.events.iter().enumerate() {
-        events.add_shape(uid, event, event_entry_size);
+    let mut events_estimate = EventsEstimate::default();
+
+    for (position, (event_uid, event)) in events.iter().enumerate() {
+        events_estimate.add_shape(event_uid, event, event_entry_size);
 
         if position % sampling.event_stride == 0 {
-            events.measure_content(uid, event, sampling.items_per_event);
+            events_estimate.measure_content(event_uid, event, sampling.items_per_event);
         }
     }
 
-    let calendar_entry_size = &events.calendar_index_entry;
+    let calendar_entry_size = &events_estimate.calendar_index_entry;
 
-    let indexes = calendar_index_size(&calendar.indexed_categories, calendar_entry_size)
-        + calendar_index_size(&calendar.indexed_location_type, calendar_entry_size)
-        + calendar_index_size(&calendar.indexed_related_to, calendar_entry_size)
-        + calendar_index_size(&calendar.indexed_class, calendar_entry_size)
-        + geo_index_size(calendar, calendar_entry_size);
+    let indexes = calendar_index_size(indexed_categories, calendar_entry_size)
+        + calendar_index_size(indexed_location_type, calendar_entry_size)
+        + calendar_index_size(indexed_related_to, calendar_entry_size)
+        + calendar_index_size(indexed_class, calendar_entry_size)
+        + geo_index_size(indexed_geo, calendar_entry_size);
 
-    size_of::<Calendar>() + serialized_size(&calendar.uid) + events.total() + indexes
+    size_of::<Calendar>() + serialized_size(uid) + events_estimate.total() + indexes
 }
 
 /// Which Events to measure, and how many Overrides and index terms to measure in each one.
@@ -134,34 +149,42 @@ impl EventsEstimate {
     }
 
     fn add_shape(&mut self, uid: &String, event: &Event, event_entry_size: usize) {
+        // measure_content measures the fields this pass skips.
+        let Event {
+            uid: _,
+            last_modified: _,
+            schedule_properties,
+            indexed_properties,
+            passive_properties,
+            overrides,
+            indexed_categories,
+            indexed_location_type,
+            indexed_related_to,
+            indexed_geo,
+            indexed_class,
+        } = event;
+
         let key = event_entry_size + uid.capacity();
 
-        let overrides =
-            btree_entry_size(event.overrides.len() * size_of_btree_map_entry(&event.overrides));
-
-        let exdates = event
-            .schedule_properties
-            .exdates
-            .as_ref()
-            .map_or(0, hash_set_size);
+        let overrides_size = btree_entry_size(overrides.len() * size_of_btree_map_entry(overrides));
 
         let mut event_indexes = EventIndexesShape::default();
 
-        event_indexes.add(&event.indexed_categories);
-        event_indexes.add(&event.indexed_location_type);
-        event_indexes.add(&event.indexed_related_to);
-        event_indexes.add(&event.indexed_geo);
-        event_indexes.add(&event.indexed_class);
+        event_indexes.add(indexed_categories);
+        event_indexes.add(indexed_location_type);
+        event_indexes.add(indexed_related_to);
+        event_indexes.add(indexed_geo);
+        event_indexes.add(indexed_class);
 
         self.shape_bytes += size_of::<Event>()
             + key
-            + overrides
-            + exdates
+            + overrides_size
+            + schedule_tables_size(schedule_properties)
             + event_indexes.table_bytes
-            + properties_size(&event.indexed_properties, &event.passive_properties);
+            + properties_size(indexed_properties, passive_properties);
 
         self.event_count += 1;
-        self.override_count += event.overrides.len();
+        self.override_count += overrides.len();
         self.event_index_term_count += event_indexes.terms;
     }
 
@@ -200,11 +223,11 @@ impl EventsEstimate {
     ) where
         K: Hash + Clone + Eq + IndexKeyHeapSize,
     {
-        let Some(index) = index else {
+        let Some(InvertedEventIndex { terms }) = index else {
             return;
         };
 
-        for (key, indexed_conclusion) in index.terms.iter().take(items_per_event) {
+        for (key, indexed_conclusion) in terms.iter().take(items_per_event) {
             let conclusion = indexed_conclusion_size(indexed_conclusion);
 
             self.event_index_term.add(key.heap_size() + conclusion);
@@ -224,12 +247,12 @@ impl EventIndexesShape {
     where
         K: Hash + Clone + Eq,
     {
-        let Some(index) = index else {
+        let Some(InvertedEventIndex { terms }) = index else {
             return;
         };
 
-        self.table_bytes += hash_map_size(&index.terms);
-        self.terms += index.terms.len();
+        self.table_bytes += hash_map_size(terms);
+        self.terms += terms.len();
     }
 }
 
@@ -278,19 +301,52 @@ fn rrule_set_size(event: &Event) -> usize {
         })
 }
 
+fn schedule_tables_size(schedule_properties: &ScheduleProperties) -> usize {
+    // The content pass serializes the properties, and rrule_set_size measures the parsed set.
+    let ScheduleProperties {
+        rrule: _,
+        exrule: _,
+        rdates,
+        exdates,
+        duration: _,
+        dtstart: _,
+        dtend: _,
+        parsed_rrule_set: _,
+    } = schedule_properties;
+
+    rdates.as_ref().map_or(0, hash_set_size) + exdates.as_ref().map_or(0, hash_set_size)
+}
+
 fn override_size(event_occurrence_override: &EventOccurrenceOverride) -> usize {
-    properties_size(
-        &event_occurrence_override.indexed_properties,
-        &event_occurrence_override.passive_properties,
-    )
+    // The content pass serializes the whole Override, which covers the other fields.
+    let EventOccurrenceOverride {
+        last_modified: _,
+        indexed_properties,
+        passive_properties,
+        dtstart: _,
+        dtend: _,
+        duration: _,
+    } = event_occurrence_override;
+
+    properties_size(indexed_properties, passive_properties)
 }
 
 fn properties_size(indexed: &IndexedProperties, passive: &PassiveProperties) -> usize {
-    let related_to = indexed.related_to.as_ref().map_or(0, hash_set_size);
-    let categories = indexed.categories.as_ref().map_or(0, hash_set_size);
+    // The content pass serializes the single-value properties.
+    let IndexedProperties {
+        geo: _,
+        related_to,
+        categories,
+        location_type: _,
+        class: _,
+    } = indexed;
 
-    let passive =
-        btree_entry_size(passive.properties.len() * size_of_btree_set_entry(&passive.properties));
+    let PassiveProperties { properties } = passive;
+
+    let related_to = related_to.as_ref().map_or(0, hash_set_size);
+    let categories = categories.as_ref().map_or(0, hash_set_size);
+
+    let passive = btree_entry_size(properties.len() * size_of_btree_set_entry(properties));
 
     related_to + categories + passive
 }
@@ -336,8 +392,10 @@ struct CalendarIndexShape {
 
 impl CalendarIndexShape {
     fn add(&mut self, term_bytes: usize, term: &InvertedCalendarIndexTerm) {
-        self.table_bytes += term_bytes + hash_map_size(&term.events);
-        self.entries += term.events.len();
+        let InvertedCalendarIndexTerm { events } = term;
+
+        self.table_bytes += term_bytes + hash_map_size(events);
+        self.entries += events.len();
     }
 }
 
@@ -345,19 +403,23 @@ fn calendar_index_size<K>(index: &InvertedCalendarIndex<K>, calendar_entry_size:
 where
     K: Hash + Clone + Eq + IndexKeyHeapSize,
 {
+    let InvertedCalendarIndex { terms } = index;
+
     let mut shape = CalendarIndexShape::default();
 
-    for (key, term) in &index.terms {
+    for (key, term) in terms {
         shape.add(key.heap_size(), term);
     }
 
-    hash_map_size(&index.terms) + shape.table_bytes + calendar_entry_size.scaled_to(shape.entries)
+    hash_map_size(terms) + shape.table_bytes + calendar_entry_size.scaled_to(shape.entries)
 }
 
-fn geo_index_size(calendar: &Calendar, calendar_entry_size: &Average) -> usize {
+fn geo_index_size(index: &GeoSpatialCalendarIndex, calendar_entry_size: &Average) -> usize {
+    let GeoSpatialCalendarIndex { coords } = index;
+
     let mut shape = CalendarIndexShape::default();
 
-    for coord in calendar.indexed_geo.coords.iter() {
+    for coord in coords.iter() {
         shape.add(size_of_val(coord), &coord.data);
     }
 
