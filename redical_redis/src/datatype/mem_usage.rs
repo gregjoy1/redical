@@ -12,6 +12,10 @@
 //! entry.
 //!
 //! The result aims to be within 2x of the real heap size.
+//!
+//! Each function destructures the `redical_core` struct it measures and names every field, with
+//! no `..`. A new field then stops this file compiling until the estimate counts it, or skips it
+//! with a reason.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
@@ -21,9 +25,9 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use crate::core::{
-    Calendar, Event, EventOccurrenceOverride, GeoPoint, IndexedConclusion, IndexedProperties,
-    InvertedCalendarIndex, InvertedCalendarIndexTerm, InvertedEventIndex, KeyValuePair,
-    PassiveProperties,
+    Calendar, Event, EventOccurrenceOverride, GeoPoint, GeoSpatialCalendarIndex, IndexedConclusion,
+    IndexedProperties, InvertedCalendarIndex, InvertedCalendarIndexTerm, InvertedEventIndex,
+    KeyValuePair, PassiveProperties, ScheduleProperties,
 };
 
 // A BTreeMap node holds up to 11 entries and is usually part full, so each entry costs more than
@@ -60,42 +64,70 @@ pub(crate) fn estimate_stored_calendar_heap_size(
 }
 
 pub(crate) fn estimate_calendar_heap_size(calendar: &Calendar, sample_size: usize) -> usize {
-    let sampling = Sampling::new(calendar.events.len(), sample_size);
+    let Calendar {
+        uid,
+        events,
+        indexes_active: _, // inline, so size_of::<Calendar>() counts it
+        indexed_categories,
+        indexed_location_type,
+        indexed_related_to,
+        indexed_geo,
+        indexed_class,
+    } = calendar;
 
-    let event_entry_size = btree_entry_size(size_of_btree_map_entry(&calendar.events));
+    let override_count = events.values().map(|event| event.overrides.len()).sum();
 
-    let mut events = EventsEstimate::default();
+    let sampling = Sampling::new(events.len(), override_count, sample_size);
 
-    for (position, (uid, event)) in calendar.events.iter().enumerate() {
-        events.add_shape(uid, event, event_entry_size);
+    let event_entry_size = btree_entry_size(size_of_btree_map_entry(events));
+
+    let mut events_estimate = EventsEstimate::default();
+
+    let mut overrides_seen = 0;
+
+    for (position, (event_uid, event)) in events.iter().enumerate() {
+        events_estimate.add_shape(event_uid, event, event_entry_size);
 
         if position % sampling.event_stride == 0 {
-            events.measure_content(uid, event, sampling.items_per_event);
+            events_estimate.measure_content(event_uid, event, sampling.items_per_event);
+        }
+
+        let overrides_before = overrides_seen;
+
+        overrides_seen += event.overrides.len();
+
+        if sampling.measures_overrides_between(overrides_before, overrides_seen) {
+            events_estimate.measure_overrides(event, sampling.items_per_event);
         }
     }
 
-    let calendar_entry_size = &events.calendar_index_entry;
+    let calendar_entry_size = &events_estimate.calendar_index_entry;
 
-    let indexes = calendar_index_size(&calendar.indexed_categories, calendar_entry_size)
-        + calendar_index_size(&calendar.indexed_location_type, calendar_entry_size)
-        + calendar_index_size(&calendar.indexed_related_to, calendar_entry_size)
-        + calendar_index_size(&calendar.indexed_class, calendar_entry_size)
-        + geo_index_size(calendar, calendar_entry_size);
+    let indexes = calendar_index_size(indexed_categories, calendar_entry_size)
+        + calendar_index_size(indexed_location_type, calendar_entry_size)
+        + calendar_index_size(indexed_related_to, calendar_entry_size)
+        + calendar_index_size(indexed_class, calendar_entry_size)
+        + geo_index_size(indexed_geo, calendar_entry_size);
 
-    size_of::<Calendar>() + serialized_size(&calendar.uid) + events.total() + indexes
+    size_of::<Calendar>() + serialized_size(uid) + events_estimate.total() + indexes
 }
 
 /// Which Events to measure, and how many Overrides and index terms to measure in each one.
+///
+/// Events are picked for their Overrides by Override count, not by position. A few Events often
+/// hold most of the Overrides, and picking by position can miss all of them.
 struct Sampling {
     event_stride: usize,
+    override_stride: usize,
     items_per_event: usize,
 }
 
 impl Sampling {
-    fn new(event_count: usize, sample_size: usize) -> Self {
+    fn new(event_count: usize, override_count: usize, sample_size: usize) -> Self {
         if sample_size == 0 {
             return Sampling {
                 event_stride: 1,
+                override_stride: 1,
                 items_per_event: usize::MAX,
             };
         }
@@ -104,8 +136,15 @@ impl Sampling {
 
         Sampling {
             event_stride: event_count.div_ceil(events_to_measure).max(1),
+            override_stride: override_count.div_ceil(events_to_measure).max(1),
             items_per_event: sample_size.saturating_mul(MAX_NESTED_ITEMS_PER_EVENT_PER_SAMPLE),
         }
+    }
+
+    /// Whether an Event whose Overrides are numbered `start..end`, counting across the whole
+    /// Calendar, holds a sampled Override.
+    fn measures_overrides_between(&self, start: usize, end: usize) -> bool {
+        start.div_ceil(self.override_stride) * self.override_stride < end
     }
 }
 
@@ -154,35 +193,43 @@ impl EventsEstimate {
     }
 
     fn add_shape(&mut self, uid: &String, event: &Event, event_entry_size: usize) {
+        // measure_content measures the fields this pass skips.
+        let Event {
+            uid: _,
+            last_modified: _,
+            schedule_properties,
+            indexed_properties,
+            passive_properties,
+            overrides,
+            indexed_categories,
+            indexed_location_type,
+            indexed_related_to,
+            indexed_geo,
+            indexed_class,
+        } = event;
+
         let key = event_entry_size + uid.capacity();
 
-        let overrides =
-            btree_entry_size(event.overrides.len() * size_of_btree_map_entry(&event.overrides));
-
-        let exdates = event
-            .schedule_properties
-            .exdates
-            .as_ref()
-            .map_or(0, hash_set_size);
+        let overrides_size = btree_entry_size(overrides.len() * size_of_btree_map_entry(overrides));
 
         let mut event_indexes = EventIndexesShape::default();
 
-        event_indexes.add(&event.indexed_categories);
-        event_indexes.add(&event.indexed_location_type);
-        event_indexes.add(&event.indexed_related_to);
-        event_indexes.add(&event.indexed_geo);
-        event_indexes.add(&event.indexed_class);
+        event_indexes.add(indexed_categories);
+        event_indexes.add(indexed_location_type);
+        event_indexes.add(indexed_related_to);
+        event_indexes.add(indexed_geo);
+        event_indexes.add(indexed_class);
 
         self.shape_bytes += ARC_COUNTS_SIZE
             + size_of::<Event>()
             + key
-            + overrides
-            + exdates
+            + overrides_size
+            + schedule_tables_size(schedule_properties)
             + event_indexes.table_bytes
-            + properties_size(&event.indexed_properties, &event.passive_properties);
+            + properties_size(indexed_properties, passive_properties);
 
         self.event_count += 1;
-        self.override_count += event.overrides.len();
+        self.override_count += overrides.len();
         self.event_index_term_count += event_indexes.terms;
     }
 
@@ -197,6 +244,14 @@ impl EventsEstimate {
 
         self.event_content.add(payload + rrule_set_size(event));
 
+        self.measure_event_index(uid, &event.indexed_categories, items_per_event);
+        self.measure_event_index(uid, &event.indexed_location_type, items_per_event);
+        self.measure_event_index(uid, &event.indexed_related_to, items_per_event);
+        self.measure_event_index(uid, &event.indexed_geo, items_per_event);
+        self.measure_event_index(uid, &event.indexed_class, items_per_event);
+    }
+
+    fn measure_overrides(&mut self, event: &Event, items_per_event: usize) {
         for (timestamp, event_occurrence_override) in event.overrides.iter().take(items_per_event) {
             self.override_content.add(
                 serialized_size(timestamp)
@@ -204,12 +259,6 @@ impl EventsEstimate {
                     + override_size(event_occurrence_override),
             );
         }
-
-        self.measure_event_index(uid, &event.indexed_categories, items_per_event);
-        self.measure_event_index(uid, &event.indexed_location_type, items_per_event);
-        self.measure_event_index(uid, &event.indexed_related_to, items_per_event);
-        self.measure_event_index(uid, &event.indexed_geo, items_per_event);
-        self.measure_event_index(uid, &event.indexed_class, items_per_event);
     }
 
     // Each Event index term has a matching entry, keyed by the Event UID, in the Calendar index.
@@ -221,11 +270,11 @@ impl EventsEstimate {
     ) where
         K: Hash + Clone + Eq + IndexKeyHeapSize,
     {
-        let Some(index) = index else {
+        let Some(InvertedEventIndex { terms }) = index else {
             return;
         };
 
-        for (key, indexed_conclusion) in index.terms.iter().take(items_per_event) {
+        for (key, indexed_conclusion) in terms.iter().take(items_per_event) {
             let conclusion = indexed_conclusion_size(indexed_conclusion);
 
             self.event_index_term.add(key.heap_size() + conclusion);
@@ -245,12 +294,12 @@ impl EventIndexesShape {
     where
         K: Hash + Clone + Eq,
     {
-        let Some(index) = index else {
+        let Some(InvertedEventIndex { terms }) = index else {
             return;
         };
 
-        self.table_bytes += hash_map_size(&index.terms);
-        self.terms += index.terms.len();
+        self.table_bytes += hash_map_size(terms);
+        self.terms += terms.len();
     }
 }
 
@@ -307,19 +356,52 @@ fn rrule_set_size(event: &Event) -> usize {
         })
 }
 
+fn schedule_tables_size(schedule_properties: &ScheduleProperties) -> usize {
+    // The content pass serializes the properties, and rrule_set_size measures the parsed set.
+    let ScheduleProperties {
+        rrule: _,
+        exrule: _,
+        rdates,
+        exdates,
+        duration: _,
+        dtstart: _,
+        dtend: _,
+        parsed_rrule_set: _,
+    } = schedule_properties;
+
+    rdates.as_ref().map_or(0, hash_set_size) + exdates.as_ref().map_or(0, hash_set_size)
+}
+
 fn override_size(event_occurrence_override: &EventOccurrenceOverride) -> usize {
-    properties_size(
-        &event_occurrence_override.indexed_properties,
-        &event_occurrence_override.passive_properties,
-    )
+    // The content pass serializes the whole Override, which covers the other fields.
+    let EventOccurrenceOverride {
+        last_modified: _,
+        indexed_properties,
+        passive_properties,
+        dtstart: _,
+        dtend: _,
+        duration: _,
+    } = event_occurrence_override;
+
+    properties_size(indexed_properties, passive_properties)
 }
 
 fn properties_size(indexed: &IndexedProperties, passive: &PassiveProperties) -> usize {
-    let related_to = indexed.related_to.as_ref().map_or(0, hash_set_size);
-    let categories = indexed.categories.as_ref().map_or(0, hash_set_size);
+    // The content pass serializes the single-value properties.
+    let IndexedProperties {
+        geo: _,
+        related_to,
+        categories,
+        location_type: _,
+        class: _,
+    } = indexed;
 
-    let passive =
-        btree_entry_size(passive.properties.len() * size_of_btree_set_entry(&passive.properties));
+    let PassiveProperties { properties } = passive;
+
+    let related_to = related_to.as_ref().map_or(0, hash_set_size);
+    let categories = categories.as_ref().map_or(0, hash_set_size);
+
+    let passive = btree_entry_size(properties.len() * size_of_btree_set_entry(properties));
 
     related_to + categories + passive
 }
@@ -365,8 +447,10 @@ struct CalendarIndexShape {
 
 impl CalendarIndexShape {
     fn add(&mut self, term_bytes: usize, term: &InvertedCalendarIndexTerm) {
-        self.table_bytes += term_bytes + hash_map_size(&term.events);
-        self.entries += term.events.len();
+        let InvertedCalendarIndexTerm { events } = term;
+
+        self.table_bytes += term_bytes + hash_map_size(events);
+        self.entries += events.len();
     }
 }
 
@@ -374,19 +458,23 @@ fn calendar_index_size<K>(index: &InvertedCalendarIndex<K>, calendar_entry_size:
 where
     K: Hash + Clone + Eq + IndexKeyHeapSize,
 {
+    let InvertedCalendarIndex { terms } = index;
+
     let mut shape = CalendarIndexShape::default();
 
-    for (key, term) in &index.terms {
+    for (key, term) in terms {
         shape.add(key.heap_size(), term);
     }
 
     index_terms_size(index) + shape.table_bytes + calendar_entry_size.scaled_to(shape.entries)
 }
 
-fn geo_index_size(calendar: &Calendar, calendar_entry_size: &Average) -> usize {
+fn geo_index_size(index: &GeoSpatialCalendarIndex, calendar_entry_size: &Average) -> usize {
+    let GeoSpatialCalendarIndex { coords } = index;
+
     let mut shape = CalendarIndexShape::default();
 
-    for coord in calendar.indexed_geo.coords.iter() {
+    for coord in coords.iter() {
         shape.add(size_of_val(coord), &coord.data);
     }
 
@@ -407,6 +495,8 @@ mod tests {
     // Redis passes this sample size for `MEMORY USAGE key SAMPLES 0`.
     const REDIS_ALL_SAMPLES: usize = i64::MAX as usize;
 
+    const RATIO_TOLERANCE: f64 = 0.1;
+
     fn build_calendar(event_count: usize, overrides_per_event: usize) -> Calendar {
         build_calendar_with_override_counts(event_count, |_| overrides_per_event)
     }
@@ -423,6 +513,8 @@ mod tests {
                 &format!(
                     "DTSTART;TZID=Europe/London:20260105T090000 DURATION:PT45M \
                      RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO \
+                     EXRULE:FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1 \
+                     RDATE;TZID=Europe/London:20260301T090000,20260302T090000 \
                      EXDATE;TZID=Europe/London:20260112T090000,20260119T090000 \
                      SUMMARY:Morning class number {event_index} \
                      LOCATION:Studio {event_index}, 1 High Street, London \
@@ -455,6 +547,9 @@ mod tests {
                          RELATED-TO;RELTYPE=X-CALENDAR:CALENDAR_{event_index} \
                          RELATED-TO;RELTYPE=X-ENTRY:ENTRY_{event_index} \
                          RELATED-TO;RELTYPE=X-SCHEDULED-OCCURRENCE:OCCURRENCE_{event_index}_{occurrence} \
+                         CATEGORIES:WORKSHOP \
+                         SUMMARY:Occurrence {occurrence} \
+                         DURATION:PT1H \
                          LAST-MODIFIED:20260101T000000Z"
                     ),
                 )
@@ -498,10 +593,16 @@ mod tests {
         );
     }
 
-    fn assert_within_2x_of_measured(calendar: &Calendar) {
-        assert_within_2x(
-            estimate_calendar_heap_size(calendar, REDIS_ALL_SAMPLES),
-            measured_heap_size(calendar),
+    // Pin the exact estimate's ratio to the measured heap, so a field the estimate stops counting
+    // fails the test. Re-measure the expected ratio when the estimate changes on purpose.
+    fn assert_ratio_to_measured_is_about(calendar: &Calendar, expected_ratio: f64) {
+        let estimate = estimate_calendar_heap_size(calendar, REDIS_ALL_SAMPLES) as f64;
+        let ratio = estimate / measured_heap_size(calendar) as f64;
+
+        assert!(
+            (ratio - expected_ratio).abs() <= expected_ratio * RATIO_TOLERANCE,
+            "estimate / measured heap is {ratio:.3}, expected {expected_ratio} ± 10%. \
+             Does the estimate still count every field in redical_core?"
         );
     }
 
@@ -516,13 +617,13 @@ mod tests {
     }
 
     #[test]
-    fn estimate_is_within_2x_of_measured_heap_for_events_without_overrides() {
-        assert_within_2x_of_measured(&build_calendar(50, 0));
+    fn estimate_tracks_measured_heap_for_events_without_overrides() {
+        assert_ratio_to_measured_is_about(&build_calendar(50, 0), 0.78);
     }
 
     #[test]
-    fn estimate_is_within_2x_of_measured_heap_for_events_with_overrides() {
-        assert_within_2x_of_measured(&build_calendar(20, 30));
+    fn estimate_tracks_measured_heap_for_events_with_overrides() {
+        assert_ratio_to_measured_is_about(&build_calendar(20, 30), 0.78);
     }
 
     #[test]
