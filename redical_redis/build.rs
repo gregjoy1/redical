@@ -17,28 +17,53 @@ fn convert_semver_to_integer(tag: String) -> u32 {
     version
 }
 
-fn main() {
-    // Expose GIT_SHA env var
-    let git_sha = Command::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
-        .output();
+// Runs git and returns its trimmed output, or None when git is missing or
+// fails, for example when building outside a git checkout.
+fn git(args: &[&str]) -> Option<String> {
+    let output = Command::new("git").args(args).output().ok()?;
 
-    // Outside a git checkout, git exits with an error and prints nothing. Leave GIT_SHA unset
-    // then, so the module reports "unknown" instead of an empty SHA.
-    if let Some(output) = git_sha.ok().filter(|output| output.status.success()) {
-        let sha = String::from_utf8(output.stdout).unwrap();
-        let sha = sha.trim();
+    if !output.status.success() {
+        return None;
+    }
 
-        if !sha.is_empty() {
-            println!("cargo:rustc-env=GIT_SHA={sha}");
+    let stdout = String::from_utf8(output.stdout).ok()?;
+
+    Some(stdout.trim().to_string())
+}
+
+// Without these lines cargo reruns this script only when a package file
+// changes, so an incremental build keeps the GIT_SHA of an earlier commit.
+// Asking git for each path keeps this working in worktrees, where branch refs
+// live in the common git dir. Git prints paths relative to the package root,
+// which is also how cargo reads them.
+fn rerun_if_git_refs_change() {
+    let mut git_refs = vec![
+        String::from("HEAD"),
+        String::from("packed-refs"),
+        String::from("refs/tags"),
+    ];
+
+    if let Some(head_ref) = git(&["symbolic-ref", "-q", "HEAD"]) {
+        git_refs.push(head_ref);
+    }
+
+    for git_ref in git_refs {
+        if let Some(path) = git(&["rev-parse", "--git-path", &git_ref]) {
+            println!("cargo:rerun-if-changed={path}");
         }
+    }
+}
+
+fn main() {
+    rerun_if_git_refs_change();
+
+    // Expose GIT_SHA env var
+    if let Some(sha) = git(&["rev-parse", "--short", "HEAD"]) {
+        println!("cargo:rustc-env=GIT_SHA={sha}");
     }
 
     // Fetch latest git tags
-    Command::new("git")
-        .args(["fetch", "--tags"])
-        .output()
-        .unwrap();
+    let _ = Command::new("git").args(["fetch", "--tags"]).output();
 
     // Expose version via the latest git tag
     let git_tag = Command::new("git")
