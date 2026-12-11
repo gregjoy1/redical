@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use redis_module::{Context, NextArg, RedisError, RedisResult, RedisString, RedisValue};
 
 use crate::core::Calendar;
@@ -31,7 +33,7 @@ pub fn redical_calendar_get(ctx: &Context, args: Vec<RedisString>) -> RedisResul
     ctx.log_debug(format!("rdcl.cal_get: key: {calendar_uid}").as_str());
 
     calendar_key
-        .get_value::<Calendar>(&CALENDAR_DATA_TYPE)?
+        .get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)?
         .map_or(Ok(RedisValue::Null), |calendar| {
             Ok(serialize_calendar(calendar))
         })

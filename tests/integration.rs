@@ -3457,6 +3457,57 @@ mod integration {
         )
     }
 
+    fn test_copy_calendar_is_independent_of_source(connection: &mut Connection) -> Result<()> {
+        // The event macros always write to "TEST_CALENDAR_UID", so it is the source key here.
+        set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+
+        set_and_assert_event!(
+            connection,
+            "TEST_CALENDAR_UID",
+            "SHARED_EVENT",
+            [
+                "SUMMARY:Event in both Calendars",
+                "DTSTART:20201231T160000Z",
+                "DTEND:20201231T170000Z",
+                "LAST-MODIFIED:20210501T090000Z",
+            ],
+        );
+
+        assert_eq!(
+            redis::cmd("COPY")
+                .arg("TEST_CALENDAR_UID")
+                .arg("COPIED_CALENDAR_UID")
+                .query(connection),
+            RedisResult::Ok(Value::Int(1)),
+        );
+
+        redis::cmd("rdcl.evt_set")
+            .arg("COPIED_CALENDAR_UID")
+            .arg("COPIED_ONLY_EVENT")
+            .arg("SUMMARY:Event only in the copied Calendar DTSTART:20201231T160000Z DTEND:20201231T170000Z")
+            .exec(connection)?;
+
+        set_and_assert_event!(
+            connection,
+            "TEST_CALENDAR_UID",
+            "SOURCE_ONLY_EVENT",
+            [
+                "SUMMARY:Event only in the source Calendar",
+                "DTSTART:20201231T160000Z",
+                "DTEND:20201231T170000Z",
+                "LAST-MODIFIED:20210501T090000Z",
+            ],
+        );
+
+        assert_event_present!(connection, "TEST_CALENDAR_UID", "SHARED_EVENT");
+        assert_event_present!(connection, "COPIED_CALENDAR_UID", "SHARED_EVENT");
+        assert_event_present!(connection, "COPIED_CALENDAR_UID", "COPIED_ONLY_EVENT");
+        assert_event_nil!(connection, "TEST_CALENDAR_UID", "COPIED_ONLY_EVENT");
+        assert_event_nil!(connection, "COPIED_CALENDAR_UID", "SOURCE_ONLY_EVENT");
+
+        Ok(())
+    }
+
     fn test_redical_ical_parser_timeout_ms_config(connection: &mut Connection) -> Result<()> {
         set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
@@ -3621,6 +3672,7 @@ mod integration {
         test_rdb_save_load,
         test_rdb_load_redical_0_3_0_fixture,
         test_key_expire_eviction_keyspace_events,
+        test_copy_calendar_is_independent_of_source,
         test_redical_ical_parser_timeout_ms_config,
     );
 }

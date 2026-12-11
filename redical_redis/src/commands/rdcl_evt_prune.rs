@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use std::collections::HashMap;
 use std::str::FromStr;
 
@@ -22,7 +24,7 @@ pub fn redical_event_prune(ctx: &Context, args: Vec<RedisString>) -> RedisResult
 
     let calendar_key = ctx.open_key_writable(&calendar_uid);
 
-    let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
+    let Some(calendar) = calendar_key.get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)? else {
         return Err(RedisError::String(format!(
             "No Calendar found on key: {calendar_uid}"
         )));
@@ -68,11 +70,19 @@ fn timestamps_from_date_strings(from: String, until: String) -> Result<(i64, i64
     Ok((from_timestamp, until_timestamp))
 }
 
+/// Prunes the Events whose last occurrence is in the range. A query may share the Calendar, so
+/// this copies it only when an Event is in the range.
 fn prune_and_reindex(
-    calendar: &mut Calendar,
+    calendar: &mut Arc<Calendar>,
     from: i64,
     until: i64,
 ) -> Result<HashMap<String, Box<Event>>, RedisError> {
+    if !calendar.has_events_to_prune(from, until) {
+        return Ok(HashMap::new());
+    }
+
+    let calendar = Arc::make_mut(calendar);
+
     let pruned_events = calendar.prune_events(from, until).unwrap();
 
     if calendar.indexes_active {
@@ -149,4 +159,36 @@ fn notify_keyspace_event(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::datatype::test_helpers::build_test_calendar;
+
+    #[test]
+    fn pruning_a_range_without_events_leaves_a_shared_calendar_uncopied() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let pruned_events = prune_and_reindex(&mut calendar, 0, 100).unwrap();
+
+        assert!(pruned_events.is_empty());
+        assert!(Arc::ptr_eq(&calendar, &held_by_query));
+    }
+
+    #[test]
+    fn pruning_an_event_copies_a_shared_calendar() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let pruned_events = prune_and_reindex(&mut calendar, 0, 1000).unwrap();
+
+        assert_eq!(pruned_events.len(), 1);
+        assert!(!Arc::ptr_eq(&calendar, &held_by_query));
+        assert_eq!(*held_by_query, build_test_calendar());
+    }
 }

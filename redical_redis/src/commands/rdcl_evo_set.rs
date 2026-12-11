@@ -1,11 +1,17 @@
+use std::sync::Arc;
+
 use std::str::FromStr;
 
 use redis_module::{
     Context, NextArg, NotifyEvent, RedisError, RedisResult, RedisString, RedisValue, Status,
 };
 
-use crate::core::{Calendar, CalendarIndexUpdater, EventOccurrenceOverride, InvertedEventIndex};
+use crate::core::{
+    Calendar, CalendarIndexUpdater, Event, EventOccurrenceOverride, InvertedEventIndex,
+};
 use crate::datatype::CALENDAR_DATA_TYPE;
+
+use super::StoreOutcome;
 
 use crate::utils::{run_with_timeout, TimeoutError};
 use crate::CONFIGURATION_ICAL_PARSER_TIMEOUT_MS;
@@ -55,13 +61,13 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
 
     let calendar_key = ctx.open_key_writable(&calendar_uid);
 
-    let Some(calendar) = calendar_key.get_value::<Calendar>(&CALENDAR_DATA_TYPE)? else {
+    let Some(calendar) = calendar_key.get_value::<Arc<Calendar>>(&CALENDAR_DATA_TYPE)? else {
         return Err(RedisError::String(format!(
             "No Calendar found on key: {calendar_uid}"
         )));
     };
 
-    let Some(mut event) = calendar.get_event(&event_uid).cloned() else {
+    let Some(event) = calendar.get_event(&event_uid).cloned() else {
         return Err(RedisError::String(format!(
             "No event with UID: '{event_uid}' found",
         )));
@@ -91,34 +97,75 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
         }
     };
 
-    // Validate new event occurrence override's LAST-MODIFIED property (if provided) is more
-    // recent than that on the existing event occurrence override (if present).
-    //
-    // Only proceed with inserting the newly provided event occurrence override if it is found
-    // to have a newer LAST-MODIFIED property than the existing event occurrence override, if
-    // not then we skip the insert and return false to signal this to the client.
+    let new_last_modified = event_occurrence_override.last_modified.to_string();
+
+    if let StoreOutcome::Superseded(existing_last_modified) = store_override(
+        calendar,
+        &event_uid,
+        event,
+        override_timestamp,
+        &event_occurrence_override,
+    )? {
+        ctx.log_debug(
+            format!(
+                "rdcl.evo_set: key: {calendar_uid} event uid: {event_uid} - DTSTART: {override_date_string} - skipped due to existing superseding LAST-MODIFIED - existing: {existing_last_modified} new: {new_last_modified}",
+            ).as_str()
+        );
+
+        return Ok(RedisValue::Bool(false));
+    }
+
+    ctx.log_debug(
+        format!(
+            "rdcl.evo_set: key: {calendar_uid} event uid: {event_uid} - count: {} - DTSTART: {override_date_string} - count: {}",
+            calendar.events.len(),
+            calendar.get_event(&event_uid).map_or(0, |event| event.overrides.len()),
+        ).as_str()
+    );
+
+    // Use this command when replicating across other Redis instances.
+    ctx.replicate_verbatim();
+
+    notify_keyspace_event(
+        ctx,
+        &calendar_uid,
+        &event_uid,
+        override_date_string,
+        &new_last_modified,
+    )?;
+
+    Ok(serialize_event_occurrence_override(
+        &event_occurrence_override,
+    ))
+}
+
+/// Stores the Override on `event` and stores `event` in the Calendar.
+///
+/// Returns `StoreOutcome::Superseded` with the stored Override's LAST-MODIFIED, and leaves the
+/// Calendar unchanged, when it is later than the new Override's. A query may share the Calendar, so this copies it only once the
+/// write is certain to go ahead.
+fn store_override(
+    calendar: &mut Arc<Calendar>,
+    event_uid: &String,
+    mut event: Event,
+    override_timestamp: i64,
+    event_occurrence_override: &EventOccurrenceOverride,
+) -> Result<StoreOutcome, RedisError> {
     if let Some(existing_event_occurrence_override) = event.overrides.get(&override_timestamp) {
         if event_occurrence_override.last_modified
             < existing_event_occurrence_override.last_modified
         {
-            ctx.log_debug(
-                format!(
-                    "rdcl.evo_set: key: {calendar_uid} event uid: {event_uid} - DTSTART: {override_date_string} - skipped due to existing superseding LAST-MODIFIED - existing: {} new: {}",
-                    existing_event_occurrence_override.last_modified,
-                    event_occurrence_override.last_modified,
-                ).as_str()
-            );
-
-            return Ok(RedisValue::Bool(false));
+            return Ok(StoreOutcome::Superseded(
+                existing_event_occurrence_override.last_modified.to_string(),
+            ));
         }
     }
 
     event
-        .override_occurrence(
-            &event_occurrence_override,
-            calendar.indexes_active.to_owned(),
-        )
+        .override_occurrence(event_occurrence_override, calendar.indexes_active)
         .map_err(RedisError::String)?;
+
+    let calendar = Arc::make_mut(calendar);
 
     // HashMap.insert returns the old value (if present) which we can use in diffing old -> new.
     let existing_event = calendar.insert_event(event.clone());
@@ -164,7 +211,7 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
             event.indexed_class.as_ref(),
         );
 
-        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid, calendar);
+        let mut calendar_index_updater = CalendarIndexUpdater::new(event_uid, calendar);
 
         calendar_index_updater
             .update_indexed_categories(&updated_event_categories_diff)
@@ -187,28 +234,7 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
             .map_err(|error| RedisError::String(error.to_string()))?;
     }
 
-    ctx.log_debug(
-        format!(
-            "rdcl.evo_set: key: {calendar_uid} event uid: {event_uid} - count: {} - DTSTART: {override_date_string} - count: {}",
-            calendar.events.len(),
-            event.overrides.len(),
-        ).as_str()
-    );
-
-    // Use this command when replicating across other Redis instances.
-    ctx.replicate_verbatim();
-
-    notify_keyspace_event(
-        ctx,
-        &calendar_uid,
-        &event_uid,
-        override_date_string,
-        &event_occurrence_override.last_modified.to_string(),
-    )?;
-
-    Ok(serialize_event_occurrence_override(
-        &event_occurrence_override,
-    ))
+    Ok(StoreOutcome::Stored)
 }
 
 fn notify_keyspace_event(
@@ -232,4 +258,66 @@ fn notify_keyspace_event(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::datatype::test_helpers::build_test_calendar;
+
+    fn store_override_last_modified_at(
+        calendar: &mut Arc<Calendar>,
+        last_modified: &str,
+    ) -> StoreOutcome {
+        let event_uid = String::from("EVENT_UID");
+        let event = calendar.get_event(&event_uid).unwrap().clone();
+
+        let event_occurrence_override = EventOccurrenceOverride::parse_ical(
+            "19700101T000500Z",
+            format!("CLASS:PUBLIC LAST-MODIFIED:{last_modified}").as_str(),
+        )
+        .unwrap();
+
+        let override_timestamp = DateTime::from_str("19700101T000500Z")
+            .unwrap()
+            .get_utc_timestamp(None);
+
+        store_override(
+            calendar,
+            &event_uid,
+            event,
+            override_timestamp,
+            &event_occurrence_override,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn superseded_override_leaves_a_shared_calendar_uncopied() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let outcome = store_override_last_modified_at(&mut calendar, "19700101T010000Z");
+
+        assert_eq!(
+            outcome,
+            StoreOutcome::Superseded(String::from("LAST-MODIFIED:19700101T020500Z"))
+        );
+        assert!(Arc::ptr_eq(&calendar, &held_by_query));
+    }
+
+    #[test]
+    fn newer_override_copies_a_shared_calendar() {
+        let mut calendar = Arc::new(build_test_calendar());
+
+        let held_by_query = Arc::clone(&calendar);
+
+        let outcome = store_override_last_modified_at(&mut calendar, "19700101T030000Z");
+
+        assert_eq!(outcome, StoreOutcome::Stored);
+        assert!(!Arc::ptr_eq(&calendar, &held_by_query));
+        assert_eq!(*held_by_query, build_test_calendar());
+    }
 }
