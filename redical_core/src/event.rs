@@ -775,6 +775,10 @@ impl Event {
             return Err(message);
         }
 
+        if self.has_unbounded_rrule() {
+            return Ok(false);
+        }
+
         let mut result = false;
 
         let iter_from_lower = EventOccurrenceIterator::new(
@@ -801,6 +805,19 @@ impl Event {
         }
 
         Ok(result)
+    }
+
+    // An RRULE with neither COUNT nor UNTIL repeats forever, so it has no last occurrence.
+    fn has_unbounded_rrule(&self) -> bool {
+        self.schedule_properties
+            .parsed_rrule_set
+            .as_ref()
+            .is_some_and(|rrule_set| {
+                rrule_set
+                    .get_rrule()
+                    .iter()
+                    .any(|rrule| rrule.get_count().is_none() && rrule.get_until().is_none())
+            })
     }
 }
 
@@ -1897,6 +1914,13 @@ mod test {
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
 
+        // And the RRULE starts long before `lower`, so walking it would take too long
+        let rrule_set = "DTSTART:19700101T000000Z\nRRULE:FREQ=SECONDLY"
+            .parse()
+            .unwrap();
+        event.schedule_properties.parsed_rrule_set = Some(rrule_set);
+        assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
+
         // USING COUNT
 
         // And last extrapolated date is before `lower`
@@ -1955,5 +1979,80 @@ mod test {
         let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;UNTIL=20250101T140000Z\nEXDATE:20250101T090000Z".parse().unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
+    }
+
+    #[test]
+    fn test_is_last_occurrence_between_with_unbounded_rrule() {
+        let lower = DateTime::parse_from_rfc2822("1 Jan 2025 09:00:00 +0000")
+            .unwrap()
+            .timestamp();
+        let upper = DateTime::parse_from_rfc2822("2 Jan 2025 09:00:00 +0000")
+            .unwrap()
+            .timestamp();
+
+        let mut event = Event::new(String::from("EVENT_UID"));
+
+        // And an RDATE falls between `lower` and `upper`
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY\nRDATE:20250101T093000Z"
+            .parse()
+            .unwrap();
+        event.schedule_properties.parsed_rrule_set = Some(rrule_set);
+        assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
+
+        // And EXDATEs remove the occurrences just after `upper`
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY\nEXDATE:20250102T090000Z,20250103T090000Z,20250104T090000Z"
+            .parse()
+            .unwrap();
+        event.schedule_properties.parsed_rrule_set = Some(rrule_set);
+        assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
+
+        // And a second RRULE is bounded by COUNT, with its last occurrence between `lower` and `upper`
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=8\nRRULE:FREQ=WEEKLY"
+            .parse()
+            .unwrap();
+        event.schedule_properties.parsed_rrule_set = Some(rrule_set);
+        assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
+
+        // And a second RRULE is bounded by UNTIL, with its last occurrence between `lower` and `upper`
+        let rrule_set =
+            "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;UNTIL=20250101T140000Z\nRRULE:FREQ=WEEKLY"
+                .parse()
+                .unwrap();
+        event.schedule_properties.parsed_rrule_set = Some(rrule_set);
+        assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
+
+        // And an EXRULE removes every occurrence. Walking this set would run to the year 10000
+        // before giving up, so this also checks the early return.
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY\nEXRULE:FREQ=DAILY"
+            .parse()
+            .unwrap();
+        event.schedule_properties.parsed_rrule_set = Some(rrule_set);
+        assert!(!event.is_last_occurrence_between(lower, upper).unwrap());
+    }
+
+    #[test]
+    fn test_is_last_occurrence_between_with_bounded_rrule_walks_occurrences() {
+        let lower = DateTime::parse_from_rfc2822("1 Jan 2025 09:00:00 +0000")
+            .unwrap()
+            .timestamp();
+        let upper = DateTime::parse_from_rfc2822("2 Jan 2025 09:00:00 +0000")
+            .unwrap()
+            .timestamp();
+
+        let mut event = Event::new(String::from("EVENT_UID"));
+
+        // And the last occurrence of the COUNT-bounded RRULE falls between `lower` and `upper`
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;COUNT=8"
+            .parse()
+            .unwrap();
+        event.schedule_properties.parsed_rrule_set = Some(rrule_set);
+        assert!(event.is_last_occurrence_between(lower, upper).unwrap());
+
+        // And the last occurrence of the UNTIL-bounded RRULE falls between `lower` and `upper`
+        let rrule_set = "DTSTART:20241225T090000Z\nRRULE:FREQ=DAILY;UNTIL=20250101T140000Z"
+            .parse()
+            .unwrap();
+        event.schedule_properties.parsed_rrule_set = Some(rrule_set);
+        assert!(event.is_last_occurrence_between(lower, upper).unwrap());
     }
 }
