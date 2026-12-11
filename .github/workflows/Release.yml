@@ -50,8 +50,12 @@ jobs:
             rustflags: ""
 
     steps:
+      # build.rs reads the module version from `git describe --tags`, so the
+      # checkout needs the history and tags, not one shallow commit.
       - name: Checkout
         uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
 
       - if: ${{ contains(matrix.target, '-musl') && contains(matrix.os, 'ubuntu-latest') }}
         name: Install musl-tools
@@ -61,6 +65,17 @@ jobs:
       - name: Get the release version from the tag or workflow dispatch
         shell: bash
         run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+
+      - name: Check the build sees the release tag
+        shell: bash
+        run: |
+          tag="$(git describe --tags --abbrev=0)"
+
+          if [ "$tag" != "${{ env.VERSION }}" ]; then
+            echo "git describe found tag '$tag', expected '${{ env.VERSION }}'"
+            exit 1
+          fi
+
       - name: Install Rust
         uses: actions-rs/toolchain@v1
         with:
