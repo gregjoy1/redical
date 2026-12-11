@@ -108,16 +108,21 @@ pub extern "C" fn rdb_load(rdb: *mut raw::RedisModuleIO, _encver: c_int) -> *mut
     Box::into_raw(Box::new(calendar)).cast::<c_void>()
 }
 
+/// Takes the fast path only for a dump saved by the same commit. A build with uncommitted changes
+/// shares its commit's SHA, so it never takes the fast path.
+fn can_load_raw_dump(saved: Option<&str>, current: Option<&str>) -> bool {
+    match (saved, current) {
+        (Some(saved), Some(current)) => saved == current && !current.ends_with("-dirty"),
+        _ => false,
+    }
+}
+
 /// Restore a Calendar from a versioned envelope. When the build version
 /// matches the saved version, takes a fast path by deserializing the raw
 /// bincode dump directly. On version mismatch, corrupted data, or panic,
 /// falls back to rebuilding the Calendar from the logical dump.
 pub(crate) fn load_from_envelope(envelope: RDBCalendarEnvelope) -> Calendar {
-    let version_match = matches!(
-        (&envelope.version, BUILD_VERSION), (Some(saved), Some(current)) if saved == current
-    );
-
-    if !version_match {
+    if !can_load_raw_dump(envelope.version.as_deref(), BUILD_VERSION) {
         let saved = envelope.version.as_deref().unwrap_or("None");
         let current = BUILD_VERSION.unwrap_or("None");
 
@@ -263,6 +268,27 @@ mod load_tests {
     use super::test_helpers::{build_test_calendar, fixture_path};
 
     use pretty_assertions_sorted::assert_eq;
+
+    #[test]
+    fn can_load_raw_dump_saved_by_the_same_clean_build() {
+        assert!(can_load_raw_dump(Some("92fd12b"), Some("92fd12b")));
+    }
+
+    #[test]
+    fn cannot_load_raw_dump_saved_by_another_build() {
+        assert!(!can_load_raw_dump(Some("92fd12b"), Some("3ddd9dd")));
+        assert!(!can_load_raw_dump(None, Some("92fd12b")));
+        assert!(!can_load_raw_dump(Some("92fd12b"), None));
+        assert!(!can_load_raw_dump(None, None));
+    }
+
+    #[test]
+    fn cannot_load_raw_dump_in_a_dirty_build() {
+        assert!(!can_load_raw_dump(
+            Some("92fd12b-dirty"),
+            Some("92fd12b-dirty")
+        ));
+    }
 
     #[test]
     fn load_from_envelope_with_none_version_uses_logical_dump_fallback() {

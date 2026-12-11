@@ -54,18 +54,35 @@ fn rerun_if_git_refs_change() {
     }
 }
 
+// A source edit can make the checkout dirty, so cargo must rerun this script
+// when the module's source changes. Cargo scans each directory for changes.
+fn rerun_if_sources_change() {
+    for path in ["src", "../redical_core/src", "../redical_ical/src"] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+}
+
+// Two builds of the same commit with different uncommitted changes would share
+// a SHA. The module skips the fast RDB load path for a SHA with this suffix.
+// When git can't answer, the build counts as dirty.
+fn dirty_suffix() -> &'static str {
+    match git(&["status", "--porcelain", "--untracked-files=no"]) {
+        Some(changes) if changes.is_empty() => "",
+        _ => "-dirty",
+    }
+}
+
 fn main() {
     rerun_if_git_refs_change();
+    rerun_if_sources_change();
 
     // Expose GIT_SHA env var
     if let Some(sha) = git(&["rev-parse", "--short", "HEAD"]) {
-        println!("cargo:rustc-env=GIT_SHA={sha}");
+        println!("cargo:rustc-env=GIT_SHA={sha}{}", dirty_suffix());
     }
 
-    // Fetch latest git tags
-    let _ = Command::new("git").args(["fetch", "--tags"]).output();
-
-    // Expose version via the latest git tag
+    // Expose version via the latest git tag. The build doesn't fetch tags, so
+    // the checkout must already have them. The release workflow fetches them.
     let git_tag = Command::new("git")
         .args(["describe", "--tags", "--abbrev=0"])
         .output();
