@@ -31,6 +31,7 @@ members = [
     "redical_ical",
     "redical_redis",
     "redical_ical_afl_fuzz_targets",
+    "redical_bench",
 ]
 
 default-members = [
@@ -38,3 +39,8 @@ default-members = [
     "redical_ical",
     "redical_redis",
 ]
+
+# Release build with debug symbols, for benchmarks and profiling.
+[profile.bench-release]
+inherits = "release"
+debug = true

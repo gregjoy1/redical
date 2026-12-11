@@ -1460,6 +1460,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "redical_bench"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "redical_core",
+ "redis",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "redical_core"
 version = "0.1.0"
 dependencies = [

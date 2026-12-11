@@ -34,6 +34,8 @@ unsafe impl std::alloc::GlobalAlloc for RedicalAlloc {
 
     #[cfg(test)]
     unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        alloc_tracking::record(layout.size() as isize);
+
         std::alloc::System.alloc(layout)
     }
 
@@ -44,7 +46,34 @@ unsafe impl std::alloc::GlobalAlloc for RedicalAlloc {
 
     #[cfg(test)]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        alloc_tracking::record(-(layout.size() as isize));
+
         std::alloc::System.dealloc(ptr, layout);
+    }
+}
+
+/// Counts heap bytes on the current thread so tests can measure real allocation sizes. Other
+/// test threads do not affect the count.
+#[cfg(test)]
+pub(crate) mod alloc_tracking {
+    use std::cell::Cell;
+
+    thread_local! {
+        static NET_BYTES: Cell<isize> = const { Cell::new(0) };
+    }
+
+    pub fn record(bytes: isize) {
+        let _ = NET_BYTES.try_with(|net_bytes| net_bytes.set(net_bytes.get() + bytes));
+    }
+
+    pub fn net_bytes_allocated_during(work: impl FnOnce()) -> usize {
+        let before = NET_BYTES.with(Cell::get);
+
+        work();
+
+        let after = NET_BYTES.with(Cell::get);
+
+        (after - before).max(0) as usize
     }
 }
 

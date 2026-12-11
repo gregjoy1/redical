@@ -1,4 +1,4 @@
-.PHONY: all run test clean distclean deps pack setup fmt check check-integration check-all
+.PHONY: all run test clean distclean deps pack setup fmt check check-integration check-all bench-build bench-seed bench bench-profile bench-stop
 
 module_name=libredical.so
 
@@ -61,10 +61,39 @@ check:
 REDICAL_TEST_PORT ?= 6480
 
 # The fuzz crate only links under cargo-afl, so check it instead of building it.
+# The bench crate is not a default member, so test it here.
 # Integration tests need redis-server on PATH.
 check-integration:
 	cargo build
 	REDICAL_TEST_PORT=$(REDICAL_TEST_PORT) cargo test --all integration
 	cargo check -p redical_ical_afl_fuzz_target
+	cargo test -p redical_bench
 
 check-all: check check-integration
+
+# Benchmarks. See docs/perf/README.md.
+TIER ?= 1x
+SCENARIO ?= all
+BENCH_PORT ?= 6500
+BENCH_SEED ?= 20260601
+BENCH_ARGS ?=
+BENCH_DIR = target/bench
+BENCH_BIN = target/bench-release
+BENCH_MODULE = $(BENCH_BIN)/libredical.$(if $(filter Darwin,$(shell uname)),dylib,so)
+BENCH_ENV = TIER=$(TIER) SCENARIO=$(SCENARIO) BENCH_PORT=$(BENCH_PORT) BENCH_SEED=$(BENCH_SEED) \
+	BENCH_ARGS="$(BENCH_ARGS)" BENCH_DIR=$(BENCH_DIR) BENCH_BIN=$(BENCH_BIN) BENCH_MODULE=$(BENCH_MODULE)
+
+bench-build:
+	cargo build --profile bench-release -p redical_redis -p redical_bench
+
+bench-seed: bench-build
+	$(BENCH_ENV) redical_bench/bench.sh seed
+
+bench: bench-build
+	$(BENCH_ENV) redical_bench/bench.sh run
+
+bench-profile: bench-build
+	$(BENCH_ENV) redical_bench/bench.sh profile
+
+bench-stop:
+	$(BENCH_ENV) redical_bench/bench.sh stop
