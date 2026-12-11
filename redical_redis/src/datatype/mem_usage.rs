@@ -466,6 +466,8 @@ mod tests {
     // Redis passes this sample size for `MEMORY USAGE key SAMPLES 0`.
     const REDIS_ALL_SAMPLES: usize = i64::MAX as usize;
 
+    const RATIO_TOLERANCE: f64 = 0.1;
+
     fn build_calendar(event_count: usize, overrides_per_event: usize) -> Calendar {
         build_calendar_with_override_counts(event_count, |_| overrides_per_event)
     }
@@ -552,10 +554,16 @@ mod tests {
         );
     }
 
-    fn assert_within_2x_of_measured(calendar: &Calendar) {
-        assert_within_2x(
-            estimate_calendar_heap_size(calendar, REDIS_ALL_SAMPLES),
-            measured_heap_size(calendar),
+    // Pin the exact estimate's ratio to the measured heap, so a field the estimate stops counting
+    // fails the test. Re-measure the expected ratio when the estimate changes on purpose.
+    fn assert_ratio_to_measured_is_about(calendar: &Calendar, expected_ratio: f64) {
+        let estimate = estimate_calendar_heap_size(calendar, REDIS_ALL_SAMPLES) as f64;
+        let ratio = estimate / measured_heap_size(calendar) as f64;
+
+        assert!(
+            (ratio - expected_ratio).abs() <= expected_ratio * RATIO_TOLERANCE,
+            "estimate / measured heap is {ratio:.3}, expected {expected_ratio} ± 10%. \
+             Does the estimate still count every field in redical_core?"
         );
     }
 
@@ -570,13 +578,13 @@ mod tests {
     }
 
     #[test]
-    fn estimate_is_within_2x_of_measured_heap_for_events_without_overrides() {
-        assert_within_2x_of_measured(&build_calendar(50, 0));
+    fn estimate_tracks_measured_heap_for_events_without_overrides() {
+        assert_ratio_to_measured_is_about(&build_calendar(50, 0), 0.93);
     }
 
     #[test]
-    fn estimate_is_within_2x_of_measured_heap_for_events_with_overrides() {
-        assert_within_2x_of_measured(&build_calendar(20, 30));
+    fn estimate_tracks_measured_heap_for_events_with_overrides() {
+        assert_ratio_to_measured_is_about(&build_calendar(20, 30), 0.78);
     }
 
     #[test]
