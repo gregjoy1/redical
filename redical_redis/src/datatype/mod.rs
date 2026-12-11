@@ -22,12 +22,7 @@ pub(crate) mod test_helpers;
 
 use rdb_data::{RDBCalendar, RDBCalendarEnvelope};
 
-/// Tags the layout of the raw bincode dump in the envelope's `version` field. The fast load path
-/// runs only when a saved dump carries this exact tag, so any build with the same layout can load
-/// it. Bump the number whenever the serialized layout of `Calendar` changes; the
-/// `raw_dump_matches_pinned_fixture_bytes` test fails until you do. Older builds wrote their git
-/// SHA here, which never equals this tag, so their dumps load through the logical dump.
-const RAW_FORMAT_VERSION: &str = "redical-raw-1";
+const BUILD_VERSION: Option<&str> = option_env!("GIT_SHA");
 
 /// Thin wrappers around redis_module::logging that are no-ops in test mode.
 /// The upstream `cfg!(test)` check only applies when redis-module itself is
@@ -113,16 +108,21 @@ pub extern "C" fn rdb_load(rdb: *mut raw::RedisModuleIO, _encver: c_int) -> *mut
     Box::into_raw(Box::new(calendar)).cast::<c_void>()
 }
 
-/// Restore a Calendar from a versioned envelope. When the saved version
-/// equals `RAW_FORMAT_VERSION`, takes a fast path by deserializing the raw
+/// Restore a Calendar from a versioned envelope. When the build version
+/// matches the saved version, takes a fast path by deserializing the raw
 /// bincode dump directly. On version mismatch, corrupted data, or panic,
 /// falls back to rebuilding the Calendar from the logical dump.
 pub(crate) fn load_from_envelope(envelope: RDBCalendarEnvelope) -> Calendar {
-    if envelope.version.as_deref() != Some(RAW_FORMAT_VERSION) {
+    let version_match = matches!(
+        (&envelope.version, BUILD_VERSION), (Some(saved), Some(current)) if saved == current
+    );
+
+    if !version_match {
         let saved = envelope.version.as_deref().unwrap_or("None");
+        let current = BUILD_VERSION.unwrap_or("None");
 
         log::warning(&format!(
-            "RDB load: fast path skipped (raw format version mismatch: {saved} vs {RAW_FORMAT_VERSION})"
+            "RDB load: fast path skipped (version build digest mismatch: {saved} vs {current})"
         ));
     } else {
         let result = catch_unwind(AssertUnwindSafe(|| -> Result<Calendar, String> {
@@ -185,7 +185,7 @@ pub(crate) fn load_from_legacy_logical_dump(bytes: &[u8]) -> Calendar {
 }
 
 /// Redis RDB save callback. Serializes a Calendar into a versioned envelope
-/// containing both the raw bincode dump (for fast reload on builds with the same raw format version)
+/// containing both the raw bincode dump (for fast reload on matching builds)
 /// and the logical dump (portable iCal representation for cross-version compatibility).
 pub unsafe extern "C" fn rdb_save(rdb: *mut raw::RedisModuleIO, value: *mut c_void) {
     let calendar = unsafe { &*(value as *mut Calendar) };
@@ -197,7 +197,7 @@ pub unsafe extern "C" fn rdb_save(rdb: *mut raw::RedisModuleIO, value: *mut c_vo
     });
 
     let envelope = RDBCalendarEnvelope {
-        version: Some(String::from(RAW_FORMAT_VERSION)),
+        version: BUILD_VERSION.map(String::from),
         raw_dump,
         logical_dump: rdb_calendar,
     };
@@ -264,7 +264,7 @@ unsafe extern "C" fn copy(
 mod load_tests {
     use super::*;
 
-    use super::test_helpers::{build_raw_dump_fixture_calendar, build_test_calendar, fixture_path};
+    use super::test_helpers::{build_test_calendar, fixture_path};
 
     use pretty_assertions_sorted::assert_eq;
 
@@ -301,8 +301,11 @@ mod load_tests {
         let calendar = build_test_calendar();
         let rdb_calendar = RDBCalendar::try_from(&calendar).unwrap();
 
+        // BUILD_VERSION is None in tests, so we can't trigger the fast path directly.
+        // Instead, test the logical dump fallback: even with garbage raw_dump, the
+        // envelope's logical_dump produces the correct Calendar.
         let envelope = RDBCalendarEnvelope {
-            version: Some(String::from(RAW_FORMAT_VERSION)),
+            version: None,
             raw_dump: vec![0xFF, 0xFF, 0xFF],
             logical_dump: rdb_calendar,
         };
@@ -332,59 +335,6 @@ mod load_tests {
         assert_eq!(result, build_test_calendar());
     }
 
-    fn build_envelope_with_distinct_dumps(version: Option<String>) -> RDBCalendarEnvelope {
-        let raw_calendar = build_test_calendar();
-        let logical_calendar = Calendar::new(String::from("LOGICAL_DUMP_UID"));
-
-        RDBCalendarEnvelope {
-            version,
-            raw_dump: rdb_codec::encode(&raw_calendar).unwrap(),
-            logical_dump: RDBCalendar::try_from(&logical_calendar).unwrap(),
-        }
-    }
-
-    #[test]
-    fn raw_dump_matches_pinned_fixture_bytes() {
-        let fixture = fixture_path(&format!("rdb_calendar_raw_dump_{RAW_FORMAT_VERSION}.bin"));
-
-        let bytes = std::fs::read(&fixture).unwrap_or_else(|error| {
-            panic!("no raw dump fixture for {RAW_FORMAT_VERSION} at {fixture:?}: {error}")
-        });
-
-        assert_eq!(
-            rdb_codec::encode(&build_raw_dump_fixture_calendar()).unwrap(),
-            bytes
-        );
-    }
-
-    // The raw and logical dumps hold different Calendars, so the result shows which path ran.
-    #[test]
-    fn load_from_envelope_with_current_raw_format_version_uses_raw_dump() {
-        let envelope = build_envelope_with_distinct_dumps(Some(String::from(RAW_FORMAT_VERSION)));
-
-        let result = load_from_envelope(envelope);
-
-        assert_eq!(result, build_test_calendar());
-    }
-
-    #[test]
-    fn load_from_envelope_with_git_sha_version_uses_logical_dump() {
-        let envelope = build_envelope_with_distinct_dumps(Some(String::from("92fd12b")));
-
-        let result = load_from_envelope(envelope);
-
-        assert_eq!(result.uid.uid.to_string(), "LOGICAL_DUMP_UID");
-    }
-
-    #[test]
-    fn load_from_envelope_with_empty_version_uses_logical_dump() {
-        let envelope = build_envelope_with_distinct_dumps(Some(String::new()));
-
-        let result = load_from_envelope(envelope);
-
-        assert_eq!(result.uid.uid.to_string(), "LOGICAL_DUMP_UID");
-    }
-
     #[test]
     fn envelope_round_trip_produces_correct_calendar() {
         let calendar = build_test_calendar();
@@ -392,7 +342,7 @@ mod load_tests {
         let raw_dump = rdb_codec::encode(&calendar).unwrap();
 
         let envelope = RDBCalendarEnvelope {
-            version: Some(String::from(RAW_FORMAT_VERSION)),
+            version: BUILD_VERSION.map(String::from),
             raw_dump,
             logical_dump: rdb_calendar,
         };
