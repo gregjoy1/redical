@@ -3508,6 +3508,71 @@ mod integration {
         Ok(())
     }
 
+    // A Calendar with more Events than Redis's lazyfree threshold (64) is freed on the lazyfree
+    // thread. A copy shares its Events with the source until a write replaces them.
+    fn test_unlink_frees_a_large_calendar_in_the_background(
+        connection: &mut Connection,
+    ) -> Result<()> {
+        set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+
+        for event_number in 0..100 {
+            redis::cmd("rdcl.evt_set")
+                .arg("TEST_CALENDAR_UID")
+                .arg(format!("EVENT_{event_number}"))
+                .arg("SUMMARY:Event DTSTART:20201231T160000Z DTEND:20201231T170000Z CATEGORIES:CATEGORY_ONE")
+                .exec(connection)?;
+        }
+
+        redis::cmd("COPY")
+            .arg("TEST_CALENDAR_UID")
+            .arg("COPIED_CALENDAR_UID")
+            .exec(connection)?;
+
+        let lazyfreed_objects = |connection: &mut Connection| -> Result<u64> {
+            let info: redis::InfoDict = redis::cmd("INFO").arg("memory").query(connection)?;
+
+            info.get("lazyfreed_objects")
+                .context("INFO memory has no lazyfreed_objects")
+        };
+
+        let lazyfreed_before = lazyfreed_objects(connection)?;
+
+        assert_eq!(
+            redis::cmd("UNLINK")
+                .arg("TEST_CALENDAR_UID")
+                .query(connection),
+            RedisResult::Ok(Value::Int(1)),
+        );
+
+        assert_calendar_nil!(connection, "TEST_CALENDAR_UID");
+        assert_event_present!(connection, "COPIED_CALENDAR_UID", "EVENT_0");
+
+        assert_eq!(
+            redis::cmd("UNLINK")
+                .arg("COPIED_CALENDAR_UID")
+                .query(connection),
+            RedisResult::Ok(Value::Int(1)),
+        );
+
+        assert_calendar_nil!(connection, "COPIED_CALENDAR_UID");
+
+        let mut lazyfreed_after = lazyfreed_objects(connection)?;
+
+        for _ in 0..100 {
+            if lazyfreed_after >= lazyfreed_before + 2 {
+                break;
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(10));
+
+            lazyfreed_after = lazyfreed_objects(connection)?;
+        }
+
+        assert_eq!(lazyfreed_after, lazyfreed_before + 2);
+
+        Ok(())
+    }
+
     fn test_redical_ical_parser_timeout_ms_config(connection: &mut Connection) -> Result<()> {
         set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
 
@@ -3673,6 +3738,7 @@ mod integration {
         test_rdb_load_redical_0_3_0_fixture,
         test_key_expire_eviction_keyspace_events,
         test_copy_calendar_is_independent_of_source,
+        test_unlink_frees_a_large_calendar_in_the_background,
         test_redical_ical_parser_timeout_ms_config,
     );
 }

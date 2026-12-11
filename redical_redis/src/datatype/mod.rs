@@ -75,7 +75,7 @@ pub static CALENDAR_DATA_TYPE: RedisType = RedisType::new(
         aux_save: None,
         aux_save2: None,
         aux_save_triggers: 0,
-        free_effort: None,
+        free_effort: Some(free_effort),
         unlink: None,
         copy: Some(copy),
         defrag: None,
@@ -266,6 +266,21 @@ unsafe extern "C" fn free(value: *mut c_void) {
     drop(Box::from_raw(value as *mut Arc<Calendar>));
 }
 
+/// Redis free effort callback. Returns the number of Events and Overrides the Calendar holds.
+/// When this is over Redis's lazyfree threshold (64), `UNLINK` and the other lazy frees run
+/// `free` on Redis's lazyfree thread instead of the main thread. `free` is safe there: it only
+/// drops Rust values, makes no Redis API calls, and the module's allocator is thread-safe.
+unsafe extern "C" fn free_effort(_key: *mut RedisModuleString, value: *const c_void) -> usize {
+    // SAFETY: Redis passes the live value pointer of the key it is about to free.
+    let calendar = unsafe { stored_calendar(value) };
+
+    calendar
+        .events
+        .values()
+        .map(|event| 1 + event.overrides.len())
+        .sum()
+}
+
 /// Redis COPY command callback. Clones the Calendar for the new key. The two
 /// Calendars share each Event until a write replaces it, so a write to one key
 /// never shows in the other.
@@ -286,7 +301,10 @@ unsafe extern "C" fn copy(
 mod load_tests {
     use super::*;
 
-    use super::test_helpers::{build_test_calendar, fixture_path};
+    use super::test_helpers::{
+        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar_with_overrides,
+        build_test_calendar, fixture_path, index_contents,
+    };
 
     use pretty_assertions_sorted::assert_eq;
 
@@ -357,6 +375,29 @@ mod load_tests {
         assert_eq!(result, build_test_calendar());
     }
 
+    // A loaded Calendar always has its indexes on, so the rule that a disabled Calendar's Events
+    // have no indexes holds for it.
+    #[test]
+    fn loading_a_calendar_saved_with_indexes_disabled_turns_them_on() {
+        let mut calendar = build_indexed_test_calendar_with_overrides();
+
+        calendar.disable_indexes();
+
+        for version in [BUILD_VERSION.map(String::from), None] {
+            let envelope = RDBCalendarEnvelope {
+                version: version.clone(),
+                raw_dump: rdb_codec::encode(&calendar).unwrap(),
+                logical_dump: RDBCalendar::try_from(&calendar).unwrap(),
+            };
+
+            let result = load_from_envelope(envelope);
+
+            assert!(result.indexes_active, "version {version:?}");
+            assert!(!index_contents(&result).is_empty(), "version {version:?}");
+            assert_indexes_match_a_full_rebuild(&result);
+        }
+    }
+
     #[test]
     fn envelope_round_trip_produces_correct_calendar() {
         let calendar = build_test_calendar();
@@ -382,7 +423,10 @@ mod load_tests {
 mod callback_tests {
     use super::*;
 
-    use super::test_helpers::build_test_calendar;
+    use super::test_helpers::{
+        assert_indexes_match_a_full_rebuild, assert_no_event_indexes,
+        build_indexed_test_calendar_with_overrides, build_test_calendar,
+    };
 
     use pretty_assertions_sorted::assert_eq;
 
@@ -420,6 +464,55 @@ mod callback_tests {
             free(source);
             free(copied);
         }
+    }
+
+    #[test]
+    fn copying_a_calendar_with_indexes_disabled_copies_no_event_indexes() {
+        let mut calendar = build_indexed_test_calendar_with_overrides();
+
+        calendar.disable_indexes();
+
+        let source = store(calendar);
+
+        let copied = unsafe { copy(null_mut(), null_mut(), source) };
+
+        let copied_calendar = unsafe { stored_arc(copied) };
+
+        assert!(!copied_calendar.indexes_active);
+        assert_no_event_indexes(copied_calendar, "COPY");
+
+        Arc::make_mut(copied_calendar)
+            .validate_and_rebuild_indexes()
+            .unwrap();
+
+        assert_indexes_match_a_full_rebuild(copied_calendar);
+
+        unsafe {
+            free(source);
+            free(copied);
+        }
+    }
+
+    #[test]
+    fn free_effort_counts_the_events_and_overrides() {
+        let calendar = build_indexed_test_calendar_with_overrides();
+
+        let event_count = calendar.events.len();
+        let override_count: usize = calendar
+            .events
+            .values()
+            .map(|event| event.overrides.len())
+            .sum();
+
+        let stored = store(calendar);
+
+        assert!(override_count > 0);
+        assert_eq!(
+            unsafe { free_effort(null_mut(), stored) },
+            event_count + override_count
+        );
+
+        unsafe { free(stored) };
     }
 
     #[test]
