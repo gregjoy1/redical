@@ -2736,6 +2736,54 @@ mod integration {
         Ok(())
     }
 
+    fn test_calendar_event_query_limit_breaks_dtstart_ties_by_uid(
+        connection: &mut Connection,
+    ) -> Result<()> {
+        set_and_assert_calendar!(connection, "TEST_CALENDAR_UID");
+
+        for event_uid in ["EVENT_E", "EVENT_D", "EVENT_C", "EVENT_B", "EVENT_A"] {
+            set_and_assert_event!(
+                connection,
+                "TEST_CALENDAR_UID",
+                event_uid,
+                [
+                    "DTSTART:20201231T183000Z",
+                    "LAST-MODIFIED:20210501T090000Z",
+                    "CLASS:PUBLIC",
+                ],
+            );
+        }
+
+        let query_uids = |connection: &mut Connection, query: &str| -> Result<Vec<String>> {
+            let query_result: Vec<Vec<Vec<String>>> = redis::cmd("rdcl.evt_query")
+                .arg("TEST_CALENDAR_UID")
+                .arg(query)
+                .query(connection)
+                .with_context(|| format!("failed to query events with: '{query}'"))?;
+
+            Ok(query_result
+                .iter()
+                .flat_map(|result| result[1].iter())
+                .filter(|line| line.starts_with("UID:"))
+                .cloned()
+                .collect())
+        };
+
+        for _ in 0..20 {
+            assert_eq!(
+                query_uids(connection, "X-CLASS:PUBLIC X-LIMIT:2")?,
+                vec!["UID:EVENT_A", "UID:EVENT_B"],
+            );
+
+            assert_eq!(
+                query_uids(connection, "X-CLASS:PUBLIC X-LIMIT:2 X-OFFSET:2")?,
+                vec!["UID:EVENT_C", "UID:EVENT_D"],
+            );
+        }
+
+        Ok(())
+    }
+
     fn test_calendar_index_disable_rebuild(connection: &mut Connection) -> Result<()> {
         listen_for_keyspace_events(
             utils::test_port(),
@@ -3618,6 +3666,7 @@ mod integration {
         test_event_timezone_handling,
         test_calendar_event_instance_query,
         test_calendar_event_query,
+        test_calendar_event_query_limit_breaks_dtstart_ties_by_uid,
         test_calendar_index_disable_rebuild,
         test_calendar_index_rebuild_drops_location_type_of_events_deleted_while_disabled,
         test_rdb_save_load,
