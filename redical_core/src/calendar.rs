@@ -3,13 +3,14 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::inverted_index::{IndexedConclusion, InvertedCalendarIndex};
+use crate::inverted_index::{IndexedConclusion, InvertedCalendarIndex, InvertedEventIndex};
 
 use crate::utils::{KeyValuePair, UpdatedHashMapMembers};
 
 use crate::geo_index::{GeoPoint, GeoSpatialCalendarIndex};
 
 use crate::event::Event;
+use crate::event_occurrence_override::EventOccurrenceOverride;
 
 use redical_ical::{
     content_line::ContentLine,
@@ -84,6 +85,21 @@ impl Calendar {
         self.events.get(event_uid).map(|event| event.as_ref())
     }
 
+    /// Returns the Event, or the error the commands reply with when no Event has the UID.
+    pub fn try_get_event(&self, event_uid: &str) -> Result<&Event, String> {
+        self.events
+            .get(event_uid)
+            .map(|event| event.as_ref())
+            .ok_or_else(|| missing_event_error(event_uid))
+    }
+
+    fn try_get_event_mut(&mut self, event_uid: &str) -> Result<&mut Event, String> {
+        self.events
+            .get_mut(event_uid)
+            .map(Arc::make_mut)
+            .ok_or_else(|| missing_event_error(event_uid))
+    }
+
     /// Stores the Event and returns the Event it replaces, if any.
     pub fn insert_event(&mut self, event: Event) -> Option<Arc<Event>> {
         self.events
@@ -92,6 +108,126 @@ impl Calendar {
 
     pub fn remove_event(&mut self, event_uid: &String) -> Option<Arc<Event>> {
         self.events.remove(event_uid)
+    }
+
+    /// Runs `change` on one Event in place, then updates the Calendar indexes. `change` must add
+    /// or remove Overrides only at `timestamps`. It must update the Event's indexes only when
+    /// `indexes_active` is set.
+    ///
+    /// The Event is copied only if a query shares it. Only the index terms that name one of the
+    /// timestamps are diffed, so the cost does not grow with the Event's other Overrides.
+    pub fn change_event_overrides<T>(
+        &mut self,
+        event_uid: &str,
+        timestamps: &[i64],
+        change: impl FnOnce(&mut Event) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let indexes_active = self.indexes_active;
+
+        let event = self.try_get_event_mut(event_uid)?;
+
+        if !indexes_active {
+            return change(event);
+        }
+
+        let categories = touched_terms(&event.indexed_categories, timestamps);
+        let location_type = touched_terms(&event.indexed_location_type, timestamps);
+        let related_to = touched_terms(&event.indexed_related_to, timestamps);
+        let geo = touched_terms(&event.indexed_geo, timestamps);
+        let class = touched_terms(&event.indexed_class, timestamps);
+
+        let result = change(event)?;
+
+        let categories = touched_terms_diff(categories, &event.indexed_categories, timestamps);
+        let location_type =
+            touched_terms_diff(location_type, &event.indexed_location_type, timestamps);
+        let related_to = touched_terms_diff(related_to, &event.indexed_related_to, timestamps);
+        let geo = touched_terms_diff(geo, &event.indexed_geo, timestamps);
+        let class = touched_terms_diff(class, &event.indexed_class, timestamps);
+
+        let mut calendar_index_updater = CalendarIndexUpdater::new(event_uid, self);
+
+        calendar_index_updater.update_indexed_categories(&categories)?;
+        calendar_index_updater.update_indexed_location_type(&location_type)?;
+        calendar_index_updater.update_indexed_related_to(&related_to)?;
+        calendar_index_updater.update_indexed_geo(&geo)?;
+        calendar_index_updater.update_indexed_class(&class)?;
+
+        Ok(result)
+    }
+
+    /// Removes the Overrides at `timestamps` from one Event in place and returns them, in the
+    /// order of `timestamps`. Then updates the Calendar indexes.
+    ///
+    /// The Event is copied only if a query shares it. Each Event index is walked once: removing
+    /// the exceptions also yields the terms to diff.
+    pub fn remove_event_overrides(
+        &mut self,
+        event_uid: &str,
+        timestamps: &[i64],
+    ) -> Result<Vec<(i64, EventOccurrenceOverride)>, String> {
+        let indexes_active = self.indexes_active;
+
+        let event = self.try_get_event_mut(event_uid)?;
+
+        let removed_overrides = timestamps
+            .iter()
+            .filter_map(|timestamp| {
+                event
+                    .overrides
+                    .remove(timestamp)
+                    .map(|removed_override| (*timestamp, removed_override))
+            })
+            .collect();
+
+        let categories = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_categories,
+            InvertedEventIndex::<String>::new_from_event_categories,
+            timestamps,
+        );
+
+        let location_type = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_location_type,
+            InvertedEventIndex::<String>::new_from_event_location_type,
+            timestamps,
+        );
+
+        let related_to = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_related_to,
+            InvertedEventIndex::<KeyValuePair>::new_from_event_related_to,
+            timestamps,
+        );
+
+        let geo = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_geo,
+            InvertedEventIndex::<GeoPoint>::new_from_event_geo,
+            timestamps,
+        );
+
+        let class = remove_from_event_index(
+            event,
+            |event| &mut event.indexed_class,
+            InvertedEventIndex::<String>::new_from_event_class,
+            timestamps,
+        );
+
+        if !indexes_active {
+            return Ok(removed_overrides);
+        }
+
+        let mut calendar_index_updater = CalendarIndexUpdater::new(event_uid, self);
+
+        calendar_index_updater.update_indexed_categories(&categories)?;
+        calendar_index_updater.update_indexed_location_type(&location_type)?;
+        calendar_index_updater.update_indexed_related_to(&related_to)?;
+        calendar_index_updater.update_indexed_geo(&geo)?;
+        calendar_index_updater.update_indexed_class(&class)?;
+
+        Ok(removed_overrides)
     }
 
     fn clear_indexes(&mut self) {
@@ -222,6 +358,64 @@ impl Calendar {
     }
 }
 
+fn touched_terms<K>(
+    index: &Option<InvertedEventIndex<K>>,
+    timestamps: &[i64],
+) -> Option<HashMap<K, IndexedConclusion>>
+where
+    K: std::hash::Hash + Clone + Eq,
+{
+    index.as_ref().map(|index| index.terms_naming(timestamps))
+}
+
+fn touched_terms_diff<K>(
+    before: Option<HashMap<K, IndexedConclusion>>,
+    index: &Option<InvertedEventIndex<K>>,
+    timestamps: &[i64],
+) -> UpdatedHashMapMembers<K, IndexedConclusion>
+where
+    K: std::hash::Hash + Clone + Eq,
+{
+    let Some(before) = before else {
+        // The change built this index from scratch, so every term is new.
+        return UpdatedHashMapMembers::new(None, index.as_ref().map(|index| &index.terms));
+    };
+
+    let after = index
+        .as_ref()
+        .map(|index| index.terms_naming_or_in(timestamps, &before));
+
+    UpdatedHashMapMembers::new(Some(&before), after.as_ref())
+}
+
+// An Event without the index gets it built, so every term is new.
+fn remove_from_event_index<K>(
+    event: &mut Event,
+    index: fn(&mut Event) -> &mut Option<InvertedEventIndex<K>>,
+    build: fn(&Event) -> InvertedEventIndex<K>,
+    timestamps: &[i64],
+) -> UpdatedHashMapMembers<K, IndexedConclusion>
+where
+    K: std::hash::Hash + Clone + Eq,
+{
+    if let Some(existing_index) = index(event) {
+        let changed_terms = existing_index.remove_overrides(timestamps);
+
+        return UpdatedHashMapMembers::new(Some(&changed_terms.before), Some(&changed_terms.after));
+    }
+
+    let built_index = build(event);
+    let changed_terms = UpdatedHashMapMembers::new(None, Some(&built_index.terms));
+
+    *index(event) = Some(built_index);
+
+    changed_terms
+}
+
+fn missing_event_error(event_uid: &str) -> String {
+    format!("No event with UID: '{event_uid}' found")
+}
+
 fn is_prunable(event: &Event, from: i64, until: i64) -> bool {
     event
         .is_last_occurrence_between(from, until)
@@ -243,14 +437,14 @@ impl ICalendarComponent for Calendar {
 
 #[derive(Debug)]
 pub struct CalendarIndexUpdater<'a> {
-    pub event_uid: String,
+    pub event_uid: &'a str,
     pub calendar: &'a mut Calendar,
 }
 
 impl<'a> CalendarIndexUpdater<'a> {
-    pub fn new(event_uid: &String, calendar: &'a mut Calendar) -> Self {
+    pub fn new(event_uid: &'a str, calendar: &'a mut Calendar) -> Self {
         CalendarIndexUpdater {
-            event_uid: event_uid.to_owned(),
+            event_uid,
             calendar,
         }
     }
@@ -262,14 +456,14 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_categories = &mut self.calendar.indexed_categories;
 
         for removed_category in updated_event_categories_diff.removed.keys() {
-            indexed_categories.remove(self.event_uid.clone(), removed_category.clone())?;
+            indexed_categories.remove(self.event_uid.to_owned(), removed_category.clone())?;
         }
 
         for (updated_category, updated_indexed_conclusion) in
             updated_event_categories_diff.updated.iter()
         {
             indexed_categories.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_category.clone(),
                 updated_indexed_conclusion,
             )?;
@@ -278,7 +472,7 @@ impl<'a> CalendarIndexUpdater<'a> {
         for (added_category, added_indexed_conclusion) in updated_event_categories_diff.added.iter()
         {
             indexed_categories.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_category.clone(),
                 added_indexed_conclusion,
             )?;
@@ -294,14 +488,15 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_location_type = &mut self.calendar.indexed_location_type;
 
         for removed_location_type in updated_event_location_type_diff.removed.keys() {
-            indexed_location_type.remove(self.event_uid.clone(), removed_location_type.clone())?;
+            indexed_location_type
+                .remove(self.event_uid.to_owned(), removed_location_type.clone())?;
         }
 
         for (updated_location_type, updated_indexed_conclusion) in
             updated_event_location_type_diff.updated.iter()
         {
             indexed_location_type.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_location_type.clone(),
                 updated_indexed_conclusion,
             )?;
@@ -311,7 +506,7 @@ impl<'a> CalendarIndexUpdater<'a> {
             updated_event_location_type_diff.added.iter()
         {
             indexed_location_type.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_location_type.clone(),
                 added_indexed_conclusion,
             )?;
@@ -327,14 +522,14 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_related_to = &mut self.calendar.indexed_related_to;
 
         for removed_related_to in updated_event_related_to_diff.removed.keys() {
-            indexed_related_to.remove(self.event_uid.clone(), removed_related_to.clone())?;
+            indexed_related_to.remove(self.event_uid.to_owned(), removed_related_to.clone())?;
         }
 
         for (updated_related_to, updated_indexed_conclusion) in
             updated_event_related_to_diff.updated.iter()
         {
             indexed_related_to.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_related_to.clone(),
                 updated_indexed_conclusion,
             )?;
@@ -344,7 +539,7 @@ impl<'a> CalendarIndexUpdater<'a> {
             updated_event_related_to_diff.added.iter()
         {
             indexed_related_to.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_related_to.clone(),
                 added_indexed_conclusion,
             )?;
@@ -360,14 +555,14 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_geo = &mut self.calendar.indexed_geo;
 
         for removed_long_lat_coord in updated_event_geo_diff.removed.keys() {
-            indexed_geo.remove(self.event_uid.clone(), removed_long_lat_coord)?;
+            indexed_geo.remove(self.event_uid.to_owned(), removed_long_lat_coord)?;
         }
 
         for (updated_long_lat_coord, updated_indexed_conclusion) in
             updated_event_geo_diff.updated.iter()
         {
             indexed_geo.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_long_lat_coord,
                 updated_indexed_conclusion,
             )?;
@@ -376,7 +571,7 @@ impl<'a> CalendarIndexUpdater<'a> {
         for (added_long_lat_coord, added_indexed_conclusion) in updated_event_geo_diff.added.iter()
         {
             indexed_geo.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_long_lat_coord,
                 added_indexed_conclusion,
             )?;
@@ -392,12 +587,12 @@ impl<'a> CalendarIndexUpdater<'a> {
         let indexed_class = &mut self.calendar.indexed_class;
 
         for removed_class in updated_event_class_diff.removed.keys() {
-            indexed_class.remove(self.event_uid.clone(), removed_class.clone())?;
+            indexed_class.remove(self.event_uid.to_owned(), removed_class.clone())?;
         }
 
         for (updated_class, updated_indexed_conclusion) in updated_event_class_diff.updated.iter() {
             indexed_class.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 updated_class.clone(),
                 updated_indexed_conclusion,
             )?;
@@ -405,7 +600,7 @@ impl<'a> CalendarIndexUpdater<'a> {
 
         for (added_class, added_indexed_conclusion) in updated_event_class_diff.added.iter() {
             indexed_class.insert(
-                self.event_uid.clone(),
+                self.event_uid.to_owned(),
                 added_class.clone(),
                 added_indexed_conclusion,
             )?;
@@ -418,6 +613,8 @@ impl<'a> CalendarIndexUpdater<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::testing::utils::build_event_and_overrides_from_ical;
 
     use redical_ical::values::date_time::DateTime;
     use std::str::FromStr;
@@ -580,6 +777,52 @@ mod tests {
         assert_eq!(
             calendar.events.get("EVENT_FOUR"),
             Some(&Arc::new(event_four))
+        );
+    }
+
+    #[test]
+    fn it_removes_and_returns_event_overrides_skipping_missing_timestamps() {
+        let event = build_event_and_overrides_from_ical(
+            "EVENT_UID",
+            vec![
+                "DTSTART:19700101T000000Z",
+                "RRULE:FREQ=MINUTELY;INTERVAL=1;COUNT=10",
+            ],
+            vec![
+                ("19700101T000100Z", vec!["CATEGORIES:ONE"]),
+                ("19700101T000200Z", vec!["CATEGORIES:TWO"]),
+                ("19700101T000300Z", vec!["CATEGORIES:THREE"]),
+            ],
+        );
+
+        let override_at = |timestamp: i64| event.overrides.get(&timestamp).unwrap().clone();
+
+        let expected_removed = vec![(60, override_at(60)), (180, override_at(180))];
+        let expected_remaining = BTreeMap::from([(120, override_at(120))]);
+
+        let mut calendar = Calendar::new("CALENDAR_UID".to_string());
+
+        calendar.insert_event(event.clone());
+        calendar.validate_and_rebuild_indexes().unwrap();
+
+        assert_eq!(
+            calendar.remove_event_overrides("EVENT_UID", &[60, 90, 180]),
+            Ok(expected_removed),
+        );
+
+        assert_eq!(
+            calendar.try_get_event("EVENT_UID").unwrap().overrides,
+            expected_remaining,
+        );
+    }
+
+    #[test]
+    fn it_fails_to_remove_overrides_from_a_missing_event() {
+        let mut calendar = Calendar::new("CALENDAR_UID".to_string());
+
+        assert_eq!(
+            calendar.remove_event_overrides("EVENT_UID", &[60]),
+            Err(String::from("No event with UID: 'EVENT_UID' found")),
         );
     }
 }

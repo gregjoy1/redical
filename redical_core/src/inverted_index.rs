@@ -206,6 +206,14 @@ impl InvertedCalendarIndexTerm {
     }
 }
 
+/// The terms that `InvertedEventIndex::remove_overrides` changes, before and after the change.
+/// A term it drops is missing from `after`.
+#[derive(Debug)]
+pub struct ChangedTerms<K> {
+    pub before: HashMap<K, IndexedConclusion>,
+    pub after: HashMap<K, IndexedConclusion>,
+}
+
 // TODO: Make more generic as this is used into the geo index
 // Single layer inverted index (for one event) - indexed term - include/exclude
 #[derive(Debug, Eq, PartialEq, Clone)]
@@ -370,6 +378,42 @@ where
         UpdatedHashMapMembers::new(original_terms.as_ref(), updated_terms.as_ref())
     }
 
+    /// Copies the terms whose exceptions name any of the timestamps. Adding or removing an
+    /// Override changes only terms that name its timestamp before or after the change. So diffing
+    /// this copy, taken before, with `terms_naming_or_in`, taken after, finds every changed term.
+    pub fn terms_naming(&self, timestamps: &[i64]) -> HashMap<K, IndexedConclusion> {
+        let timestamps: HashSet<i64> = timestamps.iter().copied().collect();
+
+        self.copy_terms_where(|_term, indexed_conclusion| {
+            indexed_conclusion.has_any_exception(&timestamps)
+        })
+    }
+
+    /// Copies the terms whose exceptions name any of the timestamps, and the terms keyed in
+    /// `earlier_copy`, so a term that no longer names them is still diffed.
+    pub fn terms_naming_or_in(
+        &self,
+        timestamps: &[i64],
+        earlier_copy: &HashMap<K, IndexedConclusion>,
+    ) -> HashMap<K, IndexedConclusion> {
+        let timestamps: HashSet<i64> = timestamps.iter().copied().collect();
+
+        self.copy_terms_where(|term, indexed_conclusion| {
+            indexed_conclusion.has_any_exception(&timestamps) || earlier_copy.contains_key(term)
+        })
+    }
+
+    fn copy_terms_where(
+        &self,
+        predicate: impl Fn(&K, &IndexedConclusion) -> bool,
+    ) -> HashMap<K, IndexedConclusion> {
+        self.terms
+            .iter()
+            .filter(|(term, indexed_conclusion)| predicate(term, indexed_conclusion))
+            .map(|(term, indexed_conclusion)| (term.clone(), indexed_conclusion.clone()))
+            .collect()
+    }
+
     fn get_currently_indexed_terms(&self) -> HashSet<K>
     where
         K: Clone,
@@ -430,12 +474,34 @@ where
         }
     }
 
-    pub fn remove_override(&mut self, timestamp: i64) {
-        self.terms.retain(|_removed_term, indexed_conclusion| {
+    /// Removes the timestamps' exceptions in one pass over the terms. Returns copies of the terms
+    /// it changes.
+    pub fn remove_overrides(&mut self, timestamps: &[i64]) -> ChangedTerms<K> {
+        let timestamps: HashSet<i64> = timestamps.iter().copied().collect();
+
+        let mut before = HashMap::new();
+        let mut after = HashMap::new();
+
+        self.terms.retain(|term, indexed_conclusion| {
+            if !indexed_conclusion.has_any_exception(&timestamps) {
+                return true;
+            }
+
+            before.insert(term.clone(), indexed_conclusion.clone());
+
+            indexed_conclusion.remove_exceptions(&timestamps);
+
             // Remove empty and redundant indexed conclusion (empty as in no exceptions).
-            !(indexed_conclusion.remove_exception(timestamp)
-                && indexed_conclusion.is_empty_exclude())
+            if indexed_conclusion.is_empty_exclude() {
+                return false;
+            }
+
+            after.insert(term.clone(), indexed_conclusion.clone());
+
+            true
         });
+
+        ChangedTerms { before, after }
     }
 }
 
@@ -496,12 +562,32 @@ where
         Ok(self)
     }
 
+    /// Removes the Event from the term, and drops the term once no Event has it, as a rebuild
+    /// would.
     pub fn remove(&mut self, event_uid: String, term: K) -> Result<&mut Self, String> {
-        if let Some(inverted_calendar_index_term) = self.terms.get_mut(&term) {
-            let _ = inverted_calendar_index_term.remove_event(event_uid);
+        let Some(inverted_calendar_index_term) = self.terms.get_mut(&term) else {
+            return Ok(self);
+        };
+
+        let _ = inverted_calendar_index_term.remove_event(event_uid);
+
+        if inverted_calendar_index_term.is_empty() {
+            self.terms.remove_mut(&term);
         }
 
         Ok(self)
+    }
+
+    pub fn len(&self) -> usize {
+        self.terms.size()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.terms.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&K, &InvertedCalendarIndexTerm)> {
+        self.terms.iter()
     }
 
     /// Returns an indexed Event set that matches the given term.
@@ -888,6 +974,60 @@ impl IndexedConclusion {
                 Self::remove_from_exception_set(exceptions, exception)
             }
         }
+    }
+
+    /// Reports whether any of the timestamps is an exception.
+    pub fn has_any_exception(&self, timestamps: &HashSet<i64>) -> bool {
+        let (IndexedConclusion::Include(exceptions) | IndexedConclusion::Exclude(exceptions)) =
+            self;
+
+        let Some(exceptions) = exceptions else {
+            return false;
+        };
+
+        if Self::exceptions_are_smaller(exceptions, timestamps) {
+            exceptions
+                .iter()
+                .any(|exception| timestamps.contains(exception))
+        } else {
+            timestamps
+                .iter()
+                .any(|timestamp| exceptions.contains(timestamp))
+        }
+    }
+
+    /// Removes each timestamp from the exceptions and reports whether any was present.
+    pub fn remove_exceptions(&mut self, timestamps: &HashSet<i64>) -> bool {
+        let (IndexedConclusion::Include(exceptions) | IndexedConclusion::Exclude(exceptions)) =
+            self;
+
+        let Some(exception_set) = exceptions else {
+            return false;
+        };
+
+        let count_before = exception_set.len();
+
+        if Self::exceptions_are_smaller(exception_set, timestamps) {
+            exception_set.retain(|exception| !timestamps.contains(exception));
+        } else {
+            for timestamp in timestamps {
+                exception_set.remove(timestamp);
+            }
+        }
+
+        let removed = exception_set.len() != count_before;
+
+        if exception_set.is_empty() {
+            *exceptions = None;
+        }
+
+        removed
+    }
+
+    // Matching timestamps to exceptions walks the smaller set. An Event with many Overrides has
+    // many terms with one exception each, matched against many timestamps on a prune.
+    fn exceptions_are_smaller(exceptions: &HashSet<i64>, timestamps: &HashSet<i64>) -> bool {
+        exceptions.len() <= timestamps.len()
     }
 
     fn exception_set_contains(exceptions: &Option<HashSet<i64>>, exception: i64) -> bool {
