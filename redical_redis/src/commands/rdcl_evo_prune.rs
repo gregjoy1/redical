@@ -46,8 +46,7 @@ fn prune_calendar_events_overrides(
         )));
     };
 
-    let removed_overrides = event
-        .as_mut()
+    let removed_overrides = Arc::make_mut(&mut event)
         .prune_event_overrides(from_timestamp, until_timestamp)
         .map_err(RedisError::String)?;
 

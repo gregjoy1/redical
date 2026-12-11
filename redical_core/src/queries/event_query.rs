@@ -1,4 +1,5 @@
 use std::str::FromStr;
+use std::sync::Arc;
 
 use chrono_tz::Tz;
 
@@ -370,11 +371,11 @@ impl EventQuery {
         &self,
         calendar: &'cal Calendar,
         where_conditional_result: &Option<InvertedCalendarIndexTerm>,
-    ) -> Result<Vec<&'event Box<Event>>, String> {
+    ) -> Result<Vec<&'event Arc<Event>>, String> {
         let lower_bound_filter_condition = self.get_lower_bound_filter_condition();
         let upper_bound_filter_condition = self.get_upper_bound_filter_condition();
 
-        let mut sorted_events: Vec<&'event Box<Event>> = Vec::new();
+        let mut sorted_events: Vec<&'event Arc<Event>> = Vec::new();
 
         match where_conditional_result {
             Some(inverted_calendar_index_term) => {
@@ -437,7 +438,7 @@ impl EventQuery {
                 break;
             }
 
-            query_results.push(*event.to_owned());
+            query_results.push(event.as_ref().clone());
         }
 
         Ok(())
@@ -476,7 +477,7 @@ impl EventQuery {
 
             previous_dtstart_timestamp = Some(event.schedule_properties.get_dtstart_timestamp());
 
-            query_results.push(*event.to_owned());
+            query_results.push(event.as_ref().clone());
         }
 
         query_results.truncate(self.limit);
@@ -507,7 +508,7 @@ impl EventQuery {
                 None => point.data.to_owned(),
             };
 
-            let mut point_events: Vec<&Box<Event>> = Vec::new();
+            let mut point_events: Vec<&Arc<Event>> = Vec::new();
 
             for (event_uid, indexed_conclusion) in &current_inverted_index_calendar_term.events {
                 // We only care about matching base properties defined on the Event, not any
@@ -545,7 +546,7 @@ impl EventQuery {
 
                 // TODO: Consider maybe reusing the distance available from iterator instead of
                 //       wastefully re-calculating it.
-                query_results.push(*event.to_owned());
+                query_results.push(event.as_ref().clone());
             }
         }
 
@@ -557,8 +558,7 @@ impl EventQuery {
 ///
 /// The events come from `HashMap`s, which iterate in a random order. X-LIMIT and X-OFFSET cut
 /// this list by position, so ties left in random order make the query return a random subset.
-#[allow(clippy::borrowed_box)]
-fn sort_by_dtstart_then_uid(events: &mut [&Box<Event>]) {
+fn sort_by_dtstart_then_uid(events: &mut [&Arc<Event>]) {
     events.sort_by(|event, other_event| {
         let timestamp = event.schedule_properties.get_dtstart_timestamp();
         let other_timestamp = other_event.schedule_properties.get_dtstart_timestamp();

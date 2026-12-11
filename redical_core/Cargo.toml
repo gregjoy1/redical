@@ -6,7 +6,8 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-serde = { workspace = true }
+# `rc` serializes `Arc<Event>` as the plain Event, so the raw RDB dump stays the same.
+serde = { workspace = true, features = ["rc"] }
 rrule = { version = "0.14", features = ["serde", "exrule"] }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
@@ -17,6 +18,8 @@ geo-types = { version = "0.7.21", features = ["rstar_0_14"] }
 geohash = "0.13.2"
 num = "0.4.3"
 redical_ical = { path = "../redical_ical" }
+# Persistent map for the Calendar indexes, so copying a Calendar shares them.
+rpds = "1.2"
 
 [dev-dependencies]
 pretty_assertions_sorted = { workspace = true }

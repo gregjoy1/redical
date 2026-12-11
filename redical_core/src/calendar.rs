@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -19,7 +20,9 @@ use redical_ical::{
 #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
 pub struct Calendar {
     pub uid: UIDProperty,
-    pub events: BTreeMap<String, Box<Event>>,
+    // Each Event sits behind an `Arc` so a copy of the Calendar shares its Events. A write copies
+    // only the Event it changes.
+    pub events: BTreeMap<String, Arc<Event>>,
     pub indexes_active: bool,
 
     // Computed index field -- rebuilt by validate_and_rebuild_indexes() after deserialization.
@@ -78,32 +81,16 @@ impl Calendar {
     }
 
     pub fn get_event(&self, event_uid: &String) -> Option<&Event> {
+        self.events.get(event_uid).map(|event| event.as_ref())
+    }
+
+    /// Stores the Event and returns the Event it replaces, if any.
+    pub fn insert_event(&mut self, event: Event) -> Option<Arc<Event>> {
         self.events
-            .get(event_uid)
-            .map(|boxed_event| boxed_event.as_ref())
+            .insert(event.uid.uid.to_string(), Arc::new(event))
     }
 
-    pub fn insert_event(&mut self, event: Event) -> Option<Event> {
-        use std::collections::btree_map::Entry;
-
-        match self.events.entry(event.uid.uid.to_string()) {
-            Entry::Occupied(mut entry) => {
-                let boxed_event = entry.get_mut();
-
-                // Swap boxed event value out with new one to avoid copying
-                // the entire Calendar everytime we want to make an update.
-                Some(std::mem::replace(&mut **boxed_event, event))
-            }
-
-            Entry::Vacant(entry) => {
-                entry.insert(Box::new(event));
-
-                None
-            }
-        }
-    }
-
-    pub fn remove_event(&mut self, event_uid: &String) -> Option<Box<Event>> {
+    pub fn remove_event(&mut self, event_uid: &String) -> Option<Arc<Event>> {
         self.events.remove(event_uid)
     }
 
@@ -143,6 +130,7 @@ impl Calendar {
         let indexed_class = &mut self.indexed_class;
 
         for event in self.events.values_mut() {
+            let event = Arc::make_mut(event);
             let event_uid = event.uid.uid.to_string();
 
             event.validate_and_rebuild_indexes()?;
@@ -214,7 +202,7 @@ impl Calendar {
         &mut self,
         from: i64,
         until: i64,
-    ) -> Result<HashMap<String, Box<Event>>, String> {
+    ) -> Result<HashMap<String, Arc<Event>>, String> {
         let mut pruned_events = HashMap::new();
 
         let event_uids_to_prune = self
@@ -581,17 +569,17 @@ mod tests {
         assert_eq!(
             pruned_events,
             HashMap::from([
-                ("EVENT_THREE".to_string(), Box::new(event_three)),
-                ("EVENT_FIVE".to_string(), Box::new(event_five)),
+                ("EVENT_THREE".to_string(), Arc::new(event_three)),
+                ("EVENT_FIVE".to_string(), Arc::new(event_five)),
             ]),
         );
 
         // Other events are still in the Calendar
-        assert_eq!(calendar.events.get("EVENT_ONE"), Some(&Box::new(event_one)));
-        assert_eq!(calendar.events.get("EVENT_TWO"), Some(&Box::new(event_two)));
+        assert_eq!(calendar.events.get("EVENT_ONE"), Some(&Arc::new(event_one)));
+        assert_eq!(calendar.events.get("EVENT_TWO"), Some(&Arc::new(event_two)));
         assert_eq!(
             calendar.events.get("EVENT_FOUR"),
-            Some(&Box::new(event_four))
+            Some(&Arc::new(event_four))
         );
     }
 }

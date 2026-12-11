@@ -65,7 +65,7 @@ fn remove_override(
         )));
     };
 
-    let was_override_removed = event
+    let was_override_removed = Arc::make_mut(&mut event)
         .remove_occurrence_override(override_timestamp, calendar.indexes_active.to_owned())
         .map_err(RedisError::String)?
         .is_some();
