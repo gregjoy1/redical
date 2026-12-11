@@ -548,7 +548,7 @@ mod test {
     fn calendar_with_composite_indexes() -> Calendar {
         let mut calendar = Calendar::new(String::from("Calendar_UID"));
 
-        calendar.indexed_categories.terms.insert(
+        calendar.indexed_categories.terms.insert_mut(
             String::from("CATEGORY_ONE"),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
@@ -580,7 +580,7 @@ mod test {
             },
         );
 
-        calendar.indexed_categories.terms.insert(
+        calendar.indexed_categories.terms.insert_mut(
             String::from("CATEGORY_TWO"),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
@@ -612,7 +612,7 @@ mod test {
             },
         );
 
-        calendar.indexed_related_to.terms.insert(
+        calendar.indexed_related_to.terms.insert_mut(
             KeyValuePair::new(String::from("PARENT"), String::from("PARENT_UID")),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([
@@ -644,7 +644,7 @@ mod test {
             },
         );
 
-        calendar.indexed_related_to.terms.insert(
+        calendar.indexed_related_to.terms.insert_mut(
             KeyValuePair::new(String::from("CHILD"), String::from("CHILD_UID")),
             InvertedCalendarIndexTerm {
                 events: HashMap::from([

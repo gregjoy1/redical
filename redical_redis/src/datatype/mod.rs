@@ -266,8 +266,9 @@ unsafe extern "C" fn free(value: *mut c_void) {
     drop(Box::from_raw(value as *mut Arc<Calendar>));
 }
 
-/// Redis COPY command callback. Produces a deep clone of the Calendar so
-/// the source and destination keys are fully independent.
+/// Redis COPY command callback. Clones the Calendar for the new key. The two
+/// Calendars share each Event until a write replaces it, so a write to one key
+/// never shows in the other.
 unsafe extern "C" fn copy(
     _fromkey: *mut RedisModuleString,
     _tokey: *mut RedisModuleString,
