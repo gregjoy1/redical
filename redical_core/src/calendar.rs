@@ -201,6 +201,13 @@ impl Calendar {
         Ok(true)
     }
 
+    /// Reports whether `prune_events` would remove any Event, without changing the Calendar.
+    pub fn has_events_to_prune(&self, from: i64, until: i64) -> bool {
+        self.events
+            .values()
+            .any(|event| is_prunable(event, from, until))
+    }
+
     // Iterates through associated events and finds those that have their last occurrence between
     // the from and until timestamps.
     pub fn prune_events(
@@ -213,11 +220,7 @@ impl Calendar {
         let event_uids_to_prune = self
             .events
             .iter()
-            .filter(|(_, event)| {
-                event
-                    .is_last_occurrence_between(from, until)
-                    .unwrap_or(false)
-            })
+            .filter(|(_, event)| is_prunable(event, from, until))
             .map(|(uid, _)| uid.to_string())
             .collect::<Vec<String>>();
 
@@ -229,6 +232,12 @@ impl Calendar {
 
         Ok(pruned_events)
     }
+}
+
+fn is_prunable(event: &Event, from: i64, until: i64) -> bool {
+    event
+        .is_last_occurrence_between(from, until)
+        .unwrap_or(false)
 }
 
 impl ICalendarComponent for Calendar {
@@ -560,10 +569,12 @@ mod tests {
         );
 
         assert_eq!(calendar.events.len(), 5);
+        assert!(calendar.has_events_to_prune(from, until));
 
         let pruned_events = calendar.prune_events(from, until).unwrap();
 
         assert_eq!(calendar.events.len(), 3);
+        assert!(!calendar.has_events_to_prune(from, until));
         assert_eq!(pruned_events.len(), 2);
 
         // Expected pruned events are removed
