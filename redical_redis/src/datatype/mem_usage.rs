@@ -55,17 +55,29 @@ pub(crate) fn estimate_calendar_heap_size(calendar: &Calendar, sample_size: usiz
         indexed_class,
     } = calendar;
 
-    let sampling = Sampling::new(events.len(), sample_size);
+    let override_count = events.values().map(|event| event.overrides.len()).sum();
+
+    let sampling = Sampling::new(events.len(), override_count, sample_size);
 
     let event_entry_size = btree_entry_size(size_of_btree_map_entry(events));
 
     let mut events_estimate = EventsEstimate::default();
+
+    let mut overrides_seen = 0;
 
     for (position, (event_uid, event)) in events.iter().enumerate() {
         events_estimate.add_shape(event_uid, event, event_entry_size);
 
         if position % sampling.event_stride == 0 {
             events_estimate.measure_content(event_uid, event, sampling.items_per_event);
+        }
+
+        let overrides_before = overrides_seen;
+
+        overrides_seen += event.overrides.len();
+
+        if sampling.measures_overrides_between(overrides_before, overrides_seen) {
+            events_estimate.measure_overrides(event, sampling.items_per_event);
         }
     }
 
@@ -81,16 +93,21 @@ pub(crate) fn estimate_calendar_heap_size(calendar: &Calendar, sample_size: usiz
 }
 
 /// Which Events to measure, and how many Overrides and index terms to measure in each one.
+///
+/// Events are picked for their Overrides by Override count, not by position. A few Events often
+/// hold most of the Overrides, and picking by position can miss all of them.
 struct Sampling {
     event_stride: usize,
+    override_stride: usize,
     items_per_event: usize,
 }
 
 impl Sampling {
-    fn new(event_count: usize, sample_size: usize) -> Self {
+    fn new(event_count: usize, override_count: usize, sample_size: usize) -> Self {
         if sample_size == 0 {
             return Sampling {
                 event_stride: 1,
+                override_stride: 1,
                 items_per_event: usize::MAX,
             };
         }
@@ -99,8 +116,15 @@ impl Sampling {
 
         Sampling {
             event_stride: event_count.div_ceil(events_to_measure).max(1),
+            override_stride: override_count.div_ceil(events_to_measure).max(1),
             items_per_event: sample_size.saturating_mul(MAX_NESTED_ITEMS_PER_EVENT_PER_SAMPLE),
         }
+    }
+
+    /// Whether an Event whose Overrides are numbered `start..end`, counting across the whole
+    /// Calendar, holds a sampled Override.
+    fn measures_overrides_between(&self, start: usize, end: usize) -> bool {
+        start.div_ceil(self.override_stride) * self.override_stride < end
     }
 }
 
@@ -199,6 +223,14 @@ impl EventsEstimate {
 
         self.event_content.add(payload + rrule_set_size(event));
 
+        self.measure_event_index(uid, &event.indexed_categories, items_per_event);
+        self.measure_event_index(uid, &event.indexed_location_type, items_per_event);
+        self.measure_event_index(uid, &event.indexed_related_to, items_per_event);
+        self.measure_event_index(uid, &event.indexed_geo, items_per_event);
+        self.measure_event_index(uid, &event.indexed_class, items_per_event);
+    }
+
+    fn measure_overrides(&mut self, event: &Event, items_per_event: usize) {
         for (timestamp, event_occurrence_override) in event.overrides.iter().take(items_per_event) {
             self.override_content.add(
                 serialized_size(timestamp)
@@ -206,12 +238,6 @@ impl EventsEstimate {
                     + override_size(event_occurrence_override),
             );
         }
-
-        self.measure_event_index(uid, &event.indexed_categories, items_per_event);
-        self.measure_event_index(uid, &event.indexed_location_type, items_per_event);
-        self.measure_event_index(uid, &event.indexed_related_to, items_per_event);
-        self.measure_event_index(uid, &event.indexed_geo, items_per_event);
-        self.measure_event_index(uid, &event.indexed_class, items_per_event);
     }
 
     // Each Event index term has a matching entry, keyed by the Event UID, in the Calendar index.
@@ -456,6 +482,8 @@ mod tests {
                 &format!(
                     "DTSTART;TZID=Europe/London:20260105T090000 DURATION:PT45M \
                      RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO \
+                     EXRULE:FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1 \
+                     RDATE;TZID=Europe/London:20260301T090000,20260302T090000 \
                      EXDATE;TZID=Europe/London:20260112T090000,20260119T090000 \
                      SUMMARY:Morning class number {event_index} \
                      LOCATION:Studio {event_index}, 1 High Street, London \
@@ -488,6 +516,9 @@ mod tests {
                          RELATED-TO;RELTYPE=X-CALENDAR:CALENDAR_{event_index} \
                          RELATED-TO;RELTYPE=X-ENTRY:ENTRY_{event_index} \
                          RELATED-TO;RELTYPE=X-SCHEDULED-OCCURRENCE:OCCURRENCE_{event_index}_{occurrence} \
+                         CATEGORIES:WORKSHOP \
+                         SUMMARY:Occurrence {occurrence} \
+                         DURATION:PT1H \
                          LAST-MODIFIED:20260101T000000Z"
                     ),
                 )
