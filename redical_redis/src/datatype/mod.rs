@@ -303,7 +303,7 @@ mod load_tests {
 
     use super::test_helpers::{
         assert_indexes_match_a_full_rebuild, build_indexed_test_calendar_with_overrides,
-        build_test_calendar, fixture_path, index_contents,
+        build_raw_dump_fixture_calendar, build_test_calendar, fixture_path, index_contents,
     };
 
     use pretty_assertions_sorted::assert_eq;
@@ -383,8 +383,6 @@ mod load_tests {
         }
     }
 
-    // If this fails, the raw bincode layout of Calendar changed. Bump RAW_FORMAT_VERSION and add a
-    // fixture for the new version, so dumps saved with the old layout skip the fast path.
     #[test]
     fn raw_dump_matches_pinned_fixture_bytes() {
         let fixture = fixture_path(&format!("rdb_calendar_raw_dump_{RAW_FORMAT_VERSION}.bin"));
@@ -393,7 +391,10 @@ mod load_tests {
             panic!("no raw dump fixture for {RAW_FORMAT_VERSION} at {fixture:?}: {error}")
         });
 
-        assert_eq!(rdb_codec::encode(&build_test_calendar()).unwrap(), bytes);
+        assert_eq!(
+            rdb_codec::encode(&build_raw_dump_fixture_calendar()).unwrap(),
+            bytes
+        );
     }
 
     // The raw and logical dumps hold different Calendars, so the result shows which path ran.
