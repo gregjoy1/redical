@@ -163,13 +163,19 @@ impl RelatedToProperty {
     /// Returns the RELTYPE for this property, if not present we return the default
     /// `Reltype::Parent`.
     pub fn get_reltype(&self) -> Reltype {
-        self.params.reltype.to_owned().unwrap_or(Reltype::Parent)
+        self.reltype_or_default().to_owned()
+    }
+
+    fn reltype_or_default(&self) -> &Reltype {
+        self.params.reltype.as_ref().unwrap_or(&Reltype::Parent)
     }
 
     /// Returns a tuple pair comprised of the RELTYPE and UID defined in this property.
     /// If RELTYPE is not defined, we use the default `Reltype::Parent`.
+    // Index rebuilds call this for every RELATED-TO of every Override, so it renders each part
+    // straight into its own String instead of cloning and formatting it.
     pub fn to_reltype_uid_pair(&self) -> (String, String) {
-        (self.get_reltype().to_string(), self.uid.to_string())
+        (self.reltype_or_default().render_ical(), self.uid.0.clone())
     }
 }
 
@@ -258,6 +264,30 @@ mod tests {
                 uid: Text(String::from("19960401-080045-4000F192713-0052@example.com")),
             }.render_ical(),
             String::from("RELATED-TO;TEST=VALUE;X-TEST=X_VALUE;RELTYPE=CHILD:19960401-080045-4000F192713-0052@example.com"),
+        );
+    }
+
+    #[test]
+    fn to_reltype_uid_pair() {
+        let pair = |reltype: Option<Reltype>| {
+            RelatedToProperty {
+                params: RelatedToPropertyParams {
+                    reltype,
+                    other: HashMap::new(),
+                },
+                uid: Text(String::from("UID")),
+            }
+            .to_reltype_uid_pair()
+        };
+
+        assert_eq!(pair(None), (String::from("PARENT"), String::from("UID")));
+        assert_eq!(
+            pair(Some(Reltype::Child)),
+            (String::from("CHILD"), String::from("UID"))
+        );
+        assert_eq!(
+            pair(Some(Reltype::XName(String::from("X-BOOKED")))),
+            (String::from("X-BOOKED"), String::from("UID"))
         );
     }
 }

@@ -139,7 +139,7 @@ pub fn redical_event_override_set(ctx: &Context, args: Vec<RedisString>) -> Redi
 /// Returns `StoreOutcome::Superseded` with the stored Override's LAST-MODIFIED, and leaves the
 /// Calendar unchanged, when it is later than the new Override's. A query may share the Calendar,
 /// so this copies it only once the write is certain to go ahead.
-fn store_override(
+pub(super) fn store_override(
     calendar: &mut Arc<Calendar>,
     event_uid: &str,
     override_timestamp: i64,
