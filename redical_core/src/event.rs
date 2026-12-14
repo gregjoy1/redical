@@ -918,6 +918,7 @@ mod test {
     use crate::IndexedConclusion;
 
     use crate::testing::macros::build_property_from_ical;
+    use crate::testing::utils::{build_event_from_ical, build_event_override_from_ical};
 
     use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -2018,5 +2019,79 @@ mod test {
             .unwrap();
         event.schedule_properties.parsed_rrule_set = Some(rrule_set);
         assert!(event.is_last_occurrence_between(lower, upper).unwrap());
+    }
+
+    fn event_with_overrides_added_one_at_a_time() -> Event {
+        let mut event = build_event_from_ical(
+            "EVENT_UID",
+            vec![
+                "DTSTART:20201231T160000Z",
+                "RRULE:FREQ=WEEKLY;INTERVAL=1",
+                "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
+                "LOCATION-TYPE:IN-PERSON",
+                "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                "GEO:51.5;-0.1",
+                "CLASS:PUBLIC",
+            ],
+        );
+
+        let overrides = [
+            (
+                "20210107T160000Z",
+                vec![
+                    "CATEGORIES:CATEGORY_ONE,CATEGORY_THREE",
+                    "LOCATION-TYPE:ONLINE",
+                    "RELATED-TO;RELTYPE=X-BOOKED:BOOKED_ONE",
+                    "GEO:52.5;-1.1",
+                    "CLASS:PRIVATE",
+                ],
+            ),
+            (
+                "20210114T160000Z",
+                vec![
+                    "CATEGORIES:CATEGORY_THREE",
+                    "RELATED-TO;RELTYPE=PARENT:PARENT_UID",
+                    "RELATED-TO;RELTYPE=X-BOOKED:BOOKED_TWO",
+                    "GEO:;",
+                ],
+            ),
+            ("20210121T160000Z", vec!["SUMMARY:Only a passive property"]),
+            (
+                "20210128T160000Z",
+                vec![
+                    "CATEGORIES:CATEGORY_ONE,CATEGORY_TWO",
+                    "LOCATION-TYPE:IN-PERSON,ONLINE",
+                    "GEO:52.5;-1.1",
+                    "CLASS:PRIVATE",
+                ],
+            ),
+        ];
+
+        for (dtstart, override_ical_parts) in overrides {
+            event
+                .override_occurrence(
+                    &build_event_override_from_ical(dtstart, override_ical_parts),
+                    true,
+                )
+                .unwrap();
+        }
+
+        event
+    }
+
+    #[test]
+    fn rebuilt_indexes_equal_indexes_built_one_override_at_a_time() {
+        let event = event_with_overrides_added_one_at_a_time();
+
+        let mut rebuilt = event.clone();
+
+        rebuilt.validate_and_rebuild_indexes().unwrap();
+
+        assert_eq!(event.overrides.len(), 4);
+        assert_eq!(rebuilt.indexed_categories, event.indexed_categories);
+        assert_eq!(rebuilt.indexed_location_type, event.indexed_location_type);
+        assert_eq!(rebuilt.indexed_related_to, event.indexed_related_to);
+        assert_eq!(rebuilt.indexed_geo, event.indexed_geo);
+        assert_eq!(rebuilt.indexed_class, event.indexed_class);
     }
 }

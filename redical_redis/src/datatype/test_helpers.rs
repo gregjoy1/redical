@@ -78,6 +78,27 @@ pub fn build_indexed_test_calendar() -> Calendar {
     calendar
 }
 
+/// `build_indexed_test_calendar` with two more Overrides on EVENT_UID, stored one at a time.
+pub fn build_indexed_test_calendar_with_overrides() -> Calendar {
+    let mut calendar = build_indexed_test_calendar();
+
+    add_test_override(
+        &mut calendar,
+        "EVENT_UID",
+        "19700115T000500Z",
+        "CATEGORIES:CATEGORY_ONE RELATED-TO;RELTYPE=X-BOOKED:BOOKED_UID GEO:;",
+    );
+
+    add_test_override(
+        &mut calendar,
+        "EVENT_UID",
+        "19700122T000500Z",
+        "CLASS:PRIVATE LOCATION-TYPE:ONLINE,IN-PERSON",
+    );
+
+    calendar
+}
+
 /// Stores an Override on the Event, updating the indexes, to set up a test.
 pub fn add_test_override(calendar: &mut Calendar, event_uid: &str, date_string: &str, ical: &str) {
     let event_occurrence_override = EventOccurrenceOverride::parse_ical(
@@ -99,7 +120,12 @@ pub fn add_test_override(calendar: &mut Calendar, event_uid: &str, date_string: 
 
 /// Asserts that the Events' and the Calendar's indexes equal a rebuild from scratch.
 pub fn assert_indexes_match_a_full_rebuild(calendar: &Calendar) {
-    let mut rebuilt = calendar.clone();
+    assert_indexes_match_a_full_rebuild_of(calendar, calendar.clone());
+}
+
+/// Asserts that the Events' and the Calendar's indexes equal a rebuild from scratch of `source`.
+pub fn assert_indexes_match_a_full_rebuild_of(calendar: &Calendar, source: Calendar) {
+    let mut rebuilt = source;
 
     rebuilt.validate_and_rebuild_indexes().unwrap();
 

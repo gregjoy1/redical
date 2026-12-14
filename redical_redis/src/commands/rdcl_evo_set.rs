@@ -198,8 +198,9 @@ mod tests {
     use super::*;
 
     use crate::datatype::test_helpers::{
-        assert_indexes_match_a_full_rebuild, build_indexed_test_calendar, build_test_calendar,
-        index_contents,
+        assert_indexes_match_a_full_rebuild, assert_indexes_match_a_full_rebuild_of,
+        build_indexed_test_calendar, build_indexed_test_calendar_with_overrides,
+        build_test_calendar, index_contents,
     };
 
     fn set_override(calendar: &mut Arc<Calendar>, date_string: &str, ical: &str) -> StoreOutcome {
@@ -417,5 +418,26 @@ mod tests {
         assert_eq!(outcome, StoreOutcome::Stored);
         assert!(!Arc::ptr_eq(&calendar, &held_by_query));
         assert_eq!(*held_by_query, build_test_calendar());
+    }
+
+    // RDCL.CAL_IDX_DISABLE then RDCL.CAL_IDX_REBUILD build the indexes from scratch. They must
+    // match the indexes that each stored Override updated in turn.
+    #[test]
+    fn overrides_stored_one_at_a_time_leave_the_indexes_equal_to_a_rebuild_after_disabling() {
+        let mut calendar = Arc::new(build_indexed_test_calendar_with_overrides());
+
+        set_event_override(
+            &mut calendar,
+            "OTHER_EVENT_UID",
+            "19700101T000500Z",
+            "CATEGORIES:CATEGORY_TWO RELATED-TO;RELTYPE=X-BOOKED:BOOKED_UID",
+        );
+
+        let mut disabled = (*calendar).clone();
+
+        disabled.disable_indexes();
+
+        assert!(!index_contents(&calendar).is_empty());
+        assert_indexes_match_a_full_rebuild_of(&calendar, disabled);
     }
 }

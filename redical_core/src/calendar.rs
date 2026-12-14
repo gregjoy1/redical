@@ -9,7 +9,7 @@ use crate::utils::{KeyValuePair, UpdatedHashMapMembers};
 
 use crate::geo_index::{GeoPoint, GeoSpatialCalendarIndex};
 
-use crate::event::Event;
+use crate::event::{Event, IndexedProperties};
 use crate::event_occurrence_override::EventOccurrenceOverride;
 
 use redical_ical::{
@@ -108,6 +108,85 @@ impl Calendar {
 
     pub fn remove_event(&mut self, event_uid: &String) -> Option<Arc<Event>> {
         self.events.remove(event_uid)
+    }
+
+    /// Stores the Event in place of the stored Event with its UID, and moves that Event's
+    /// Overrides onto it. Then updates the indexes. The caller validates the Event.
+    ///
+    /// The stored Event is copied only if a query shares it. Each Event index whose base
+    /// property is unchanged moves across as it is, and leaves the Calendar index untouched.
+    pub fn replace_event(&mut self, mut event: Event) -> Result<(), String> {
+        let event_uid = event.uid.uid.to_string();
+
+        let mut existing_event = self.remove_event(&event_uid).map(Arc::unwrap_or_clone);
+
+        if let Some(existing_event) = existing_event.as_mut() {
+            event.overrides = std::mem::take(&mut existing_event.overrides);
+        }
+
+        if !self.indexes_active {
+            self.insert_event(event);
+
+            return Ok(());
+        }
+
+        let (categories_index, categories) = carry_over_index(
+            existing_event.as_mut(),
+            &event,
+            |existing_event| &mut existing_event.indexed_categories,
+            |properties| &properties.categories,
+            InvertedEventIndex::<String>::new_from_event_categories,
+        );
+
+        let (location_type_index, location_type) = carry_over_index(
+            existing_event.as_mut(),
+            &event,
+            |existing_event| &mut existing_event.indexed_location_type,
+            |properties| &properties.location_type,
+            InvertedEventIndex::<String>::new_from_event_location_type,
+        );
+
+        let (related_to_index, related_to) = carry_over_index(
+            existing_event.as_mut(),
+            &event,
+            |existing_event| &mut existing_event.indexed_related_to,
+            |properties| &properties.related_to,
+            InvertedEventIndex::<KeyValuePair>::new_from_event_related_to,
+        );
+
+        let (geo_index, geo) = carry_over_index(
+            existing_event.as_mut(),
+            &event,
+            |existing_event| &mut existing_event.indexed_geo,
+            |properties| &properties.geo,
+            InvertedEventIndex::<GeoPoint>::new_from_event_geo,
+        );
+
+        let (class_index, class) = carry_over_index(
+            existing_event.as_mut(),
+            &event,
+            |existing_event| &mut existing_event.indexed_class,
+            |properties| &properties.class,
+            InvertedEventIndex::<String>::new_from_event_class,
+        );
+
+        event.indexed_categories = Some(categories_index);
+        event.indexed_location_type = Some(location_type_index);
+        event.indexed_related_to = Some(related_to_index);
+        event.indexed_geo = Some(geo_index);
+        event.indexed_class = Some(class_index);
+
+        self.insert_event(event);
+
+        let mut calendar_index_updater = CalendarIndexUpdater::new(&event_uid, self);
+
+        calendar_index_updater.update_indexed_categories(&categories)?;
+        calendar_index_updater.update_indexed_location_type(&location_type)?;
+        calendar_index_updater.update_indexed_related_to(&related_to)?;
+        calendar_index_updater.update_indexed_geo(&geo)?;
+        calendar_index_updater.update_indexed_class(&class)?;
+
+        Ok(())
     }
 
     /// Runs `change` on one Event in place, then updates the Calendar indexes. `change` must add
@@ -355,6 +434,53 @@ impl Calendar {
         }
 
         Ok(pruned_events)
+    }
+}
+
+/// Takes the stored Event's index when the base property it is built from is unchanged, since
+/// the Overrides moved across with it. Otherwise builds the index for `event`. Returns the index
+/// and the terms that change in the Calendar index.
+fn carry_over_index<K, P>(
+    existing_event: Option<&mut Event>,
+    event: &Event,
+    index: fn(&mut Event) -> &mut Option<InvertedEventIndex<K>>,
+    base_property: fn(&IndexedProperties) -> &P,
+    build: fn(&Event) -> InvertedEventIndex<K>,
+) -> (
+    InvertedEventIndex<K>,
+    UpdatedHashMapMembers<K, IndexedConclusion>,
+)
+where
+    K: std::hash::Hash + Clone + Eq,
+    P: PartialEq,
+{
+    let (unchanged, existing_index) = match existing_event {
+        Some(existing_event) => (
+            base_property(&existing_event.indexed_properties)
+                == base_property(&event.indexed_properties),
+            index(existing_event).take(),
+        ),
+
+        None => (false, None),
+    };
+
+    match existing_index {
+        Some(existing_index) if unchanged => {
+            (existing_index, UpdatedHashMapMembers::new(None, None))
+        }
+
+        existing_index => {
+            let built_index = build(event);
+
+            let changed_terms = UpdatedHashMapMembers::new(
+                existing_index
+                    .as_ref()
+                    .map(|existing_index| &existing_index.terms),
+                Some(&built_index.terms),
+            );
+
+            (built_index, changed_terms)
+        }
     }
 }
 
