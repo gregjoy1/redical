@@ -12,7 +12,7 @@ rrule = { version = "0.14", features = ["serde", "exrule"] }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 rstar = { version = "0.14", features = ["serde"] }
-geo = { version = "0.33", features = ["use-serde"] }
+geo = { version = "0.34", features = ["use-serde"] }
 # Lets geo::Point implement the rstar 0.14 traits that the geo spatial index uses.
 geo-types = { version = "0.7.21", features = ["rstar_0_14"] }
 geohash = "0.13.2"
