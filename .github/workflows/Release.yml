@@ -76,12 +76,13 @@ jobs:
             exit 1
           fi
 
+      # Installs the toolchain from rust-toolchain.toml, as CI does, then adds
+      # this job's target to it.
       - name: Install Rust
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          target: ${{ matrix.target }}
-          override: true
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
 
       - name: Build
         uses: actions-rs/cargo@v1
