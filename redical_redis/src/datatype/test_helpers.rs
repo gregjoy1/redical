@@ -118,6 +118,13 @@ pub fn add_test_override(calendar: &mut Calendar, event_uid: &str, date_string: 
         .unwrap();
 }
 
+/// Asserts that no Event has an index, as when the Calendar's indexes are disabled.
+pub fn assert_no_event_indexes(calendar: &Calendar, context: &str) {
+    for (event_uid, event) in &calendar.events {
+        assert!(!event.has_any_index(), "{context}: Event {event_uid}");
+    }
+}
+
 /// Asserts that the Events' and the Calendar's indexes equal a rebuild from scratch.
 pub fn assert_indexes_match_a_full_rebuild(calendar: &Calendar) {
     assert_indexes_match_a_full_rebuild_of(calendar, calendar.clone());
@@ -127,6 +134,8 @@ pub fn assert_indexes_match_a_full_rebuild(calendar: &Calendar) {
 pub fn assert_indexes_match_a_full_rebuild_of(calendar: &Calendar, source: Calendar) {
     let mut rebuilt = source;
 
+    // Disabling clears every index, so the rebuild builds each one from scratch.
+    rebuilt.disable_indexes();
     rebuilt.validate_and_rebuild_indexes().unwrap();
 
     for (event_uid, event) in &calendar.events {
@@ -147,6 +156,55 @@ pub fn assert_indexes_match_a_full_rebuild_of(calendar: &Calendar, source: Calen
     };
 
     assert_eq!(term_counts(calendar), term_counts(&rebuilt));
+}
+
+/// Points into each of EVENT_UID's indexes. The address moves with the index, so it is unchanged
+/// while the Event keeps the index, and changes when the index is built again.
+pub fn event_index_addresses(calendar: &Calendar) -> [*const IndexedConclusion; 5] {
+    let event = &calendar.events["EVENT_UID"];
+
+    [
+        event
+            .indexed_categories
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+        event
+            .indexed_location_type
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+        event
+            .indexed_related_to
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+        event
+            .indexed_geo
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+        event
+            .indexed_class
+            .as_ref()
+            .unwrap()
+            .terms
+            .values()
+            .next()
+            .unwrap(),
+    ]
 }
 
 /// Lists every Calendar index entry as `index term event conclusion`, sorted, with exceptions

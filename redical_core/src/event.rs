@@ -466,6 +466,18 @@ pub struct Event {
     pub indexed_class: Option<InvertedEventIndex<String>>,
 }
 
+/// The indexes `Event::take_indexes` takes out of an Event.
+// Nothing reads the fields. They exist so the indexes drop wherever this struct drops.
+#[allow(dead_code)]
+#[derive(Debug)]
+pub(crate) struct EventIndexes {
+    categories: Option<InvertedEventIndex<String>>,
+    location_type: Option<InvertedEventIndex<String>>,
+    related_to: Option<InvertedEventIndex<KeyValuePair>>,
+    geo: Option<InvertedEventIndex<GeoPoint>>,
+    class: Option<InvertedEventIndex<String>>,
+}
+
 impl Event {
     pub fn new(uid: String) -> Event {
         Event {
@@ -497,6 +509,10 @@ impl Event {
     pub fn validate_and_rebuild_indexes(&mut self) -> Result<bool, String> {
         self.validate()?;
 
+        self.rebuild_indexes()
+    }
+
+    pub fn rebuild_indexes(&mut self) -> Result<bool, String> {
         self.rebuild_indexed_categories()?;
         self.rebuild_indexed_location_type()?;
         self.rebuild_indexed_related_to()?;
@@ -504,6 +520,25 @@ impl Event {
         self.rebuild_indexed_class()?;
 
         Ok(true)
+    }
+
+    pub fn has_any_index(&self) -> bool {
+        self.indexed_categories.is_some()
+            || self.indexed_location_type.is_some()
+            || self.indexed_related_to.is_some()
+            || self.indexed_geo.is_some()
+            || self.indexed_class.is_some()
+    }
+
+    /// Takes the Event's indexes out and leaves none in their place.
+    pub(crate) fn take_indexes(&mut self) -> EventIndexes {
+        EventIndexes {
+            categories: self.indexed_categories.take(),
+            location_type: self.indexed_location_type.take(),
+            related_to: self.indexed_related_to.take(),
+            geo: self.indexed_geo.take(),
+            class: self.indexed_class.take(),
+        }
     }
 
     pub fn parse_ical(uid: &str, input: &str) -> Result<Event, String> {
@@ -740,7 +775,7 @@ impl Event {
         }
     }
 
-    fn build_missing_indexes(&mut self) {
+    pub(crate) fn build_missing_indexes(&mut self) {
         if self.indexed_categories.is_none() {
             self.indexed_categories = Some(
                 InvertedEventIndex::<String>::new_from_event_categories(self),
