@@ -53,7 +53,7 @@ jobs:
       # build.rs reads the module version from `git describe --tags`, so the
       # checkout needs the history and tags, not one shallow commit.
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -85,13 +85,18 @@ jobs:
           rustup target add ${{ matrix.target }}
 
       - name: Build
-        uses: actions-rs/cargo@v1
+        shell: bash
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
-        with:
-          use-cross: ${{ matrix.use-cross }}
-          command: build
-          args: --verbose --release --target ${{ matrix.target }}
+        run: |
+          cargo="cargo"
+
+          if [ "${{ matrix.use-cross }}" = "true" ]; then
+            cargo install cross --locked
+            cargo="cross"
+          fi
+
+          "$cargo" build --verbose --release --target ${{ matrix.target }}
 
       - name: Build archive
         shell: bash
@@ -111,7 +116,7 @@ jobs:
           echo "ASSET=$dirname.tar.gz" >> $GITHUB_ENV
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             ${{ env.ASSET }}
