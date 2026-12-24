@@ -1,6 +1,8 @@
 //! Build the commands each scenario sends, from values that exist in the seeded data.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use crate::generate::{NOW, PUBLIC_CLASS};
 use crate::manifest::{CalendarManifest, Manifest, SampleEvent};
@@ -36,6 +38,9 @@ pub struct Requests<'a> {
     sequence: u64,
     /// Overrides this run created, which mixed deletes remove again.
     created_overrides: Vec<(String, String, String)>,
+    /// Set when several clients write to the same Events. One counter keeps LAST-MODIFIED
+    /// rising across clients, so the server accepts each write instead of rejecting it as stale.
+    shared_sequence: Option<Arc<AtomicU64>>,
 }
 
 impl<'a> Requests<'a> {
@@ -55,7 +60,29 @@ impl<'a> Requests<'a> {
             prune_windows: None,
             sequence: client_id * 1_000_000,
             created_overrides: vec![],
+            shared_sequence: None,
         }
+    }
+
+    /// Requests that all target the Calendar with the most Events, sharing `sequence`
+    /// with the other clients.
+    pub fn hot_key(manifest: &'a Manifest, client_id: u64, sequence: Arc<AtomicU64>) -> Self {
+        let mut requests = Requests::new(manifest, client_id);
+
+        let largest = requests
+            .non_empty
+            .iter()
+            .copied()
+            .max_by_key(|calendar| calendar.event_count);
+
+        requests.non_empty = largest.into_iter().collect();
+        requests.shared_sequence = Some(sequence);
+
+        requests
+    }
+
+    pub fn hot_calendar_key(&self) -> Option<&'a str> {
+        self.non_empty.first().map(|calendar| calendar.key.as_str())
     }
 
     fn calendar(&self, rng: &mut Rng) -> &'a CalendarManifest {
@@ -75,6 +102,10 @@ impl<'a> Requests<'a> {
     }
 
     fn next_sequence(&mut self) -> u64 {
+        if let Some(shared) = &self.shared_sequence {
+            return shared.fetch_add(1, Ordering::Relaxed) + 1;
+        }
+
         self.sequence += 1;
 
         self.sequence
@@ -293,10 +324,13 @@ impl<'a> Requests<'a> {
     }
 
     fn bench_last_modified(&mut self) -> String {
-        format!(
-            "LAST-MODIFIED:{}",
-            format_utc(NOW + self.next_sequence() as i64)
-        )
+        let sequence = self.next_sequence();
+
+        Self::last_modified_at(sequence)
+    }
+
+    fn last_modified_at(sequence: u64) -> String {
+        format!("LAST-MODIFIED:{}", format_utc(NOW + sequence as i64))
     }
 
     /// A new booking: an Override on an Occurrence that has none yet.
@@ -348,8 +382,8 @@ impl<'a> Requests<'a> {
     pub fn evt_set(&mut self, rng: &mut Rng) -> Request {
         let calendar = self.calendar(rng);
         let sample = self.live_sample(rng, calendar);
-        let last_modified = self.bench_last_modified();
-        let sequence = self.sequence;
+        let sequence = self.next_sequence();
+        let last_modified = Self::last_modified_at(sequence);
 
         let mut rest = vec![sample.uid.clone()];
 

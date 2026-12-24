@@ -71,12 +71,26 @@ The seeder writes a stats file, such as `target/bench/1x.stats.json`. Check it t
 | Point reads | `evt_get`, `evo_list`, `cal_get` |
 | Writes that add data | `evo_set`, `evt_set` |
 | Memory and persistence | `memory`, `idx_rebuild`, `save`, `reload` |
-| Mixed load | `mixed` |
+| Mixed load | `mixed`, `hot_key` |
 | Deletes | `evo_del`, `evo_prune`, `evt_del`, `evt_prune` |
 
 The delete scenarios remove sampled Events and Overrides, so `all` runs them last. Run `make bench-seed` again to get clean data.
 
 The `mixed` scenario runs 4 clients by default. Each client sends 90% reads and 10% writes.
+
+### Judge changes by `hot_key`
+
+`hot_key` matches production traffic. In production, large Calendars are hot: writes arrive faster than reads, and queries run on the same key at the same time. A long command on the main thread makes every Redis client wait.
+
+The scenario sends all its load to the Calendar with the most Events. Its clients send 65% writes (`EVO_SET`, `EVT_SET`) and 35% queries. A probe client sends `PING` every millisecond. The `ping` latency is how long any other client waits. The JSON also counts slowlog entries over 50, 100, and 250ms.
+
+Run it on the `10x` tier, before and after your change:
+
+```bash
+make bench TIER=10x SCENARIO=hot_key BENCH_ARGS="--duration 30"
+```
+
+A change can look fine on `mixed`, which is read-heavy, and still stall writes on `hot_key`. For example, sharing the Calendar with queries (#80) still stalled each write for about 70ms until Events and index terms were shared too (#81).
 
 ## Read the results
 

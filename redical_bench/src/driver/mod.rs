@@ -4,6 +4,8 @@ mod recorder;
 mod requests;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -17,7 +19,7 @@ use requests::{size_bucket, Request, Requests};
 
 /// Scenarios in the order `all` runs them. Writes that only add data come after reads.
 /// Destructive scenarios come last, because they delete sampled Events and Overrides.
-pub const SCENARIOS: [&str; 21] = [
+pub const SCENARIOS: [&str; 22] = [
     "q_week",
     "q_month_cats",
     "q_year_deep_offset",
@@ -35,6 +37,7 @@ pub const SCENARIOS: [&str; 21] = [
     "save",
     "reload",
     "mixed",
+    "hot_key",
     "evo_del",
     "evo_prune",
     "evt_del",
@@ -148,6 +151,7 @@ impl<'a> Driver<'a> {
             "save" => self.save(&mut recorder)?,
             "reload" => self.reload(&mut recorder)?,
             "mixed" => self.mixed(&mut recorder)?,
+            "hot_key" => self.hot_key(&mut recorder)?,
             _ => {
                 self.isolated(scenario, &mut requests, &mut recorder)?;
 
@@ -360,6 +364,213 @@ impl<'a> Driver<'a> {
             "total_commands": recorder.total_count(),
         }))
     }
+    /// Write-heavy load on the largest Calendar, with a probe client that measures how long
+    /// any other client waits while the main thread is busy.
+    fn hot_key(&mut self, recorder: &mut Recorder) -> Result<Value, String> {
+        let clients = self.settings.mixed_clients.max(1);
+        let manifest = self.manifest;
+        let settings = self.settings;
+        let seeds: Vec<u64> = (0..clients).map(|_| self.rng.next_u64()).collect();
+
+        // Start far above the LAST-MODIFIED values other scenarios write.
+        let sequence = Arc::new(AtomicU64::new(HOT_KEY_FIRST_SEQUENCE));
+        let stop_probe = AtomicBool::new(false);
+
+        let hot_key = Requests::hot_key(manifest, 0, Arc::clone(&sequence))
+            .hot_calendar_key()
+            .map(String::from);
+
+        query_string(
+            &mut self.connection,
+            &["CONFIG", "SET", "slowlog-log-slower-than", "10000"],
+        )?;
+        query_string(
+            &mut self.connection,
+            &["CONFIG", "SET", "slowlog-max-len", "100000"],
+        )?;
+        query_string(&mut self.connection, &["SLOWLOG", "RESET"])?;
+
+        let (client_results, probe_result) = std::thread::scope(|scope| {
+            let probe = scope.spawn(|| probe_client(settings.port, &stop_probe));
+
+            let handles: Vec<_> = seeds
+                .iter()
+                .enumerate()
+                .map(|(client, seed)| {
+                    let sequence = Arc::clone(&sequence);
+
+                    scope.spawn(move || {
+                        hot_key_client(manifest, settings, client as u64 + 1, *seed, sequence)
+                    })
+                })
+                .collect();
+
+            let client_results: Vec<Result<Recorder, String>> = handles
+                .into_iter()
+                .map(|handle| {
+                    handle
+                        .join()
+                        .unwrap_or_else(|_| Err("client panicked".into()))
+                })
+                .collect();
+
+            stop_probe.store(true, Ordering::Relaxed);
+
+            let probe_result = probe
+                .join()
+                .unwrap_or_else(|_| Err("probe panicked".into()));
+
+            (client_results, probe_result)
+        });
+
+        for result in client_results {
+            recorder.merge(&result?);
+        }
+
+        recorder.merge(&probe_result?);
+
+        let slowlog = redis::cmd("SLOWLOG")
+            .arg("GET")
+            .arg("-1")
+            .query::<Vec<redis::Value>>(&mut self.connection)
+            .map_err(|error| format!("SLOWLOG GET: {error}"))?;
+
+        Ok(json!({
+            "clients": clients,
+            "hot_key": hot_key,
+            "total_commands": recorder.total_count(),
+            "slowlog": summarise_slowlog(&slowlog),
+        }))
+    }
+}
+
+const HOT_KEY_FIRST_SEQUENCE: u64 = 100_000_000;
+
+#[derive(Debug, Default, Serialize)]
+struct SlowlogSummary {
+    entries: usize,
+    over_50ms: usize,
+    over_100ms: usize,
+    over_250ms: usize,
+    max_us: u64,
+    total_us: u64,
+}
+
+fn redis_int(value: &redis::Value) -> Option<u64> {
+    match value {
+        redis::Value::Int(number) => u64::try_from(*number).ok(),
+        _ => None,
+    }
+}
+
+fn redis_text(value: &redis::Value) -> Option<String> {
+    match value {
+        redis::Value::BulkString(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+        redis::Value::SimpleString(text) => Some(text.clone()),
+        _ => None,
+    }
+}
+
+/// Group `SLOWLOG GET` entries by command. Each entry is `[id, time, duration_us, args, ...]`.
+fn summarise_slowlog(entries: &[redis::Value]) -> BTreeMap<String, SlowlogSummary> {
+    let mut summaries = BTreeMap::<String, SlowlogSummary>::new();
+
+    for entry in entries {
+        let redis::Value::Array(fields) = entry else {
+            continue;
+        };
+
+        let Some(duration_us) = fields.get(2).and_then(redis_int) else {
+            continue;
+        };
+
+        let command = match fields.get(3) {
+            Some(redis::Value::Array(args)) => args.first().and_then(redis_text),
+            _ => None,
+        }
+        .unwrap_or_default()
+        .to_lowercase();
+
+        let summary = summaries.entry(command).or_default();
+
+        summary.entries += 1;
+        summary.over_50ms += usize::from(duration_us > 50_000);
+        summary.over_100ms += usize::from(duration_us > 100_000);
+        summary.over_250ms += usize::from(duration_us > 250_000);
+        summary.max_us = summary.max_us.max(duration_us);
+        summary.total_us += duration_us;
+    }
+
+    summaries
+}
+
+/// Send `PING` every millisecond until `stop` is set. A slow `PING` means the main thread was
+/// busy, so every other client waited that long too.
+fn probe_client(port: u16, stop: &AtomicBool) -> Result<Recorder, String> {
+    let mut connection = connect(port)?;
+    let mut recorder = Recorder::default();
+    let args = vec![String::from("PING")];
+
+    while !stop.load(Ordering::Relaxed) {
+        let (elapsed, error) = execute(&mut connection, &args);
+
+        recorder.record("ping", "all", elapsed, error);
+
+        std::thread::sleep(Duration::from_millis(1));
+    }
+
+    Ok(recorder)
+}
+
+/// One hot-key client: 65% writes, 35% queries, all on the largest Calendar.
+fn hot_key_client(
+    manifest: &Manifest,
+    settings: &Settings,
+    client_id: u64,
+    seed: u64,
+    sequence: Arc<AtomicU64>,
+) -> Result<Recorder, String> {
+    #[derive(Clone, Copy)]
+    enum Kind {
+        QWeek,
+        QMonthCats,
+        EqWeek,
+        EvoSet,
+        EvtSet,
+    }
+
+    let mut connection = connect(settings.port)?;
+    let mut rng = Rng::new(seed);
+    let mut requests = Requests::hot_key(manifest, client_id, sequence);
+    let mut recorder = Recorder::default();
+
+    let weights = [
+        (Kind::QWeek, 20.0),
+        (Kind::QMonthCats, 5.0),
+        (Kind::EqWeek, 10.0),
+        (Kind::EvoSet, 45.0),
+        (Kind::EvtSet, 20.0),
+    ];
+
+    let budget = settings.budget.clone();
+    let started = Instant::now();
+    let mut done = 0;
+
+    while budget.allows(done, started) {
+        let request = match rng.weighted(&weights) {
+            Kind::QWeek => requests.q_week(&mut rng),
+            Kind::QMonthCats => requests.q_month_cats(&mut rng),
+            Kind::EqWeek => requests.eq_week(&mut rng),
+            Kind::EvoSet => requests.evo_set(&mut rng),
+            Kind::EvtSet => requests.evt_set(&mut rng),
+        };
+
+        send(&mut connection, &mut recorder, &request);
+
+        done += 1;
+    }
+
+    Ok(recorder)
 }
 
 /// One mixed-load client: 90% reads, 10% writes, weighted like production traffic.
@@ -444,6 +655,34 @@ mod tests {
             info_field(info, "used_memory_human"),
             Some(String::from("1.00K"))
         );
+    }
+
+    fn slowlog_entry(duration_us: i64, command: &str) -> redis::Value {
+        redis::Value::Array(vec![
+            redis::Value::Int(1),
+            redis::Value::Int(1_700_000_000),
+            redis::Value::Int(duration_us),
+            redis::Value::Array(vec![redis::Value::BulkString(command.as_bytes().to_vec())]),
+        ])
+    }
+
+    #[test]
+    fn summarises_slowlog_entries_by_command() {
+        let entries = [
+            slowlog_entry(12_000, "RDCL.EVO_SET"),
+            slowlog_entry(300_000, "RDCL.EVO_SET"),
+            slowlog_entry(60_000, "RDCL.EVI_QUERY"),
+        ];
+
+        let summaries = summarise_slowlog(&entries);
+        let evo_set = &summaries["rdcl.evo_set"];
+
+        assert_eq!(evo_set.entries, 2);
+        assert_eq!(evo_set.over_50ms, 1);
+        assert_eq!(evo_set.over_250ms, 1);
+        assert_eq!(evo_set.max_us, 300_000);
+        assert_eq!(evo_set.total_us, 312_000);
+        assert_eq!(summaries["rdcl.evi_query"].over_50ms, 1);
     }
 
     #[test]

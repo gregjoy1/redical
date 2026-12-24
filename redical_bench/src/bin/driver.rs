@@ -76,6 +76,7 @@ fn server_command_name(label: &str) -> &'static str {
         "memory_usage" => "memory|usage",
         "save" => "save",
         "debug_reload" => "debug",
+        "ping" => "ping",
         _ => "",
     }
 }
