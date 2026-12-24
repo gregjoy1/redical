@@ -9,6 +9,10 @@ Run `make setup` once per clone. It enables the git hooks in `.githooks/`.
 
 When a hook fails, fix the cause and commit again. Never use `--no-verify`.
 
+## Performance
+
+Performance work, or a change to how commands read or write a Calendar: benchmark it with `docs/perf/README.md`, and judge it by the `hot_key` scenario.
+
 ## Agent skills
 
 ### Issue tracker
